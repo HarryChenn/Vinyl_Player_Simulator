@@ -16,7 +16,7 @@ const loud = ms => page.evaluate(async ms => { const n = window.stage.audio.anal
 const settle = async () => { await until(() => window.stage.T === window.stage.Tgoal && window.stage.flip === window.stage.flipGoal); await st(() => window.stage.warp(2)); };
 const open = async h => { await page.goto(url + '?debug#' + h); page.setDefaultTimeout(25000); await until(() => !!window.stage?.sleeve && !!document.querySelector('.deck .go')); await settle(); };
 // 一张 12 寸单碟彩胶
-const DISC = play(4805, p => p.q === 1 && /red/i.test(p.t));
+const DISC = play(4805, p => p.q === 1 && /\bred\b/i.test(p.t));
 const PARTS = {
  async pages() {
   await page.goto(url + '?debug'); page.setDefaultTimeout(25000); await page.waitForSelector('.crate li'); await page.waitForTimeout(500); ck(await page.locator('.crate li').count() === PICKS.length, `首页精选 ${PICKS.length} 张`);

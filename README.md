@@ -1,0 +1,8 @@
+# 黑胶模拟器
+挑一张唱片、挑一个版本，把它从封套里取出来，放上唱机，落针播放。
+
+```bash
+npm install && npm run dev
+```
+
+规划和进度见 [docs/ROADMAP.md](docs/ROADMAP.md)。示例唱片全部虚构，乐曲由程序生成。

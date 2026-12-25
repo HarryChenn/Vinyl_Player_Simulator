@@ -57,7 +57,7 @@ export function parseVinylLook(raw: string | undefined): VinylLook {
   if (cs.length === 1 && ['marble', 'splatter', 'swirl', 'half', 'colorInColor', 'smoke', 'galaxy'].includes(style)) {
     cs = style === 'splatter' ? ['#dfe6e4', cs[0]] : [cs[0], cs[0] === '#0c0c0d' ? '#7d8182' : '#0c0c0d'];
   }
-  const opacity = style === 'clear' ? 0.34 : style === 'translucent' ? 0.74 : style === 'smoke' ? 0.72
+  const opacity = style === 'clear' ? 0.18 : style === 'translucent' ? 0.74 : style === 'smoke' ? 0.72
     : seeThrough ? 0.7 : 1;
   return { style, colors: cs, opacity, text: text || 'Black' };
 }

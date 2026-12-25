@@ -133,7 +133,7 @@ export function drawVinyl(S: number, look: VinylLook, seed: string, a?: Album, c
     q.putImageData(im, 0, 0); g.drawImage(t, 0, 0, S, S);
   };
   const mix = (p: number[], q: number[], k: number) => p.map((v, i) => v + (q[i] - v) * k), sm = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  const A = rgb(c0), B = rgb(c1), D = rgb(c2), al = (hex: string) => hex === clear ? 0.34 : look.opacity;
+  const A = rgb(c0), B = rgb(c1), D = rgb(c2), al = (hex: string) => hex === clear ? 0.18 : look.opacity;
   switch (look.style) {
     case 'black': fill('#0b0b0c', 1); break;
     case 'solid': case 'clear': case 'translucent': case 'glow': fill(c0, look.opacity); break;

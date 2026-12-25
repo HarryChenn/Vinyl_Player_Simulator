@@ -24,7 +24,7 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
   let hint = '', acts: [string, () => void, boolean?][] = [];
   if (st && s && p) {
     if (s.auto) { hint = onDeck ? '自动演示：开机、放针' : '自动演示中'; acts = [['停下，我自己来', () => st.stopAuto(), true]]; }
-    else if (T < 0.5) { hint = s.gate ? '折门打开了' : '拖封套可以转着看，点一下抽出内袋'; acts = [['抽出内袋', () => st.goto(1), true], ['看背面', () => st.turnSleeve()], ...(s.gatefold ? [[s.gate ? '合上折门' : '打开折门', () => st.toggleGate()] as [string, () => void]] : [])]; }
+    else if (T < 0.5) { hint = s.gate ? '折门打开了' : '拖封套可以转着看，点一下抽出内袋'; acts = [['抽出内袋', () => st.goto(1), true], ['翻过来看', () => st.turnSleeve()], ...(s.gatefold ? [[s.gate ? '合上折门' : '打开折门', () => st.toggleGate()] as [string, () => void]] : [])]; }
     else if (T < 1.5) { hint = '往右拖内袋，或点一下，取出唱片'; acts = [['取出唱片', () => st.goto(2), true], ['推回封套', () => st.goto(0)]]; }
     else if (!onDeck) { hint = '往下拖，或点一下，放上唱盘'; acts = [['放上唱盘', () => st.goto(3), true], [`翻到 ${p.sides[s.sideIndex ^ 1]?.name ?? ''} 面`, () => st.flipDisc()], ['装回内袋', () => st.goto(1)]]; }
     else {

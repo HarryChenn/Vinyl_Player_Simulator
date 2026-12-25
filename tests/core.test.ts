@@ -5,7 +5,7 @@ import { DEMO } from '../src/catalog/demo';
 
 describe('胶色解析', () => {
   const cases: [string | undefined, string, number][] = [
-    [undefined, 'black', 1], ['180 Gram', 'black', 1], ['Red', 'solid', 1], ['Red Translucent', 'translucent', 0.74], ['Clear', 'clear', 0.34],
+    [undefined, 'black', 1], ['180 Gram', 'black', 1], ['Red', 'solid', 1], ['Red Translucent', 'translucent', 0.74], ['Clear', 'clear', 0.18],
     ['Clear With Red Splatter', 'splatter', 0.7], ['Blue & White Marbled', 'marble', 1], ['Picture Disc', 'picture', 1], ['Glow In The Dark', 'glow', 1],
     ['Half Red Half Black', 'half', 1], ['Tri-Color Stripe', 'tri', 1], ['Smoke', 'smoke', 0.72], ['Transparent Green', 'translucent', 0.74],
   ];

@@ -63,8 +63,8 @@ export interface Pressing {
   notes?: string;
   /** 每张碟两面：[A,B,C,D…]；未加载时为空 */
   sides: Side[];
-  /** 曲目不是这一版登记的，借自这里；none 是没有查到 */
-  borrowed?: 'MusicBrainz' | 'Apple Music' | 'none';
+  /** 曲目不是这一版登记的，借自这里；none 是都没有，missed 是这次没问到，不存 */
+  borrowed?: 'MusicBrainz' | 'Apple Music' | 'none' | 'missed';
   coverUrl?: string;
   backUrl?: string;
   /** 描述里没有写明、由程序补上的字段 */
@@ -94,7 +94,7 @@ export interface Album {
   mb?: string;
   link?: string;
   /** 没有黑胶资料：曲目来自这里，分面和规格是估的。none 是连曲目也没有 */
-  guess?: 'Apple Music' | 'MusicBrainz' | 'none';
+  guess?: 'Apple Music' | 'MusicBrainz' | 'none' | 'missed';
   /** 先展示哪个版本 */
   star?: string;
   pressings: Pressing[];

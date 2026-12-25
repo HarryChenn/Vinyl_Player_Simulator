@@ -44,26 +44,36 @@ export function peekAlbum(src: Source, id: string, pid?: string): Album | undefi
 }
 /** 目录里的名字和编号；不在目录里的去分片名单里找 */
 const rowOf = async (id: string) => peekRow(id) ?? await deepRow(id).catch(() => undefined) ?? (await loadAll(), peekRow(id));
+/** 有一家数据库没问到的：先用着，专辑页下次打开时（fresh）再问 */
+const partial = new Set<string>();
 /** 从目录里点开的唱片，没有 token 时返回的是 MusicBrainz 上的同一张（source 和 id 跟着变） */
-export async function getAlbum(src: Source, id: string): Promise<Album> {
+export async function getAlbum(src: Source, id: string, fresh = false): Promise<Album> {
   if (src !== 'discogs' && src !== 'musicbrainz') { const a = (await picks()).find(x => x.id === id); if (!a) throw new Error('没有这张专辑'); return a; }
-  const k = key(src, id), c = cache.get(k); if (c) return c; let a: Album;
+  const k = key(src, id), c = cache.get(k); if (c && !(fresh && partial.has(k))) return c; let a: Album; partial.delete(k);
   if (src === 'musicbrainz') a = await loadMusicBrainz(id);
-  else { const row = await rowOf(id) ?? (await picks()).find(x => x.id === id); if (discogsToken.get()) a = { ...await loadDiscogs(id), mb: row?.mb }; else { const x = row && await fromList(row) || row && await fromMusicBrainz(row) || row && await albumFromApple(row).catch(() => undefined); if (!row) throw new Error('要 token'); a = x ?? { ...row, guess: 'none', pressings: [blank(row)] }; } }
+  else { const row = await rowOf(id) ?? (await picks()).find(x => x.id === id); if (discogsToken.get()) a = { ...await loadDiscogs(id), mb: row?.mb }; else {
+    if (!row) throw new Error('要 token'); let x = await fromList(row), lost = false;
+    if (!x) { const m = await fromMusicBrainz(row).catch(() => null), p = m ? undefined : await albumFromApple(row).catch(() => null); x = m ?? p ?? undefined; lost = m === null || p === null; }
+    a = x ?? { ...row, guess: lost ? 'missed' : 'none', pressings: [blank(row)] }; if (lost) partial.add(k);
+  } }
   cache.set(k, a); return a;
 }
 /** 名单里带着版本表的，马上就能列出来 */
 async function fromList(row: Album): Promise<Album | undefined> { const l = await deepPressings(row.id).catch(() => []); if (l.length) return { ...row, pressings: l.map(fromRow) }; }
 const discsOf = (p: Pressing) => Number(/^(\d+) ?×/.exec(p.notes ?? '')?.[1] ?? 1), code = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 const lent = new Map<string, Promise<Album | undefined>>();
-/** 同一张专辑只问一次；没问到（网络不通）的下次再问 */
-const lend = (k: string, f: () => Promise<Album | undefined>) => { let l = lent.get(k); if (!l) { lent.set(k, l = f()); l.catch(() => lent.delete(k)); } return l.catch(() => undefined); };
+/** 同一张专辑只问一次；没问到（网络不通、对方忙）的给 null，下次再问 */
+const lend = (k: string, f: () => Promise<Album | undefined>): Promise<Album | undefined | null> => { let l = lent.get(k); if (!l) { lent.set(k, l = f()); l.catch(() => lent.delete(k)); } return l.catch(() => null); };
 /** 名单里没有曲目：借同一张专辑在 MusicBrainz 上最接近的那一版，再不行用 Apple 的，都没有就每面一整段 */
 async function borrow(a: Album, p: Pressing): Promise<Pressing> {
   const discs = discsOf(p), done = (sides: Side[], borrowed: Pressing['borrowed']): Pressing => ({ ...p, borrowed, sides: fitSides(sides.length === discs * 2 ? sides : splitSides(sides.flatMap(s => s.tracks), discs), p.size) });
   const near = (x: Pressing) => (code(x.catno) && code(x.catno) === code(p.catno) ? 8 : 0) + (discsOf(x) === discs ? 4 : 0) + (x.size === p.size ? 4 : 0) + (x.year === p.year ? 2 : 0) + (x.country && x.country === p.country ? 1 : 0);
-  const mb = await lend(`m${a.id}`, () => fromMusicBrainz(a)); if (mb) { const best = [...mb.pressings].sort((x, y) => near(y) - near(x))[0], f = await getPressing(mb, best.id).catch(() => undefined); if (f?.sides.some(s => s.tracks.length)) return done(f.sides, 'MusicBrainz'); }
-  const ap = await lend(`a${a.id}`, () => albumFromApple(a)); return ap ? done(ap.pressings[0].sides, 'Apple Music') : done(blank({ ...a, kind: p.size === 7 ? 's' : a.kind }).sides, 'none');
+  const fromMb = async () => { const mb = await lend(`m${a.id}`, () => fromMusicBrainz(a)); if (!mb) return mb; const best = [...mb.pressings].sort((x, y) => near(y) - near(x))[0], f = await getPressing(mb, best.id).catch(() => null); return f && (f.sides.some(s => s.tracks.length) ? done(f.sides, 'MusicBrainz') : undefined); };
+  const fromApple = async () => { const ap = await lend(`a${a.id}`, () => albumFromApple(a)); return ap && done(ap.pressings[0].sides, 'Apple Music'); };
+  // MusicBrainz 五秒还没回话，就同时去问 Apple，谁先有就用谁的
+  const wait = <T,>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<null>(ok => setTimeout(() => ok(null), ms))]), one = wait(fromMb(), 20000), soon = await Promise.race([one, new Promise<'慢'>(ok => setTimeout(() => ok('慢'), 5000))]); if (soon && soon !== '慢') return soon;
+  const two = fromApple(), got = await Promise.any([one, two].map(x => x.then(p => p ?? Promise.reject(new Error('没有'))))).catch(() => undefined); if (got) return got;
+  return done(blank({ ...a, kind: p.size === 7 ? 's' : a.kind }).sides, (await one) === null || (await two) === null ? 'missed' : 'none');
 }
 async function fromMusicBrainz(row: Album): Promise<Album | undefined> {
   const mb = row.mb ?? await findMusicBrainz(row); if (!mb) return; const a = await loadMusicBrainz(mb); if (!a.pressings.length) return;
@@ -71,7 +81,7 @@ async function fromMusicBrainz(row: Album): Promise<Album | undefined> {
 }
 export async function getPressing(a: Album, id: string): Promise<Pressing> {
   const p = a.pressings.find(x => x.id === id); if (!p) throw new Error('没有这个版本'); if (p.sides.length) return p;
-  const f = await (a.source === 'musicbrainz' ? fillMusicBrainz(p) : discogsToken.get() ? fillDiscogs(p) : borrow(a, p)), i = a.pressings.findIndex(x => x.id === id); a.pressings[i] = f; return f;
+  const f = await (a.source === 'musicbrainz' ? fillMusicBrainz(p) : discogsToken.get() ? fillDiscogs(p) : borrow(a, p)), i = a.pressings.findIndex(x => x.id === id); if (f.borrowed !== 'missed') a.pressings[i] = f; return f;
 }
 /** 精选连厂牌、编号、胶色一起搜 */
 export const matchPick = (a: Album, q: string) => [a.title, a.artist, a.alias, a.genre, a.year, ...a.pressings.flatMap(p => [p.label, p.catno, p.look.text])].join(' ').toLowerCase().includes(q.trim().toLowerCase());

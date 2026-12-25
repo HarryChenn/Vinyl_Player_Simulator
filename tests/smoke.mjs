@@ -17,7 +17,7 @@ const at = n => st(n => window.stage.spotOf(n), n), drag = async ([x, y], dx, dy
 /** 一段时间里最响的一刻；back 表示一直听到收回包装为止 */
 const loud = (ms, back = false) => page.evaluate(async ([ms, back]) => { const n = window.stage.audio.analyser; if (!n) return 0; const d = new Float32Array(n.fftSize); let m = 0; for (const end = performance.now() + ms; performance.now() < end && !(back && window.stage.T === 0);) { n.getFloatTimeDomainData(d); m = Math.max(m, Math.hypot(...d) / Math.sqrt(d.length)); await new Promise(r => setTimeout(r, 25)); } return m; }, [ms, back]);
 const settle = async () => { await st(() => window.stage.warp(6)); await until(() => window.stage.T === window.stage.Tgoal && window.stage.flip === window.stage.flipGoal); await st(() => window.stage.warp(2)); };
-const open = async h => { await page.goto(url + DBG + '#' + h); page.setDefaultTimeout(25000); await until(() => !!window.stage?.sleeve && !!document.querySelector('.deck .go')); await settle(); };
+const open = async h => { await page.goto(url + DBG + '#' + h); page.setDefaultTimeout(25000); await page.waitForFunction(id => window.stage?.pressing?.id === id && window.stage.held === 1 && !!window.stage.sleeve && !!document.querySelector('.deck .go'), h.split('/').pop(), { timeout: 40000, polling: 150 }); await settle(); };
 // 一张 12 寸单碟彩胶
 const DISC = play(4805, p => p.q === 1 && /\bred\b/i.test(p.t));
 const PARTS = {
@@ -95,9 +95,10 @@ const PARTS = {
   const a0 = await st(() => window.stage.deck.angle), P = [1.58, 1.28, 0], path = await Promise.all([0, 0.12, 0.24, 0.36, 0.48, 0.6].map(k => px(Math.cos(0.5 + k) * P[0], P[1], Math.sin(0.5 + k) * P[0]))); await page.mouse.move(...path[0]); await page.mouse.down(); for (const q of path.slice(1)) { await page.mouse.move(...q); await page.waitForTimeout(40); } const a1 = await st(() => window.stage.deck.angle); await page.mouse.up(); const da = (a1 - a0 + Math.PI * 4) % (Math.PI * 2); ck(Math.abs(da - 0.6) < 0.08, `手拨唱盘，转过的角度跟手一致（${da.toFixed(2)} / 0.60）`);
   // 推杆经过中点会卡住
   ck(await st(() => { const s = window.stage; s.setPitch(0.03); s.setPitch(0.0045); return s.deck.pitch; }) === 0, '音高推杆在中点有卡位'); await st(() => window.stage.setPitch(0));
-  // 转到房间里：点落地灯开灯，点柜子里的唱片回到首页
+  // 转到房间里：点落地灯开灯，点柜子里的唱片换一张
   await st(() => { const s = window.stage; s.setView('free'); s.ctl.enabled = false; s.camera = () => {}; s.cam.position.set(-4, 7, 9); s.cam.lookAt(14.6, 6, 22.6); s.cam.updateMatrixWorld(); }); await page.mouse.click(...await px(14.6, 6.8, 22.6)); await until(() => window.stage.bulb > 0.8); ck(true, '点落地灯，灯亮'); await shot('lamp');
-  await st(() => { const s = window.stage; s.cam.position.set(0, 3, 14); s.cam.lookAt(-1, -1.5, 2); s.cam.updateMatrixWorld(); }); await page.mouse.click(...await px(-5, -2.4, 2.8)); await page.waitForSelector('.crate li'); ck(true, '点柜子里的唱片，回到首页');
+  await st(() => { const s = window.stage; s.cam.position.set(0, 3, 14); s.cam.lookAt(-1, -1.5, 2); s.cam.updateMatrixWorld(); }); await page.mouse.click(...await px(-5, -2.4, 2.8)); await page.waitForSelector('.crates li'); ck(true, '点柜子里的唱片，打开自己的唱片');
+  await st(() => { window.same = window.stage; window.was = window.stage.album.title; }); await page.click('.crates li:nth-child(3) a'); await until(() => window.stage.album.title !== window.was && window.stage.held === 1 && document.querySelector('.deck .go')); ck(await st(() => window.same === window.stage && window.stage.T === 0 && document.querySelector('.info strong').textContent === window.stage.album.title), '挑一张：旧的收好，新的拿上来，唱机和房间不重搭');
  },
  async hifi() {
   await page.setViewportSize({ width: 1000, height: 540 }); await open(play(2815, p => /green translucent/i.test(p.t)));

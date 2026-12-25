@@ -93,12 +93,12 @@ export class Stage {
   // ---------- 装载 ----------
   /** spare：版本自己的封面贴不上时改用的图，比如没有图片转发的静态托管 */
   async load(a: Album, p: Pressing, spare?: Promise<string | undefined>) {
-    if (a.source === 'picks' && p.packaging === 'paper') a = { ...a, plain: true }; const id = ++this.loadId; this.stopAuto(); this.album = a; this.pressing = p; this.T = this.Tgoal = 0; this.flip = this.flipGoal = 0; this.shift.set(0, 0); this.gate = this.gateGoal = 0; this.yaw = this.yawGoal = 0; this.discIndex = this.side = 0; this.deck.groove = null; this.deck.motor = false; this.deck.armR = REST_R; this.deck.cueUp = true; this.deck.job = null; this.deck.pitch = 0; this.camInit = false;
+    if (a.source === 'picks' && p.packaging === 'paper') a = { ...a, plain: true }; const id = ++this.loadId, swap = !!this.record; this.stopAuto(); if (swap) this.held = this.heldGoal = 0; this.album = a; this.pressing = p; this.T = this.Tgoal = 0; this.flip = this.flipGoal = 0; this.shift.set(0, 0); this.gate = this.gateGoal = 0; this.yaw = this.yawGoal = 0; this.discIndex = this.side = 0; this.deck.groove = null; this.deck.motor = false; this.deck.armR = REST_R; this.deck.cueUp = true; this.deck.job = null; this.deck.pitch = 0; this.camInit = false;
     const [cover, back] = await Promise.all([loadImg(p.coverUrl ?? (a.plain ? undefined : a.coverUrl?.replace('600x600bb', '1200x1200bb'))).then(async i => i ?? loadImg(await spare)), loadImg(p.backUrl), this.ready, this.rig.ready, this.hifi?.ready, this.clock.ready]); if (id !== this.loadId || this.dead) return; this.cover = cover;
     if (cover && !a.palette) { const [, g] = canvas(48); g.drawImage(cover, 0, 0, 48, 48); try { a.palette = paletteFrom(g.getImageData(0, 0, 48, 48).data); } catch { /* 跨域图片读不了像素 */ } }
     await loadArtFont([a.title, a.artist, p.label, p.catno, p.country, p.look.text, ...p.sides.flatMap(s => s.tracks.map(t => t.title))].join('')); if (id !== this.loadId || this.dead) return;
     for (const o of [this.sleeve, this.inner]) if (o) disposeTree(o);
-    this.sleeve = buildSleeve(a, p, cover, back); this.inner = buildInner(p, a); this.tag(this.sleeve, 'sleeve'); this.tag(this.inner, 'inner'); this.scene.add(this.sleeve, this.inner); this.stain.on(this.sleeve); this.stain.on(this.inner); this.makeRecord();
+    this.sleeve = buildSleeve(a, p, cover, back); this.inner = buildInner(p, a); this.tag(this.sleeve, 'sleeve'); this.tag(this.inner, 'inner'); this.scene.add(this.sleeve, this.inner); this.stain.on(this.sleeve); this.stain.on(this.inner); this.makeRecord(); this.heldGoal = 1; if (swap) this.audio.take();
   }
   private cover?: HTMLImageElement;
   private tag(o: THREE.Object3D, id: string) { o.traverse(n => { n.userData.hit = id; }); }
@@ -160,12 +160,21 @@ export class Stage {
     for (const t of [2, 1, 0]) if (this.T > t) { this.goto(t); if (!await until(() => this.T <= t)) return; await wait(250); } this.auto = false;
   }
 
+  /** 换唱片：1 是拿在手里，0 是已经放回柜子里（画面下方）。换的时候旧的先收好，往身前让过桌沿再放下去，新的再拿上来 */
+  private held = 1; private heldGoal = 1;
+  async away() {
+    if (!this.record) return; if (this.view !== 'auto') this.setView('auto'); const id = this.loadId, run = ++this.autoRun, ok = () => !this.dead && id === this.loadId && run === this.autoRun, until = async (f: () => boolean) => { while (ok() && !f()) await wait(30); return ok(); };
+    this.auto = true; this.deck.motor = false; if (this.T > 2.5) { this.deck.park(); if (!await until(() => this.deck.atRest && this.deck.rpm < 3)) return; } if (this.T > 0) this.goto(0); this.gateGoal = this.yawGoal = this.pitchGoal = 0;
+    if (!await until(() => this.T <= 0 && this.gate < 0.05)) return; this.heldGoal = 0; await until(() => this.held <= 0);
+  }
+
   // ---------- 指针 ----------
   /** 悬停的部件和屏幕坐标，给鼠标提示用 */
   onHover?: (id: string, x: number, y: number) => void; private hover = '';
   private setHover(id: string, x: number, y: number) { if (id !== this.hover) { this.rig.light(this.hover, 0); this.rig.light(id, 0.16); this.hifi?.light(id === 'vol' ? 0.16 : 0); this.hover = id; } this.onHover?.(id, x, y); }
   private aim(e: PointerEvent) { const b = this.r.domElement.getBoundingClientRect(); this.ray.setFromCamera(new THREE.Vector2((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2), this.cam); }
   private pick(e: PointerEvent): string {
+    if (this.held < 1) return '';
     this.aim(e); const h = this.ray.intersectObjects([...this.rig.hits, this.hifi?.knob, this.sleeve, this.inner, this.record].filter((o): o is THREE.Group => !!o), true), ids = h.map(x => x.object.userData.hit as string), T = this.T;
     // 唱臂的抓取区在唱片前面时优先
     const id = ids[0] === 'disc' && ids.includes('arm') && T > 2.9 ? 'arm' : ids[0] ?? '';
@@ -246,7 +255,7 @@ export class Stage {
   // ---------- 引导 ----------
   /** 下一步，以及它在 3D 里的位置 */
   next(): Cue | null {
-    const d = this.deck, p = this.pressing; if (!this.record || !p || this.auto || this.drag || this.T !== this.Tgoal || d.job || this.flip !== this.flipGoal || this.gate > 0.1 || this.view === 'needle') return null;
+    const d = this.deck, p = this.pressing; if (!this.record || !p || this.auto || this.drag || this.T !== this.Tgoal || d.job || this.flip !== this.flipGoal || this.gate > 0.1 || this.view === 'needle' || this.held < 1) return null;
     if (this.T < 0.5) return Math.abs(this.yaw) < 0.3 ? 'pull' : null; if (this.T < 1.5) return 'take'; if (this.T < 2.5) return 'seat';
     if (d.down && d.spot.zone === 'locked') return 'lift'; if (d.speed !== p.rpm) return this.spec.speeds.includes(p.rpm) ? 'speed' : null; if (!d.motor && !(this.spec.autoStart && d.atRest)) return 'start'; if (d.atRest) return 'arm'; return d.overDisc && d.cueUp ? 'lever' : null;
   }
@@ -281,7 +290,7 @@ export class Stage {
   /** 没有东西在动时每秒只画十来帧，省电、不发烫；一碰就回到满帧 */
   private calmFor = 0; private pose: number[] = [];
   private idle(dt: number) {
-    const { deck: d, cam: c } = this, v = [this.T, this.flip, this.gate, this.yaw, this.pitchA, this.shift.x, this.shift.y, d.rpm, d.armR, d.lift, d.pitch, this.audio.volume, ...c.position.toArray(), ...c.quaternion.toArray(), this.rig.parts];
+    const { deck: d, cam: c } = this, v = [this.T, this.held, this.flip, this.gate, this.yaw, this.pitchA, this.shift.x, this.shift.y, d.rpm, d.armR, d.lift, d.pitch, this.audio.volume, ...c.position.toArray(), ...c.quaternion.toArray(), this.rig.parts];
     const same = !this.drag && !d.motor && d.rpm < 0.01 && v.length === this.pose.length && v.every((x, i) => Math.abs(x - this.pose[i]) < 1e-4); this.pose = v; this.calmFor = same ? this.calmFor + dt : 0;
   }
   private frame = (now: number) => {
@@ -305,6 +314,7 @@ export class Stage {
     const fd = this.flipGoal - this.flip; this.flip = Math.abs(fd) < 0.004 ? this.flipGoal : this.flip + Math.sign(fd) * Math.min(Math.abs(fd), Math.max(0.12, Math.min(3.4, Math.abs(fd) * 3.4)) * dt);
     this.gate += (this.gateGoal - this.gate) * (1 - Math.exp(-dt * 5)); if (this.drag?.id !== 'sleeve' || !this.drag.moved) { this.yaw += (this.yawGoal - this.yaw) * (1 - Math.exp(-dt * 7)); this.pitchA += (this.pitchGoal - this.pitchA) * (1 - Math.exp(-dt * 7)); }
     for (let left = dt; left > 0; left -= 1 / 60) this.deck.step(Math.min(left, 1 / 60));
+    this.held = this.calm ? this.heldGoal : Math.min(1, Math.max(0, this.held + (this.heldGoal ? dt / 0.75 : -dt / 0.5)));
     const settled = this.T >= 3 && this.flip === this.flipGoal && !!this.record; if (settled && !this.deck.groove && this.pressing && this.Tgoal === 3) this.seat(); if (was < 3 && this.T >= 3) this.audio.seat();
     if (!wasRest && this.deck.atRest) this.audio.rest(); if (wasCue !== this.deck.cueUp && !this.deck.held && this.T >= 3) this.audio.lever();
     // 内袋蹭着硬封套，唱片蹭着薄纸；抽出来以后就没声了
@@ -318,6 +328,7 @@ export class Stage {
       for (const [o, k] of [[this.sleeve, q.sleeve], [this.inner, q.inner], [this.record, q.disc]] as const) { o.position.copy(k.p); o.quaternion.copy(k.q); }
       if (onP) this.record.position.y = Y0 + (this.record.userData.half as number) + Math.abs(Math.sin(this.flip)) * dimsOf(this.pressing).far * 1.05;
       if (onP && this.flip === this.flipGoal) this.record.rotateX(0.0014);
+      if (this.held < 1) { const k = this.heldGoal ? (1 - this.held) ** 3 : (1 - this.held) ** 2; for (const o of [this.sleeve, this.inner, this.record]) { o.position.y -= k * 7; o.position.z += 1.15 * THREE.MathUtils.smoothstep(k, 0, 0.12); o.rotateX(-k * 0.15); } }
       const T = this.T; this.carry(this.record, dt, T >= 1.9 && T < 2.7); this.ground();
       this.sleeve.updateMatrixWorld();
       const f = this.sleeve.userData.flap as THREE.Object3D | null; if (f) f.rotation.y = -this.gate * (Math.PI - 0.12);

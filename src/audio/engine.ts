@@ -78,6 +78,8 @@ export class DeckAudio {
   private tap(gain: number, freq: number, len: number, at = 0) { const c = this.ctx; if (!c) return; const t = c.currentTime + at, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noiseBuf; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 1.2; g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0005, t + len); s.connect(f).connect(g).connect(this.foley); s.start(t, Math.random()); s.stop(t + len); }
   /** 唱片落到垫子上：中孔先碰主轴，再闷闷一下 */
   seat() { this.tap(0.1, 3200, 0.03); this.tap(0.5, 190, 0.13, 0.05); this.tap(0.06, 900, 0.09, 0.05); }
+  /** 封套从一排唱片里抽出来 */
+  take() { this.tap(0.12, 1300, 0.05); this.tap(0.1, 320, 0.08, 0.04); }
   rest() { this.tap(0.16, 1500, 0.035); this.tap(0.12, 420, 0.05); }
   /** 推杆滑过中点的小卡位 */
   detent() { this.tap(0.12, 2600, 0.014); }

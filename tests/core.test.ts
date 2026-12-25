@@ -87,6 +87,9 @@ describe('外部数据转换', () => {
   });
   it('Discogs 格式文字', () => {
     const p = fromFormat({ id: '1', year: '', country: '', label: '', catno: '' }, 'LP, Album, Reissue, Gatefold, 180g, Red Splatter'); expect([p.look.style, p.weight, p.packaging, p.size]).toEqual(['splatter', 180, 'gatefold', 12]);
+    const b = { id: '1', year: '', country: '', label: '', catno: '' };
+    expect(fromFormat(b, 'LP, Test Pressing, White Label').look.style).toBe('black');
+    const c = fromFormat(b, 'Clear/Blue Swirl, 180g, LP, Album', 'Clear/Blue Swirl, 180g'); expect([c.look.style, c.look.text, c.weight]).toEqual(['swirl', 'Clear/Blue Swirl', 180]);
     expect(discogsSides([{ position: 'A1', type_: 'track', title: 'a', duration: '3:05' }, { position: 'B1', type_: 'track', title: 'b', duration: '' }]).map(s => s.tracks[0].duration)).toEqual([185, 210]);
   });
   it('音频文件匹配', () => { expect(matchFiles(['02 beta.mp3', '01 alpha.mp3', '10 x.mp3', '9 y.mp3'], ['Alpha', 'Beta', 'Gamma', 'Delta'])).toEqual([1, 0, 3, 2]); });

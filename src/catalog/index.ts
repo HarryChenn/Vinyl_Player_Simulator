@@ -17,3 +17,8 @@ export async function getPressing(a: Album, id: string): Promise<Pressing> {
   const p = a.pressings.find(x => x.id === id); if (!p) throw new Error('没有这个版本'); if (p.sides.length) return p;
   const f = await (a.source === 'discogs' ? fillDiscogs(p) : fillMusicBrainz(p)); a.pressings[a.pressings.indexOf(p)] = f; return f;
 }
+/** Discogs 的胶色只在版本详情里：按限速逐个补齐，每补一个回调一次 */
+export async function enrich(a: Album, on: () => void, signal: AbortSignal) {
+  if (a.source !== 'discogs') return;
+  for (const p of [...a.pressings]) { if (signal.aborted) return; if (p.sides.length) continue; try { await getPressing(a, p.id); } catch { return; } if (!signal.aborted) on(); }
+}

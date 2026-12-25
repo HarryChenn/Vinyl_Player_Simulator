@@ -27,9 +27,6 @@ export class Deck {
   onDrop?: () => void;
   /** 机型参数 */
   up = 62; brake = 40; autoReturn = false; autoStart = false;
-  /** 划痕：到这个半径时跳回一圈，left 次后才过得去 */
-  scratches: { r: number; left: number }[] = [];
-  onSkip?: () => void;
 
   get overDisc() { return !!this.groove && this.armR < this.groove.dims.radius; }
   get down() { return this.lift < 0.02 && this.overDisc; }
@@ -75,8 +72,6 @@ export class Deck {
     }
     if (this.down && this.groove && this.rpm > 0) {
       const from = this.armR; this.armR = advance(this.groove, from, dt * this.rate);
-      const hit = this.scratches.find(s => s.left > 0 && from > s.r && this.armR <= s.r);
-      if (hit && this.spot.zone === 'track') { hit.left--; const b = this.groove.bands[this.spot.track]; this.armR = Math.min(b.r0 - 1e-6, hit.r + (b.r0 - b.r1) / b.play * (60 / RPM_VALUE[this.discRpm])); this.onSkip?.(); }
       if (this.autoReturn && this.spot.zone === 'locked') { this.park(); this.stopWhenParked = true; }
     }
     if (this.stopWhenParked && this.atRest) { this.stopWhenParked = false; this.motor = false; }

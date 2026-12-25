@@ -24,7 +24,7 @@ export function Browse() {
   useLayoutEffect(() => { if (place.y) scrollTo(0, place.y); }, []);
   const text = q.trim();
   // 目录里有的马上出来；停下来不打字了，再到数据库里找目录以外的
-  const online = async () => { clearTimeout(timer.current); const id = ++run.current; if (text.length < 2 && !/[^\x00-\x7f]/.test(text)) return; setNet('busy'); try { const r = await searchOnline(text); if (id === run.current) { setMore(r); setNet(''); } } catch (e) { if (id === run.current) setNet(errText(e)); } };
+  const online = async () => { clearTimeout(timer.current); const id = ++run.current; if (text.length < 2 && !/[^\x00-\x7f]/.test(text)) return; setNet('busy'); try { await searchOnline(text, l => { if (id !== run.current) return false; setMore(l); return true; }); if (id === run.current) setNet(''); } catch (e) { if (id === run.current) setNet(errText(e)); } };
   const first = useRef(true);
   useEffect(() => { if (first.current) { first.current = false; if (!text || memo.more.length) return; } run.current++; setMore([]); setNet(''); if (!text) return; timer.current = window.setTimeout(() => void online(), 800); return () => clearTimeout(timer.current); }, [text, tok]);
   const list = useMemo(() => {

@@ -1,20 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, Clock, ExternalLink, Lightbulb, ListMusic, Play, Plus, Square, SwitchCamera, Turntable, Volume2, X } from 'lucide-react';
+import { ChevronLeft, ExternalLink, Lightbulb, ListMusic, Play, Plus, Square, SwitchCamera, Turntable, Volume2, X } from 'lucide-react';
 import { getAlbum, getPressing, type Source } from '../catalog';
-import type { Album, Grade, Pressing } from '../catalog/types';
+import type { Album, Pressing } from '../catalog/types';
 import { loadCovers, loadPreviews } from '../catalog/apple';
 import { picks } from '../catalog/picks';
 import { matchFiles, restoreAudio, saveAudio } from '../catalog/localAudio';
 import { addRecent } from '../catalog/shelf';
 import { fmt } from '../audio/groove';
 import { Stage, type Cue, type StageState, type View } from '../scene/stage';
-import { clockText } from '../scene/day';
 import { TURNTABLES } from '../scene/turntables';
 import { caa } from '../catalog/all';
 import { L, tr, useLang } from '../i18n';
 import { errText, IconBtn, rpmText } from './bits';
 
-const GRADES: Grade[] = ['M', 'NM', 'VG+', 'VG', 'G'], VIEWS: View[] = ['auto', 'top', 'needle'];
+const VIEWS: View[] = ['auto', 'top', 'needle'];
 const THUMB = import.meta.glob<string>('./tt/*.webp', { eager: true, query: '?url', import: 'default' });
 const spinText = (r: number) => L(`${rpmText(r)} 转`, `${rpmText(r)} rpm`);
 
@@ -62,8 +61,6 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
       {panel === 'table' ? <ul className="decks">{TURNTABLES.map(t => <li key={t.id}><button aria-pressed={s.table.id === t.id} onClick={() => st!.setTurntable(t.id)}><img src={THUMB[`./tt/${t.id}.webp`]} alt="" width="320" height="220" /><span>{tr(t.name)}</span></button></li>)}</ul> : <>
         <ol className="tracks">{side?.tracks.map((t, i) => { const now = onDeck && s.spot.track === i && s.down; return <li key={t.id} className={now ? 'now' : ''}><button disabled={!onDeck} onClick={() => { st!.stopAuto(); st!.cueTrack(i); }}><i>{i + 1}</i><span>{t.title}</span><span className="num">{now ? fmt(s.spot.time) : t.assumed && !(onDeck && s.plays[i]) ? '' : fmt(onDeck ? s.plays[i] ?? t.duration : t.duration)}</span></button></li>; })}</ol>
         <label className="vol"><Volume2 aria-label={L('音量', 'Volume')} /><input type="range" min="0" max="1" step="0.01" value={s.volume} onChange={e => st!.setVolume(+e.target.value)} /></label>
-        <div className="vol day"><button aria-label={L('回到现在的时间', 'Back to the current time')} title={L('回到现在的时间', 'Back to the current time')} onClick={() => st!.setHour(null)}><Clock /></button><input type="range" aria-label={L('时间', 'Time of day')} aria-valuetext={clockText(s.hour)} min="0" max="23.75" step="0.25" value={s.hour} onChange={e => st!.setHour(+e.target.value)} /><span className="num">{clockText(s.hour)}</span></div>
-        <div className="grade"><span id="gr">{L('品相', 'Condition')}</span><div className="seg" role="group" aria-labelledby="gr">{GRADES.map(g => <button key={g} aria-pressed={s.grade === g} onClick={() => st!.setGrade(g)}>{g}</button>)}</div></div>
         <div className="own"><label><Plus />{L('用自己的音频', 'Use your own audio')}<input type="file" accept="audio/*" multiple onChange={e => { void add(e.target.files); e.target.value = ''; }} /></label>{!store && <button onClick={() => void previews()}><Play />{L('30 秒试听', '30-second previews')}</button>}</div>
         <p role="status">{msg || L('按曲名配对，文件只留在这台设备上。', 'Matched by track name. Files stay on this device.')}</p>
         {store && <a className="store" href={store} target="_blank" rel="noreferrer">{L('试听由 Apple Music 提供', 'Previews from Apple Music')}<ExternalLink /></a>}</>}
@@ -87,17 +84,16 @@ function Overlay({ st, p }: { st: Stage; p: Pressing }) {
       const n = st.next(), now = performance.now(), r = ring.current, t = tag.current; if (!r || !t) return;
       if (n !== cur) { if (cur && n !== cur && !st.state().auto) { learned.add(cur); try { localStorage.setItem(KEY, JSON.stringify([...learned])); } catch { /* 禁用存储 */ } } cur = n; since = now; setCue(n); }
       const show = !!n && now - since > (learned.has(n) ? 6000 : 350); r.classList.toggle('show', show); if (n) { const [x, y] = st.spotOf(n); r.style.transform = `translate(${x}px,${y}px)`; const w = innerWidth, h = r.lastElementChild as HTMLElement, half = h.offsetWidth / 2 + 12; h.style.marginLeft = `${Math.max(half - x, 0) + Math.min(w - half - x, 0)}px`; }
-      const d = st.deck; let text = '', at: 'stylus' | 'pitch' | 'vol' | 'clock' = 'stylus';
+      const d = st.deck; let text = '', at: 'stylus' | 'pitch' | 'vol' = 'stylus';
       if (d.held && d.overDisc) { const q = d.spot, side = p.sides[st.state().sideIndex]; text = q.track >= 0 ? `${side.name}${q.track + 1}  ${side.tracks[q.track].title}  ${fmt(q.time)}` : L('外圈', 'Lead-in'); }
       else if (st.dragging === 'pitch') { at = 'pitch'; text = `${d.pitch > 0 ? '+' : ''}${(d.pitch * 100).toFixed(1)}%`; }
       else if (st.dragging === 'vol') { at = 'vol'; text = L(`音量 ${Math.round(st.state().volume * 100)}`, `Volume ${Math.round(st.state().volume * 100)}`); }
-      else if (st.dragging === 'clock') { at = 'clock'; text = clockText(st.state().hour); }
       t.classList.toggle('show', !!text); if (text) { t.textContent = text; const [x, y] = st.spotOf(at); t.style.transform = `translate(${x}px,${y}px) translate(-50%,-3.6rem)`; }
     };
-    const names = (h: string) => h === 'start' ? L('启动 / 停止', 'Start / stop') : h.startsWith('rpm') ? spinText(+h.slice(3)) : h === 'cue' ? L('抬臂杆', 'Cue lever') : h === 'pitch' ? L('音高，点一下归零', 'Pitch, click to reset') : h === 'clock' ? L('拖指针换时间，点一下回到现在', 'Drag the hands to change the time, click for now') : h === 'vol' ? L('音量，拖动旋转', 'Volume, drag to turn') : h === 'arm' ? L('唱臂', 'Tonearm') : h === 'power' ? L('电源', 'Power') : h === 'store' ? L('收回封套', 'Put the record away') : '';
+    const names = (h: string) => h === 'start' ? L('启动 / 停止', 'Start / stop') : h.startsWith('rpm') ? spinText(+h.slice(3)) : h === 'cue' ? L('抬臂杆', 'Cue lever') : h === 'pitch' ? L('音高，点一下归零', 'Pitch, click to reset') : h === 'vol' ? L('音量，拖动旋转', 'Volume, drag to turn') : h === 'arm' ? L('唱臂', 'Tonearm') : h === 'power' ? L('电源', 'Power') : h === 'deck' ? L('放上唱盘', 'Place on the platter') : h === 'store' ? L('收回封套', 'Put the record away') : '';
     st.onHover = (h, x, y) => { const e = tip.current; if (!e) return; const n = h && names(h); e.classList.toggle('show', !!n); if (n) { e.textContent = n; e.style.transform = `translate(${x}px,${y}px) translate(-50%,1.6rem)`; } };
     return () => { st.onFrame = undefined; st.onHover = undefined; };
   }, [st, p]);
-  const text: Record<Cue, string> = { pull: L('拖出内袋', 'Pull out the inner sleeve'), take: L('抽出唱片', 'Slide the record out'), seat: L('往下拖放上唱盘，左右拖翻面', 'Drag down to the platter, sideways to flip'), start: L('按一下开机', 'Press to start'), speed: L(`切到 ${spinText(p.rpm)}`, `Set to ${spinText(p.rpm)}`), arm: L('拖到唱片上，松手落针', 'Drag over the record, let go to play'), lever: L('放下抬臂杆', 'Lower the cue lever'), lift: L('放完了，把唱臂拖回去', 'Side finished, drag the arm back') };
+  const text: Record<Cue, string> = { pull: L('往右拖出内袋', 'Drag right to pull out the inner sleeve'), take: L('往右抽出唱片', 'Drag right to slide the record out'), seat: L('拖到唱盘上，点一下翻面', 'Drag it onto the platter, tap to flip'), start: L('按一下开机', 'Press to start'), speed: L(`切到 ${spinText(p.rpm)}`, `Set to ${spinText(p.rpm)}`), arm: L('拖到唱片上，松手落针', 'Drag over the record, let go to play'), lever: L('放下抬臂杆', 'Lower the cue lever'), lift: L('放完了，把唱臂拖回去', 'Side finished, drag the arm back') };
   return <><button ref={ring} className={`cue ${cue ?? ''}`} tabIndex={cue ? 0 : -1} aria-hidden={!cue} onClick={() => st.doNext()}><i /><span>{cue ? text[cue] : ''}</span></button><div ref={tag} className="tag" /><div ref={tip} className="tag tip" /></>;
 }

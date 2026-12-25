@@ -22,7 +22,6 @@ export type DiscSize = 7 | 10 | 12;
 export type Rpm = 33 | 45 | 78;
 export type Packaging = 'single' | 'gatefold' | 'paper';
 export type InnerSleeve = 'white' | 'kraft' | 'black' | 'printed';
-export type Grade = 'M' | 'NM' | 'VG+' | 'VG' | 'G';
 
 export interface Track {
   id: string;
@@ -84,14 +83,14 @@ export interface Album {
   alias?: string;
   /** 封面的主要颜色，书脊和标芯跟着它走 */
   palette?: string[];
-  /** 当年没有画封面，只有纸套 */
+  /** 当年没有画封面，只有纸套。列表里用唱片本身的照片或所在专辑的封面，3D 里不贴 */
   plain?: boolean;
   apple?: { id: number; store: string };
   /** 同一张专辑在 MusicBrainz 上的编号，用来取封面和版本 */
   mb?: string;
   link?: string;
-  /** 没有黑胶资料，曲目来自 Apple Music 上的同名专辑，分面和规格是估的 */
-  guess?: boolean;
+  /** 没有黑胶资料：曲目来自这里，分面和规格是估的 */
+  guess?: 'Apple Music' | 'MusicBrainz';
   /** 先展示哪个版本 */
   star?: string;
   pressings: Pressing[];

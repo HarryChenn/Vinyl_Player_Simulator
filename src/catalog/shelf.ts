@@ -9,7 +9,7 @@ export function readShelf(k: Kind): ShelfItem[] { try { const v = JSON.parse(loc
 const write = (k: Kind, v: ShelfItem[]) => { try { localStorage.setItem(KEY(k), JSON.stringify(v)); } catch { /* 空间不足或禁用存储时不影响播放 */ } };
 const same = (x: ShelfItem, a: Album, p: Pressing) => x.src === a.source && x.id === a.id && x.pid === p.id;
 /** 只留展示需要的字段，曲目回到数据源再取 */
-const item = (a: Album, p: Pressing): ShelfItem => ({ src: a.source, id: a.id, pid: p.id, title: a.title, artist: a.artist, coverUrl: p.coverUrl ?? a.coverUrl, palette: a.palette, plain: a.plain, pressing: { ...p, sides: [] }, at: Date.now() });
+const item = (a: Album, p: Pressing): ShelfItem => ({ src: a.source, id: a.id, pid: p.id, title: a.title, artist: a.artist, coverUrl: p.coverUrl ?? a.coverUrl ?? a.spareUrl, palette: a.palette, plain: a.plain, pressing: { ...p, sides: [] }, at: Date.now() });
 export const isSaved = (a: Album, p: Pressing) => readShelf('saved').some(x => same(x, a, p));
 export function toggleSaved(a: Album, p: Pressing): boolean { const l = readShelf('saved'), rest = l.filter(x => !same(x, a, p)), add = rest.length === l.length; write('saved', add ? [item(a, p), ...rest] : rest); return add; }
 export function addRecent(a: Album, p: Pressing) { write('recent', [item(a, p), ...readShelf('recent').filter(x => !same(x, a, p))].slice(0, 24)); }

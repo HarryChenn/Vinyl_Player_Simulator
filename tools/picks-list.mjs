@@ -1,11 +1,12 @@
 /** 首页精选。master 是 Discogs 专辑号，apple 是 Apple 专辑号（封面和试听用），store 是 Apple 的地区，
- *  star 是先展示的版本号（不写就从最早的开始），alias 是搜索用的别名，plain 表示当年没有画封面（只用试听，不用 Apple 的合辑封面）。
+ *  star 是先展示的版本号（不写就从最早的开始），alias 是搜索用的别名。bag 表示没写明画封面的版本装在开孔纸套里；plain 表示哪一版都没有画封面。
+ *  mb 是 MusicBrainz 专辑编号，写了就用封面库里那张图（单曲在 Apple 上多半只有合辑的封面）。
  *  改了名单后运行 node tools/fetch-picks.mjs 重新生成 src/catalog/picks.json。 */
 export const LIST = [
   { master: 5460, apple: 268443092, artist: 'Miles Davis', title: 'Kind of Blue', alias: '迈尔斯·戴维斯', genre: '爵士' },
   { master: 24047, apple: 1441164426, artist: 'The Beatles', title: 'Abbey Road', alias: '披头士 甲壳虫', genre: '摇滚' },
   { master: 10362, apple: 1065973699, artist: 'Pink Floyd', title: 'The Dark Side of the Moon', alias: '平克·弗洛伊德 月之暗面', genre: '摇滚' },
-  { master: 105024, apple: 1606064414, artist: 'Bobby Caldwell', title: "What You Won't Do for Love", alias: '鲍比·考德威尔 心形', genre: '灵魂乐', plain: true, star: 545791 },
+  { master: 105024, apple: 1606064414, artist: 'Bobby Caldwell', title: "What You Won't Do for Love", alias: '鲍比·考德威尔 心形', genre: '灵魂乐', plain: true, mb: '662188d8-9fd2-4ad5-8b0f-76383eaebc1d', star: 545791 },
   { master: 607118, apple: 1442447205, store: 'hk', artist: '鄧麗君', title: '淡淡幽情', alias: '邓丽君 Teresa Teng', genre: '华语流行' },
   { master: 556257, apple: 617154241, artist: 'Daft Punk', title: 'Random Access Memories', alias: '蠢朋克', genre: '电子' },
   { master: 38722, apple: 594061854, artist: 'Fleetwood Mac', title: 'Rumours', alias: '佛利伍麦克', genre: '摇滚' },
@@ -31,6 +32,6 @@ export const LIST = [
   { master: 51256, apple: 1440856219, artist: 'Amy Winehouse', title: 'Back to Black', alias: '艾米·怀恩豪斯', genre: '灵魂乐' },
   { master: 2815, apple: 20833577, artist: 'Björk', title: 'Homogenic', alias: 'Bjork 比约克', genre: '电子' },
   { master: 45171, apple: 1536757049, store: 'jp', artist: 'Yellow Magic Orchestra', title: 'Solid State Survivor', alias: 'YMO 坂本龙一 細野晴臣 高橋幸宏', genre: '电子' },
-  { master: 5967, apple: 6781023399, artist: 'Queen', title: 'Bohemian Rhapsody', alias: '皇后乐队 波西米亚狂想曲', genre: '摇滚', plain: true },
+  { master: 5967, apple: 6781023399, artist: 'Queen', title: 'Bohemian Rhapsody', alias: '皇后乐队 波西米亚狂想曲', genre: '摇滚', bag: true, mb: '361a28b7-4588-44a6-8c96-86c1efb8258f' },
   { master: 1569545, apple: 293785410, artist: 'Louis Armstrong and His Hot Five', title: 'West End Blues', alias: '路易斯·阿姆斯特朗', genre: '爵士', format: 'Shellac', plain: true },
 ];

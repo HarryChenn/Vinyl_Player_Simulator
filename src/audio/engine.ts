@@ -1,9 +1,8 @@
-import type { Grade, Side } from '../catalog/types';
+import type { Side } from '../catalog/types';
 import type { Deck } from './deck';
 import { rng } from '../rng';
 import { CARTRIDGES, innerDistortion, type Cartridge } from './cartridges';
 
-const WEAR: Record<Grade, number> = { M: 0.25, NM: 0.5, 'VG+': 1, VG: 2, G: 4 };
 interface Voice { el: HTMLAudioElement; gain: GainNode; node: MediaElementAudioSourceNode }
 
 /** 唱针听到的一切。每帧由 Deck 状态驱动。 */
@@ -14,7 +13,6 @@ export class DeckAudio {
   private hiss!: AudioBufferSourceNode; private hissGain!: GainNode; private crackle!: AudioBufferSourceNode; private crackleGain!: GainNode;
   private lastAngle = 0;
   private rumbleGain!: GainNode; private hp!: BiquadFilterNode; private lp!: BiquadFilterNode;
-  grade: Grade = 'NM';
   /** 机型的声音特征 */
   cart: Cartridge = CARTRIDGES.elliptical;
   private drive!: GainNode; private makeup!: GainNode; private wet!: GainNode;
@@ -83,7 +81,6 @@ export class DeckAudio {
   rest() { this.tap(0.16, 1500, 0.035); this.tap(0.12, 420, 0.05); }
   lever() { this.tap(0.07, 2100, 0.03); }
   needleDrop() { this.thump(0.5, 110, 0.16); this.thump(0.12, 900, 0.03); }
-  skip() { this.thump(0.45, 240, 0.05); this.thump(0.3, 1500, 0.015); }
   click() { this.tap(0.28, 1900, 0.022); this.tap(0.2, 520, 0.04, 0.008); }
 
   loadSide(side: Side | null, onDuration: (i: number, d: number) => void) {
@@ -101,19 +98,11 @@ export class DeckAudio {
     }
   }
 
-  /** 划痕每转一圈响一次：提前算好时刻，不受画面帧率影响 */
-  private due = new Map<number, number>();
-  private ticks(deck: Deck, on: boolean) {
-    const n = this.grade === 'G' ? 4 : this.grade === 'VG' ? 2 : this.grade === 'VG+' ? 1 : 0; if (!on || !n || deck.rpm < 10) return; const c = this.ctx!, w = deck.rpm / 60 * Math.PI * 2, zone = Math.floor(deck.armR * 28);
-    for (let k = 0; k < n; k++) { const R = rng(`tick${zone}:${k}`); if (R() > 0.55) continue; const at = R() * Math.PI * 2, amp = 0.05 + R() * 0.16, wait = ((at - deck.angle + Math.PI * 4) % (Math.PI * 2)) / w, when = c.currentTime + wait; if (wait > 0.12 || Math.abs(when - (this.due.get(k) ?? -9)) < 0.2) continue; this.due.set(k, when); this.pop(amp, when); }
-  }
-  private pop(amp: number, t: number) { const c = this.ctx!, s = c.createBufferSource(), g = c.createGain(); s.buffer = this.noiseBuf; g.gain.setValueAtTime(amp, t); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.006); s.connect(g).connect(this.master); s.start(t, Math.random()); s.stop(t + 0.008); }
-
   tick(deck: Deck) {
     const c = this.ctx; if (!c) return;
-    const t = c.currentTime, s = deck.spot, on = deck.down && deck.rpm > 1.5, rate = deck.rate, wear = WEAR[this.grade] * this.cart.noise;
+    const t = c.currentTime, s = deck.spot, on = deck.down && deck.rpm > 1.5, rate = deck.rate, wear = 0.5 * this.cart.noise;
     this.master.gain.setTargetAtTime(this.volume, t, 0.03); this.foley.gain.setTargetAtTime(Math.min(1, this.volume * 1.2), t, 0.03);
-    this.hum.gain.setTargetAtTime(deck.motor && this.mains ? 0.004 + this.voice.rumble * 0.012 : 0, t, 0.25); this.ticks(deck, on);
+    this.hum.gain.setTargetAtTime(deck.motor && this.mains ? 0.004 + this.voice.rumble * 0.012 : 0, t, 0.25);
     const push = 1 + innerDistortion(this.cart, deck.armR) * 1.6; this.drive.gain.setTargetAtTime(push, t, 0.08); this.makeup.gain.setTargetAtTime(1 / push ** 0.75, t, 0.08);
     const inGroove = on && s.zone !== 'label' && s.zone !== 'off';
     this.hissGain.gain.setTargetAtTime(inGroove ? 0.22 + wear * 0.12 : 0, t, 0.02);

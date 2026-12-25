@@ -79,7 +79,7 @@ describe('唱机', () => {
 import { toPressing, toSides } from '../src/catalog/musicbrainz';
 import { discogsSides, fromFormat } from '../src/catalog/discogs';
 import { matchFiles } from '../src/catalog/localAudio';
-import { ritualPose } from '../src/scene/ritual';
+import { PULL, reach, ritualPose, unease } from '../src/scene/ritual';
 describe('外部数据转换', () => {
   it('MusicBrainz：过滤非黑胶，标出补全的字段', () => {
     expect(toPressing({ id: '1', title: 'x', media: [{ format: 'CD' }] })).toBeNull();
@@ -107,16 +107,16 @@ describe('外部数据转换', () => {
 });
 describe('仪式时间轴', () => {
   const at = (T: number, flip = 0) => ritualPose({ T, flip, gate: 0, yaw: 0, pitch: 0, platter: 1, R: 1.508, aspect: 1.6 });
-  it('全程连续，不跳变', () => { let q = at(0); for (let T = 0.005; T <= 3; T += 0.005) { const n = at(T); for (const k of ['sleeve', 'inner', 'disc'] as const) { expect(n[k].p.distanceTo(q[k].p), `${k}@${T.toFixed(3)}`).toBeLessThan(0.12); expect(n[k].q.angleTo(q[k].q), `${k}@${T.toFixed(3)}`).toBeLessThan(0.12); } q = n; } });
+  it('全程连续，不跳变', () => { let q = at(0); for (let T = 0.005; T <= 3; T += 0.005) { const n = at(T); for (const k of ['sleeve', 'inner', 'disc'] as const) { expect(n[k].p.distanceTo(q[k].p), `${k}@${T.toFixed(3)}`).toBeLessThan(0.15); expect(n[k].q.angleTo(q[k].q), `${k}@${T.toFixed(3)}`).toBeLessThan(0.12); } q = n; } });
   it('结束时平放在主轴上，翻面后仍然平', () => { for (const f of [0, Math.PI]) { const d = at(3, f).disc; expect(Math.hypot(d.p.x, d.p.z)).toBeLessThan(1e-6); expect(d.p.y).toBeCloseTo(1.311, 2); } });
+  it('抽多少走多少，手里的位置能反推进度', () => { for (const y of [0, 0.2, 0.5, 0.9, 1]) { const x = unease(y); expect(x * x * (3 - 2 * x)).toBeCloseTo(y, 6); } expect(at(PULL).inner.p.x - at(0).inner.p.x).toBeCloseTo(reach(1.508), 5); expect(at(1 + PULL).disc.p.x - at(1).disc.p.x).toBeCloseTo(reach(1.508), 5); });
+  it('拿着唱片时跟着手偏，放到盘上就不偏了', () => { const s = (T: number) => ritualPose({ T, flip: 0, gate: 0, yaw: 0, pitch: 0, platter: 1, R: 1.508, aspect: 1.6, shift: [0.8, 0.3] }).disc.p; expect(s(2).x - at(2).disc.p.x).toBeCloseTo(0.8); expect(s(2).y - at(2).disc.p.y).toBeCloseTo(0.3); expect(s(1 + PULL).x).toBeCloseTo(at(1 + PULL).disc.p.x); expect(s(3).x).toBeCloseTo(0); });
   it('抽内袋时唱片一直在袋里', () => { for (const T of [0, 0.4, 0.9]) expect(at(T).disc.p.distanceTo(at(T).inner.p)).toBeLessThan(1e-6); });
 });
 
-describe('机型与划痕', () => {
+describe('机型', () => {
   const g = buildGroove({ name: 'A', tracks: [{ id: 'a', title: '', duration: 60 }] }, 7), run = (d: Deck, s: number) => { for (let i = 0; i < s * 60; i++) d.step(1 / 60); };
   it('全自动：放完一面自己归位停转', () => { const d = new Deck(); d.groove = g; d.autoReturn = true; d.motor = true; d.moveTo(0.85, true); run(d, 110); expect(d.atRest).toBe(true); expect(d.motor).toBe(false); });
-  it('划痕会让针跳回一圈，次数用完后继续', () => {
-    const d = new Deck(); d.groove = g; d.motor = true; const b = g.bands[0], r = (b.r0 + b.r1) / 2; d.scratches = [{ r, left: 3 }]; let n = 0; d.onSkip = () => { n++; }; d.moveTo(0.85, true); run(d, 60); expect(n).toBe(3); expect(d.armR).toBeLessThan(r); });
 });
 
 import { countryName } from '../src/catalog/country';

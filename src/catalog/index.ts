@@ -2,16 +2,19 @@ import type { Album, Pressing } from './types';
 import { picks } from './picks';
 import { fillMusicBrainz, findMusicBrainz, loadMusicBrainz, searchMusicBrainz } from './musicbrainz';
 import { discogsToken, fillDiscogs, loadDiscogs, searchDiscogs } from './discogs';
-import { peekRow, rowOf } from './all';
-import { albumFromApple } from './apple';
+import { adopt, peekRow, rowOf } from './all';
+import { albumFromApple, artistCovers } from './apple';
 import { readShelf } from './shelf';
 
 export type Source = Album['source'];
 /** Discogs 的接口都要登录。填了 token 就用它（版本和胶色最全），没填就用不用登录的 MusicBrainz。 */
 const key = (src: Source, id: string) => `${src}/${id}/${src === 'discogs' && discogsToken.get() ? 't' : ''}`;
 const cache = new Map<string, Album>();
-/** 目录以外的唱片，到数据库里搜 */
-export const searchOnline = (q: string): Promise<Album[]> => discogsToken.get() ? searchDiscogs(q) : searchMusicBrainz(q);
+/** 到数据库里搜目录以外的唱片，每找到一批交给 put 一次；put 返回 false 就停 */
+export async function searchOnline(q: string, put: (l: Album[]) => boolean): Promise<void> {
+  if (discogsToken.get()) return void await searchDiscogs(q, l => put(adopt(l))); let asked = false, last: Album[] = [];
+  await searchMusicBrainz(q, (l, who) => { last = adopt(l); if (who && !asked) { asked = true; void artistCovers(last, who.name, /^[A-Z]{2}$/.test(who.country ?? '') && !/^X/.test(who.country!) ? who.country!.toLowerCase() : 'us').then(() => put([...last]), () => {}); } return put(last); });
+}
 /** 版本还没读到时，先拿手上有的名字、封面和收藏过的那一版显示 */
 export function peekAlbum(src: Source, id: string, pid?: string): Album | undefined {
   const c = cache.get(key(src, id)); if (c) return c; const s = [...readShelf('saved'), ...readShelf('recent')].find(x => x.src === src && x.id === id && (!pid || x.pid === pid));

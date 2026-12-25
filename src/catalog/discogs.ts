@@ -1,6 +1,6 @@
 import type { Album, Pressing, Side } from './types';
 import { getJson } from './musicbrainz';
-import { genreName } from './all';
+import { fold, genreName } from './all';
 import { holoNotes, parseHolo, parseShape } from './shape';
 import { parseInch, parsePackaging, parseRpm, parseSize, parseVinylLook, parseWeight } from './parseVinyl';
 
@@ -8,20 +8,24 @@ const API = 'https://api.discogs.com', KEY = 'discogs-token';
 export const discogsToken = { get: () => localStorage.getItem(KEY) ?? '', set: (t: string) => t ? localStorage.setItem(KEY, t.trim()) : localStorage.removeItem(KEY) };
 const get = <T,>(path: string) => getJson<T>(API + path, { headers: { Authorization: `Discogs token=${discogsToken.get()}` } });
 
-interface Hit { id: number; title: string; year?: string; genre?: string[]; cover_image?: string }
+interface Hit { id: number; master_id?: number; title: string; year?: string; genre?: string[]; cover_image?: string }
 interface Found { id: number; master_id: number; year?: string; country?: string; label?: string[]; catno?: string; formats?: Fmt[] }
 interface Fmt { name: string; qty: string; text?: string; descriptions?: string[] }
 interface Entry { position: string; type_: string; title: string; duration: string; sub_tracks?: Entry[] }
 interface Release { formats?: Fmt[]; tracklist: Entry[]; images?: { type: string; uri: string }[]; identifiers?: { type: string; value: string }[]; notes?: string }
 
-export async function searchDiscogs(q: string): Promise<Album[]> {
-  const r = await get<{ results: Hit[] }>(`/database/search?q=${encodeURIComponent(q)}&type=master&format=Vinyl&per_page=48`);
-  return r.results.map(h => { const i = h.title.indexOf(' - '); return { id: String(h.id), source: 'discogs', artist: h.title.slice(0, i).split(', ').map(x => bareName(x.replace(/\*$/, ''))).join(', '), title: h.title.slice(i + 3), year: h.year ?? '', genre: genreName(h.genre?.[0]), coverUrl: h.cover_image, link: `https://www.discogs.com/master/${h.id}`, pressings: [] }; });
+/** 按黑胶发行来搜，再归到专辑：先出 CD、后来才有黑胶的，按专辑搜会漏。没有归到专辑的单独发行，编号写成 r 加发行号 */
+export async function searchDiscogs(q: string, put: (l: Album[]) => boolean = () => true): Promise<Album[]> {
+  const out = new Map<string, Album>(), w = fold(q).split(' '), named = (a: Album) => { const k = fold(`${a.artist} ${a.title}`); return w.every(x => k.includes(x)); }, all = () => { const l = [...out.values()]; return [...l.filter(named), ...l.filter(a => !named(a))]; };
+  const add = (h: Hit, master: boolean) => { const id = master ? String(h.id) : h.master_id ? String(h.master_id) : `r${h.id}`, i = h.title.indexOf(' - '), old = out.get(id), pic = /spacer\.gif/.test(h.cover_image ?? '') ? undefined : h.cover_image; if (old) { if (master) old.year = h.year ?? ''; old.coverUrl ??= pic; return; } out.set(id, { id, source: 'discogs', artist: h.title.slice(0, i).split(', ').map(x => bareName(x.replace(/\*$/, ''))).join(', '), title: h.title.slice(i + 3), year: master || id[0] === 'r' ? h.year ?? '' : '', genre: genreName(h.genre?.[0]), coverUrl: pic, link: `https://www.discogs.com/${id[0] === 'r' ? `release/${h.id}` : `master/${id}`}`, pressings: [] }); };
+  const ask = (type: string, n: number) => get<{ results: Hit[] }>(`/database/search?q=${encodeURIComponent(q)}&type=${type}&format=Vinyl&per_page=${n}`).then(r => r.results);
+  for (const h of await ask('release', 100)) add(h, false); if (!put(all())) return all(); for (const h of await ask('master', 50)) add(h, true); put(all()); return all();
 }
 /** 目录里没有封面的，按同样的条件翻 Discogs 的榜，一次一百张 */
 export const listCovers = (q: string, page: number) => get<{ results: Hit[] }>(`/database/search?type=master&format=Vinyl&sort=have&sort_order=desc&per_page=100&page=${page}&${q}`).then(r => r.results.map((h): [string, string] => [String(h.id), /spacer\.gif/.test(h.cover_image ?? '') ? '' : h.cover_image ?? '']));
 /** 用搜索接口列版本：它带胶色说明，版本列表接口不带 */
 export async function loadDiscogs(id: string): Promise<Album> {
+  if (id[0] === 'r') { const r = await get<Release & { title: string; year?: number; country?: string; artists: { name: string; anv?: string }[]; genres?: string[]; labels?: { name: string; catno: string }[] }>(`/releases/${id.slice(1)}`), l = r.labels?.[0], year = String(r.year || ''); return { id, source: 'discogs', title: r.title, artist: r.artists.map(a => a.anv || bareName(a.name)).join(', '), year, genre: genreName(r.genres?.[0]), coverUrl: r.images?.[0]?.uri, link: `https://www.discogs.com/release/${id.slice(1)}`, pressings: [detail({ id: id.slice(1), year, country: r.country ?? '', label: bareName(l?.name ?? ''), catno: l?.catno ?? '' }, r)] }; }
   const m = await get<{ title: string; year: number; artists: { name: string; anv?: string }[]; genres?: string[]; images?: { uri: string }[] }>(`/masters/${id}`), vs: Found[] = [];
   for (let page = 1; page <= 5; page++) { const r = await get<{ results: Found[]; pagination: { pages: number } }>(`/database/search?master_id=${id}&type=release&format=Vinyl&per_page=100&page=${page}`); vs.push(...r.results.filter(v => String(v.master_id) === id)); if (page >= r.pagination.pages) break; }
   return { id, source: 'discogs', title: m.title, artist: m.artists.map(a => a.anv || bareName(a.name)).join(', '), year: String(m.year || ''), genre: genreName(m.genres?.[0]), coverUrl: m.images?.[0]?.uri, link: `https://www.discogs.com/master/${id}`, pressings: vs.map(v => { const { full, text, qty, discs } = readFormats(v.formats ?? []), p = fromFormat({ id: String(v.id), year: /^[12]\d{3}/.exec(v.year ?? '')?.[0] ?? '', country: v.country ?? '', label: bareName(v.label?.[0] ?? ''), catno: v.catno ?? '' }, full, text, discs); return { ...p, notes: withQty(qty, p.notes) }; }) };
@@ -67,7 +71,9 @@ export function fitSides(sides: Side[], size: Pressing['size']): Side[] {
   const room = { 12: 1320, 10: 840, 7: 330 }[size];
   return sides.map(s => { const u = s.tracks.filter(t => t.assumed).length, known = s.tracks.reduce((n, t) => n + (t.assumed ? 0 : t.duration), 0), d = u ? Math.max(30, Math.min(210, Math.round((room - known) / u))) : 210; return d === 210 ? s : { ...s, tracks: s.tracks.map(t => t.assumed ? { ...t, duration: d } : t) }; });
 }
-export async function fillDiscogs(p: Pressing): Promise<Pressing> {
-  if (p.sides.length) return p; const r = await get<Release>(`/releases/${p.id}`), { full, text, qty, discs } = readFormats(r.formats ?? []), x = full ? fromFormat(p, full, text, discs) : p;
-  const sides = fitSides(discogsSides(r.tracklist), x.size); return { ...withNotes(x, seeNotes(x.look, r.notes)), holo: findHolo(x, sides, r.notes), notes: withQty(qty, x.notes), sides, barcode: r.identifiers?.find(i => i.type === 'Barcode')?.value, coverUrl: r.images?.[0]?.uri, backUrl: r.images?.[1]?.uri };
+/** 版本详情 → 规格、曲目、封面 */
+function detail(b: Base, r: Release, p?: Pressing): Pressing {
+  const { full, text, qty, discs } = readFormats(r.formats ?? []), x = full || !p ? fromFormat(b, full, text, discs) : p, sides = fitSides(discogsSides(r.tracklist), x.size);
+  return { ...withNotes(x, seeNotes(x.look, r.notes)), holo: findHolo(x, sides, r.notes), notes: withQty(qty, x.notes), sides, barcode: r.identifiers?.find(i => i.type === 'Barcode')?.value, coverUrl: r.images?.[0]?.uri, backUrl: r.images?.[1]?.uri };
 }
+export const fillDiscogs = async (p: Pressing): Promise<Pressing> => p.sides.length ? p : detail(p, await get<Release>(`/releases/${p.id}`), p);

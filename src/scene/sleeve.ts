@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Album, Pressing } from '../catalog/types';
 import { dimsOf } from '../audio/groove';
 import { canvasTex } from './record';
-import { obiCanvas, paperMaps, wearTexture } from './extras';
+import { obiCanvas, paperMaps } from './extras';
 import { canvas, drawBack, drawCover, FONT, inkOn, lum, paletteOf } from './art';
 
 const paper = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ roughness: 0.62, ...o });
@@ -39,12 +39,11 @@ export function buildSleeve(a: Album, p: Pressing, cover?: CanvasImageSource, ba
     const st = new THREE.Mesh(new THREE.CircleGeometry(0.25, 40), paper({ map: canvasTex(c), roughness: 0.3 })); st.position.set(w / 2 - 0.36, 0.36 - w / 2, T / 2 + 0.002); if (flap) flap.children[0].add(st); else { st.position.z += gap; root.add(st); }
   }
   const lid: THREE.Object3D = flap ? flap.children[0] : root, zf = (flap ? 0 : gap) + T / 2;
-  const wear = new THREE.MeshBasicMaterial({ map: wearTexture(p.id), transparent: true, opacity: 0, depthWrite: false }); const wp = new THREE.Mesh(new THREE.PlaneGeometry(w, w), wear); wp.position.z = zf + 0.0015; wp.visible = p.packaging !== 'paper'; lid.add(wp);
   if (/日本|japan|^JP$/i.test(p.country) && p.packaging !== 'paper') {
     const ow = 0.46, m = paper({ map: canvasTex(obiCanvas(a, p)), roughness: 0.7 }), f = new THREE.Mesh(new THREE.PlaneGeometry(ow, w), m), b = new THREE.Mesh(new THREE.PlaneGeometry(ow * 0.7, w), paper({ color: '#efece4' })), e = new THREE.Mesh(new THREE.PlaneGeometry(depth + 0.03, w), paper({ color: '#efece4' }));
     f.position.set(-w / 2 + ow / 2 - 0.004, 0, zf + 0.004); b.position.set(-w / 2 + ow * 0.35 - 0.004, 0, -gap - T / 2 - 0.004); b.rotation.y = Math.PI; e.position.x = -w / 2 - 0.006; e.rotation.y = -Math.PI / 2; lid.add(f); root.add(b, e);
   }
-  root.userData = { w, flap, wear, depth: depth + (flap ? 0.06 : 0.02) }; return root;
+  root.userData = { w, flap, depth: depth + (flap ? 0.06 : 0.02) }; return root;
 }
 
 export function buildInner(p: Pressing, a: Album) {

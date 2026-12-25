@@ -59,7 +59,7 @@ export function buildRecord(a: Album, p: Pressing, discIndex: number, grooves: [
   const root = new THREE.Group(), D = dimsOf(p), thick = HALF * (0.75 + Math.min(200, p.weight || 140) / 560), L = p.looks?.[discIndex] ?? p.look;
   const see = L.opacity < 1 || L.colors.includes('#dfe6e4'), hole = p.largeHole ? HOLE_45 : D.hole;
   const vinyl = canvasTex(drawVinyl(1536, L, p.id, a, cover)); vinyl.channel = 1;
-  const scr = scratchTexture(p.id); scr.channel = 1; const scratch = new THREE.MeshBasicMaterial({ map: scr, transparent: true, opacity: 0, depthWrite: false }), glows: THREE.MeshPhysicalMaterial[] = [], rims: THREE.MeshPhysicalMaterial[] = [], tinted = L.style !== 'black', tint = see ? tintMat(vinyl) : null;
+  const scr = scratchTexture(p.id); scr.channel = 1; const scratch = new THREE.MeshBasicMaterial({ map: scr, transparent: true, opacity: 0.11, depthWrite: false }), glows: THREE.MeshPhysicalMaterial[] = [], rims: THREE.MeshPhysicalMaterial[] = [], tinted = L.style !== 'black', tint = see ? tintMat(vinyl) : null;
   const shape = p.shape && outline(p.shape), n = discIndex * 2;
   for (const k of [0, 1] as const) {
     const side = p.sides[n + k], face = new THREE.Group(), prof = grooveProfile(grooves[k], p.id + k);
@@ -81,7 +81,7 @@ export function buildRecord(a: Album, p: Pressing, discIndex: number, grooves: [
     lab.receiveShadow = true; lab.castShadow = true; lab.renderOrder = 3; const sm = new THREE.Mesh(polarRing(D.label, D.radius - 0.02, thick + 0.0008, thick + 0.0008, D.radius), scratch); sm.renderOrder = 4; face.add(ring, bead, lab, sm); if (k) face.rotation.z = Math.PI; root.add(face);
   }
   const wall = new THREE.Mesh(new THREE.CylinderGeometry(hole, hole, thick * 2, 48, 1, true), new THREE.MeshStandardMaterial({ color: '#222', side: THREE.BackSide })); root.add(wall);
-  Object.assign(root.userData, { scratch, glows, rims });
+  Object.assign(root.userData, { glows, rims });
   if (see) root.userData.film = { map: vinyl, R: D.far, edge: shape && edgeMap(shape.rim) };
   root.userData.half = thick; return root;
 }

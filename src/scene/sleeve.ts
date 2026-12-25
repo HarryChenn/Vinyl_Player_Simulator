@@ -6,7 +6,7 @@ import { obiCanvas, paperMaps } from './extras';
 import { fold, lay, type Lift, lip, panel, rimOf } from './card';
 import { rng } from '../rng';
 import { bagsOf, LEAF } from './ritual';
-import { canvas, drawBack, drawCover, FONT, inkOn, lum, paletteOf } from './art';
+import { canvas, drawBack, drawCover, drawGate, FONT, lum, paletteOf } from './art';
 
 const paper = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ roughness: 0.62, ...o }), ease = THREE.MathUtils.smoothstep;
 let fine: THREE.Texture | null = null;
@@ -22,11 +22,11 @@ export function buildSleeve(a: Album, p: Pressing, cover?: CanvasImageSource, ba
   const raw = p.packaging === 'paper', root = new THREE.Group(), w = dimsOf(p).far * 2 + (raw ? 0.06 : 0.13), h = w / 2, T = raw ? 0.006 : 0.01, /** 碟越多越厚 */ gap = 0.021 + LEAF / 2 * (bagsOf(p.sides.length) - 1), die = raw ? dimsOf(p).label + 0.05 : 0;
   const tex = (draw: (g: CanvasRenderingContext2D) => void) => { const [c, g] = canvas(1400); draw(g); return canvasTex(c); };
   const front = tex(g => cover ? g.drawImage(cover, 0, 0, 1400, 1400) : drawCover(g, 1400, a));
-  const rear = tex(g => back ? g.drawImage(back, 0, 0, 1400, 1400) : drawBack(g, 1400, a, p));
+  const rear = tex(g => back ? g.drawImage(back, 0, 0, 1400, 1400) : drawBack(g, 1400, a, p, cover));
   const skin = (map: THREE.Texture) => raw ? paper({ map, roughness: 0.88, bumpMap: fibre(), bumpScale: 2 }) : new THREE.MeshPhysicalMaterial({ map, roughness: 0.55, bumpMap: fibre(), bumpScale: 0.7, clearcoat: 0.35, clearcoatRoughness: 0.32, specularIntensity: 0.7 });
   const bare = paper({ color: raw ? '#b99b6b' : '#dcd6c8', roughness: 0.95, bumpMap: fibre(), bumpScale: 2 }), rim = rimOf(w, [0.012, 0.012, 0.008, 0.008]);
   // 里面有东西，中间微微鼓起；上下和书脊被折边拉住；书脊旁有一道压痕
-  const swell: Lift = (x, y) => 0.013 * ease(h - Math.abs(y), 0, 0.5) * (0.3 + 0.7 * ease(x + h, 0.03, 0.7)) * (1 - 0.35 * ease(x, h * 0.4, h)), belly: Lift = (x, y) => swell(x, y) - (raw ? 0 : 0.0045 * Math.exp(-(((x + h - h * 0.034) / 0.009) ** 2)));
+  const swell: Lift = (x, y) => 0.013 * ease(h - Math.abs(y), 0, 0.5) * (0.3 + 0.7 * ease(x + h, 0.03, 0.7)) * (1 - 0.35 * ease(x, h * 0.4, h)), belly: Lift = (x, y) => swell(x, y) - (raw ? 0 : 0.0045 * ease(h - Math.abs(y), h * 0.036, h * 0.075) * Math.exp(-(((x + h - h * 0.034) / 0.009) ** 2)));
   const level: Lift = (x, y) => 0.004 * Math.sin((x / w + 0.5) * Math.PI) * Math.sin((y / w + 0.5) * Math.PI);
   /** 一片卡纸，外面朝 +z */
   const board = (outside: THREE.Texture, z: Lift, hole = 0, inside?: THREE.Texture) => {
@@ -42,7 +42,7 @@ export function buildSleeve(a: Album, p: Pressing, cover?: CanvasImageSource, ba
   const wrap = skin(front); seam('left', raw ? wrap : skin(spineTex)); seam('top', wrap); seam('bottom', wrap);
   let flap: THREE.Group | null = null; const hind = board(rear, tail, die); hind.rotation.y = Math.PI; root.add(hind);
   if (p.packaging === 'gatefold') {
-    const words = tex(g => { drawCover(g, 1400, a, true); }), notes = tex(g => { const pal = paletteOf(a); g.fillStyle = pal[0]; g.fillRect(0, 0, 1400, 1400); g.fillStyle = inkOn(pal[0], pal); g.font = `800 56px ${FONT}`; g.fillText(a.title, 90, 150); g.font = `500 30px ${FONT}`; let y = 240; for (const sd of p.sides) for (const t of sd.tracks) { g.fillText(`${sd.name}　${t.title}`, 90, y); y += 52; } g.font = `500 24px ${FONT}`; g.fillText([p.label, p.catno, p.country, p.year].join('   '), 90, 1310); });
+    const words = tex(g => drawGate(g, 1400, a, p, true, cover)), notes = tex(g => drawGate(g, 1400, a, p, false));
     root.add(board(notes, (x, y) => gap + T / 2 + swell(x, y))); flap = new THREE.Group(); const b = board(front, level, 0, words); b.position.x = h; flap.add(b); flap.position.set(-h, 0, gap + T * 1.5 + 0.02); root.add(flap);
   } else root.add(board(front, face, die));
   const lid: THREE.Object3D = flap ? flap.children[0] : root, over: Lift = flap ? level : (x, y) => gap + T / 2 + swell(x, y);

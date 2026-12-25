@@ -1,6 +1,8 @@
 export type VinylStyle =
   | 'black' | 'solid' | 'translucent' | 'clear' | 'marble' | 'splatter' | 'swirl'
-  | 'half' | 'tri' | 'colorInColor' | 'smoke' | 'picture' | 'glow' | 'galaxy';
+  | 'half' | 'tri' | 'colorInColor' | 'smoke' | 'picture' | 'glow' | 'galaxy'
+  /** 两色交融 | 风车、放射楔形 | 从中心炸开 | 四拼 | 两面各一色 */
+  | 'merge' | 'pinwheel' | 'burst' | 'quad' | 'sides';
 
 /** 一张唱片胶体的外观 */
 export interface VinylLook {
@@ -9,6 +11,10 @@ export interface VinylLook {
   colors: string[];
   /** 0 = 完全透明，1 = 不透明 */
   opacity: number;
+  /** 溅在花纹上面的点子的颜色 */
+  drops?: string[];
+  /** 有一项资料没写、按样子猜的：两种颜色怎么分布，或随机混色是什么颜色 */
+  loose?: '花纹' | '胶色';
   /** 原始描述，例如 "Red Translucent" */
   text: string;
 }

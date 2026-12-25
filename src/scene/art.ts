@@ -93,27 +93,42 @@ export function drawVinyl(S: number, look: VinylLook, seed: string, a?: Album, c
     case 'black': fill('#0b0b0c', 1); break;
     case 'solid': case 'clear': case 'translucent': case 'glow': fill(c0, look.opacity); break;
     case 'marble': { const N = noise(seed); pixels((x, y) => { const w = N(x * 2 + 3, y * 2 + 3) * 3.4, k = sm(0.42, 0.62, N(x * 2.2 + w, y * 2.2 - w)); return [mix(A, B, k), al(c0) + (al(c1) - al(c0)) * k]; }); break; }
-    case 'smoke': { const N = noise(seed); pixels((x, y) => { const w = N(x * 1.6 + 3, y * 1.6) * 3, k = sm(0.35, 0.75, N(x * 1.8 + w, y * 1.8 + w)); return [mix(rgb('#c9cfcd'), rgb('#0c0c0d'), k), 0.36 + k * 0.56]; }); break; }
+    case 'smoke': { const N = noise(seed), base = c0 === clear ? rgb('#c9cfcd') : A, thin = c0 === clear ? 0.36 : 0.66; pixels((x, y) => { const w = N(x * 1.6 + 3, y * 1.6) * 3, k = sm(0.35, 0.75, N(x * 1.8 + w, y * 1.8 + w)); return [mix(base, B, k), thin + k * (0.92 - thin)]; }); break; }
+    // 两块料压在一起，交界处互相渗进去
+    case 'merge': { const N = noise(seed), n = C.length, V = C.slice(0, 4).map(rgb), O = C.map(al); pixels((x, y) => { const w = N(x * 1.4 + 5, y * 1.4) * 2.2, u = Math.min(n - 1, Math.max(0, (x * 0.62 + (N(x * 2 + w, y * 2 - w) - 0.5) * 1.5) * n / 2 + (n - 1) / 2)), i = Math.min(V.length - 2, Math.floor(u)), k = sm(0.3, 0.7, u - i); return [mix(V[i], V[i + 1], k), O[i] + (O[i + 1] - O[i]) * k]; }); break; }
+    // 风车是弯的，cornetto 是直的楔形；写了几辐就画几辐
+    case 'pinwheel': { const N = noise(seed), said = /(\w+)[- ]spoke/i.exec(look.text)?.[1].toLowerCase() ?? '', arms = ({ three: 3, four: 4, five: 5, six: 6, eight: 8 } as Record<string, number>)[said] ?? 6, bend = /cornetto|spoke/i.test(look.text) ? 0.5 : 3.4, thin = /spinner/i.test(look.text) ? 0.55 : 0, V = C.map(rgb), O = C.map(al), n = Math.max(1, C.length - 1); pixels((x, y, r, th) => { const a = th + r * bend + (N(x * 2.5, y * 2.5) - 0.5) * 0.45, v = Math.sin(a * arms), i = C.length > 2 ? 1 + ((Math.floor(a * arms / (Math.PI * 2)) % n) + n) % n : 1, k = sm(thin - 0.12, thin + 0.12, v); return [mix(A, V[i] ?? B, k), O[0] + ((O[i] ?? O[0]) - O[0]) * k]; }); break; }
+    case 'burst': { const N = noise(seed); pixels((x, y, r, th) => { const e = 0.6 + (N(Math.cos(th) * 7 + 9, Math.sin(th) * 7 + 9) - 0.5) * 1.5 + (N(x * 3, y * 3) - 0.5) * 0.2, k = sm(e - 0.09, e + 0.09, r), q = C.length > 2 ? sm(0.24, 0.3, r - e) : 0; return [mix(mix(B, A, k), D, q), al(c1) + (al(c0) - al(c1)) * k]; }); break; }
+    case 'quad': { const N = noise(seed), V = C.map(rgb), O = C.map(al), n = C.length > 3 ? 4 : 2; pixels((x, y) => { const w = (N(x * 6, y * 6) - 0.5) * 0.12, kx = sm(-0.015, 0.015, x + w), ky = sm(-0.015, 0.015, y + w), at = n === 4 ? [0, 1, 3, 2] : [0, 1, C.length > 2 ? 2 : 1, 0], m = (p: number, q: number, k: number): [number[], number] => [mix(V[p], V[q], k), O[p] + (O[q] - O[p]) * k], [u, a1] = m(at[0], at[1], kx), [v, a2] = m(at[2], at[3], kx); return [mix(u, v, ky), a1 + (a2 - a1) * ky]; }); break; }
+    case 'sides': fill(c0, al(c0)); break;
     case 'swirl': { const N = noise(seed); pixels((x, y, r, th) => { const v = Math.sin(th * 2 + r * 9 + N(x * 3, y * 3) * 5); return [mix(A, B, sm(-0.35, 0.35, v)), look.opacity]; }); break; }
     case 'galaxy': { const N = noise(seed); pixels((x, y, _r, th) => { const w = N(x * 2, y * 2 + 7) * 3, k = N(x * 2 + w, y * 2 - w), s = N(x * 40 + th, y * 40) > 0.8 ? 1 : 0; return [mix(mix(mix([14, 12, 34], A, sm(0.3, 0.55, k)), B, sm(0.5, 0.75, k)), [235, 232, 250], s), 1]; }); for (let i = 0; i < 260; i++) disc(g, R() * S, R() * S, S * 0.0006 + R() ** 4 * S * 0.003, 'rgba(240,238,255,.9)'); break; }
     case 'half': { const N = noise(seed); pixels((x, y) => [mix(A, B, sm(-0.012, 0.012, x + (N(y * 7, 1) - 0.5) * 0.13)), look.opacity]); break; }
     case 'tri': { const N = noise(seed); pixels((x, y) => { const e = x + (N(y * 6, 2) - 0.5) * 0.1; return [mix(mix(A, B, sm(-0.35, -0.32, e)), D, sm(0.32, 0.35, e)), look.opacity]; }); break; }
     case 'colorInColor': { const N = noise(seed); pixels((_x, _y, r, th) => { const e = 0.7 + (N(Math.cos(th) * 2 + 4, Math.sin(th) * 2 + 4) - 0.5) * 0.34; return [mix(A, B, sm(e - 0.03, e + 0.03, r)), look.opacity]; }); break; }
     case 'splatter': {
-      fill(c0, al(c0)); const drops = C.slice(1);
-      for (let i = 0; i < 520; i++) {
-        const th = R() * 7, r0 = (0.2 + R() ** 0.6 * 0.8) * h, len = (0.01 + R() ** 3 * 0.24) * h, w = (0.0025 + R() ** 4 * 0.03) * h; g.save(); g.translate(h, h); g.rotate(th); g.fillStyle = drops[i % drops.length];
-        g.beginPath(); g.moveTo(r0 - len, 0); g.quadraticCurveTo(r0, -w * 1.3, r0 + w, 0); g.quadraticCurveTo(r0, w * 1.3, r0 - len, 0); g.fill(); if (R() < 0.4) disc(g, r0 + w + R() * 0.03 * h, 0, w * 0.6, drops[i % drops.length]); g.restore();
-      } break;
+      fill(c0, al(c0)); splash(C.slice(1), 520); break;
     }
     case 'picture': if (cover) g.drawImage(cover, 0, 0, S, S); else drawCover(g, S, a ?? { title: '', artist: '' }, true); break;
   }
+  if (look.drops) splash(look.drops, 360);
   return c;
+  function splash(drops: string[], n: number) {
+      for (let i = 0; i < n; i++) {
+        const th = R() * 7, r0 = (0.2 + R() ** 0.6 * 0.8) * h, len = (0.01 + R() ** 3 * 0.24) * h, w = (0.0025 + R() ** 4 * 0.03) * h; g.save(); g.translate(h, h); g.rotate(th); g.fillStyle = drops[i % drops.length];
+        g.beginPath(); g.moveTo(r0 - len, 0); g.quadraticCurveTo(r0, -w * 1.3, r0 + w, 0); g.quadraticCurveTo(r0, w * 1.3, r0 - len, 0); g.fill(); if (R() < 0.4) disc(g, r0 + w + R() * 0.03 * h, 0, w * 0.6, drops[i % drops.length]); g.restore();
+      }
+  }
 }
 
+/** 几张碟颜色不同：第二张从后面露出来 */
+export function drawDiscPair(S: number, p: Pressing, a?: Album): HTMLCanvasElement {
+  const o = p.looks?.find(l => l.colors.join() + l.style !== p.looks![0].colors.join() + p.looks![0].style); if (!o || p.shape) return drawDiscIcon(S, p, a);
+  const [c, g] = canvas(S), s = Math.round(S * 0.8), d = S - s; g.drawImage(drawDiscIcon(s, { ...p, look: o }, a), d, d); g.globalCompositeOperation = 'destination-out'; disc(g, s / 2, s / 2, s / 2 + S * 0.022, '#000'); g.globalCompositeOperation = 'source-over'; g.drawImage(drawDiscIcon(s, p, a), 0, 0); return c;
+}
 /** 数据库里用的平面小图：唱片俯视 */
 export function drawDiscIcon(S: number, p: Pressing, a?: Album): HTMLCanvasElement {
-  const D = dimsOf(p), [c, g] = canvas(S), h = S / 2, k = (h - 1) / D.far, o = p.shape && outline(p.shape), q = D.radius * k; g.beginPath(); if (o) { for (const e of o.rim) g.lineTo(h + Math.cos(e.a) * e.r * (h - 1), h - Math.sin(e.a) * e.r * (h - 1)); g.closePath(); } else g.arc(h, h, h - 1, 0, 7); g.clip(); g.drawImage(drawVinyl(S, p.look, p.id, a), 0, 0);
+  const D = dimsOf(p), [c, g] = canvas(S), h = S / 2, k = (h - 1) / D.far, o = p.shape && outline(p.shape), q = D.radius * k; g.beginPath(); if (o) { for (const e of o.rim) g.lineTo(h + Math.cos(e.a) * e.r * (h - 1), h - Math.sin(e.a) * e.r * (h - 1)); g.closePath(); } else g.arc(h, h, h - 1, 0, 7); g.clip(); g.drawImage(drawVinyl(S, p.look.style === 'sides' ? { ...p.look, style: 'half' } : p.look, p.id, a), 0, 0);
   g.strokeStyle = lum(p.look.colors[0]) > 0.4 ? 'rgba(0,0,0,.13)' : 'rgba(255,255,255,.10)'; g.lineWidth = Math.max(0.6, S / 220); for (let r = 0.42; r < 0.96; r += 0.09) { g.beginPath(); g.arc(h, h, q * r, 0, 7); g.stroke(); } if (o) { g.beginPath(); g.arc(h, h, q, 0, 7); g.stroke(); }
   g.globalAlpha = 0.28; g.globalCompositeOperation = 'screen'; for (const t of [-0.9, 2.24]) { const q = g.createConicGradient(t - 0.3, h, h); q.addColorStop(0, 'transparent'); q.addColorStop(0.05, '#fff'); q.addColorStop(0.1, 'transparent'); g.fillStyle = q; g.fillRect(0, 0, S, S); } if (p.holo && p.holo.kind !== 'etched') { const w = p.holo.kind === 'hologram' ? Math.min(q, D.label * k + h * 0.13) : q, z = g.createConicGradient(0.4, h, h); for (let i = 0; i <= 18; i++) z.addColorStop(i / 18, `hsl(${i * 100 % 360} 90% 60% / ${i % 3 ? 0.95 : 0.1})`); g.globalAlpha = 0.75; g.fillStyle = z; g.beginPath(); g.arc(h, h, w, 0, 7); g.fill(); }
   g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';

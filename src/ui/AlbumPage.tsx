@@ -14,7 +14,7 @@ import { fmt } from '../audio/groove';
 import { DiscIcon, errText, IconBtn, Nav, packName, rpmText, Sleeve, Token } from './bits';
 
 /** 看上去一样的压片放在一起：胶色、尺寸、外形、盘面图案都相同 */
-const alike = (p: Pressing) => [p.look.style, p.look.colors, p.size, p.shape, p.holo?.kind, p.looks?.map(l => l.colors)].join('|');
+const alike = (p: Pressing) => [p.look.style, p.look.colors, p.look.drops, p.size, p.shape, p.holo?.kind, p.looks?.map(l => [l.style, l.colors])].join('|');
 const many = (n: number) => L(`${n} 个版本`, `${n} ${n === 1 ? 'pressing' : 'pressings'}`), MORE = 12;
 /** 盘面上有什么、在哪一面；图案不是照原唱片画的，要说明 */
 function holoText(p: Pressing, h: Holo) {
@@ -60,7 +60,7 @@ export function AlbumPage({ src, id, pid = '' }: { src: Source; id: string; pid?
         <div className="all"><div className="bar"><h2 role="status">{busy ? L('正在读取版本…', 'Loading pressings…') : a.guess === 'none' || a.guess === 'missed' ? '' : many(rows.length)}</h2>{!busy && lands.length > 1 && <select aria-label={L('国家', 'Country')} value={land} onChange={e => { setLand(e.target.value); setFull(false); }}><option value="">{L('国家', 'Country')}</option>{lands.map(v => <option key={v} value={v}>{countryName(v) || L('未知', 'Unknown')}</option>)}</select>}</div>
         {err && <p className="note bad" role="alert">{err}<button className="text" onClick={() => setAgain(n => n + 1)}>{L('再试一次', 'Try again')}</button></p>}
         {!busy && !err && !rows.length && <p className="note">{a.pressings.length ? L('没有符合条件的版本。', 'No pressings match.') : a.source === 'musicbrainz' ? L('MusicBrainz 上还没有登记这张专辑的黑胶版本。', 'MusicBrainz lists no vinyl pressings for this album.') : L('这张专辑没有登记黑胶版本。', 'No vinyl pressings are listed for this album.')}</p>}
-        <ul className="versions">{a.guess !== 'none' && a.guess !== 'missed' && [...groups].map(([k, l]) => { const p = l.find(x => x.id === picked?.id) ?? l[0], on = same === l, name = called(l, p); return <li key={k} data-id={p.id}><button aria-pressed={on} aria-label={[name, l.length > 1 ? many(l.length) : p.year].filter(Boolean).join(', ')} onClick={() => { setSel(p.id); setFull(false); }} {...peek(p.id)}><DiscIcon p={p} a={a} size={72} /><span>{name}</span><small>{l.length > 1 ? many(l.length) : p.year || '—'}</small></button></li>; })}</ul>
+        <ul className="versions">{a.guess !== 'none' && a.guess !== 'missed' && [...groups].map(([k, l]) => { const p = l.find(x => x.id === picked?.id) ?? l[0], on = same === l, name = called(l, p); return <li key={k} data-id={p.id}><button aria-pressed={on} aria-label={[name, l.length > 1 ? many(l.length) : p.year].filter(Boolean).join(', ')} onClick={() => { setSel(p.id); setFull(false); }} {...peek(p.id)}><DiscIcon pair p={p} a={a} size={72} /><span>{name}</span><small>{l.length > 1 ? many(l.length) : p.year || '—'}</small></button></li>; })}</ul>
         {same.length > 1 && <ul className="prints" aria-label={L('这种胶色的各个版本', 'Pressings in this color')}>{same.filter((p, i) => full || i < MORE || p.id === picked?.id).map(p => <li key={p.id}><button aria-pressed={picked?.id === p.id} onClick={() => setSel(p.id)} {...peek(p.id)}><b>{p.year || '—'}</b><span>{countryName(p.country)}</span><span>{p.label} <em>{p.catno}</em></span><i>{detail(p).slice(0, 3).join(L('，', ', '))}</i></button></li>)}</ul>}
         {same.length > MORE && !full && <button className="text rest" onClick={() => setFull(true)}>{L(`全部 ${same.length} 个`, `Show all ${same.length}`)}</button>}
         {!busy && src === 'discogs' && <div className="fine"><Token onChange={() => setAgain(n => n + 1)} /></div>}</div>

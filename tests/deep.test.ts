@@ -62,6 +62,19 @@ describe('格式说明的中文', () => {
     expect(['Blue Back', 'Red Title', 'White Barcode', 'Silver Injection', 'Red Stereo', 'Red'].map(t => fromRow(['1', '', '', '', '', `1|${t}|LP`]).look.style)).toEqual(['black', 'black', 'black', 'black', 'black', 'solid']);
     expect(['UK, Europe & US', 'Germany, Austria, & Switzerland', 'German Democratic Republic (GDR)', 'Scandinavia', 'Singapore, Malaysia & Hong Kong', 'Czech Republic', 'Unknown', 'Netherlands'].map(countryName)).toEqual(['英国、欧洲、美国', '德国、奥地利、瑞士', '东德', '北欧', '新加坡、马来西亚、香港', '捷克', '未知', '荷兰']);
   });
+  it('两种颜色、各种花纹、花纹上的点子都认得', async () => {
+    const { parseVinylLook } = await import('../src/catalog/parseVinyl'), { fromRow } = await import('../src/catalog/discogs'), { lookText } = await import('../src/catalog/terms'), { setLang } = await import('../src/i18n'); setLang('zh');
+    const y = (t: string) => parseVinylLook(t).style, row = (q: number, t: string) => fromRow(['1', '', '', '', '', `${q}|${t}|LP`]);
+    expect(['Blue/Purple Merge', 'Red & White Smash', 'Red / White Pinwheel', 'Clear and Black Cornetto', 'Orange/Yellow Starburst', 'Orange / Black Quad', 'Silver & Black (A-Side / B-Side)', 'Red in Clear', 'Glow In The Dark'].map(y)).toEqual(['merge', 'merge', 'pinwheel', 'pinwheel', 'burst', 'quad', 'sides', 'colorInColor', 'glow']);
+    // 一种颜色的几种叫法不能拆成两色
+    expect(['Olive Green', 'Green Mint', 'White [Bone]', 'Red Orange', 'Golden Yellow', 'Bronze', 'Peach'].map(y)).toEqual(Array(7).fill('solid')); expect(parseVinylLook('White [Bone]').colors).toEqual(['#e8dcc0']); expect(parseVinylLook('Brown [White Russian]').colors).toEqual(['#54301b']);
+    const m = parseVinylLook('Green / Black Merge With Neon Green, White Splatter'); expect([m.style, m.colors.length, m.drops]).toEqual(['merge', 2, ['#8fd43a', '#f1efe9']]); expect(parseVinylLook('Sea Blue With White Butterfly Wings And Gold Splatter')).toMatchObject({ style: 'quad', drops: ['#c39a35'] });
+    expect(parseVinylLook('Custom Tri Color Merge [Red, Cyan Blue And Black] With White, Hot Pink Splatter')).toMatchObject({ style: 'merge', colors: ['#b9151f', '#1c9aa0', '#0c0c0d'], drops: ['#f1efe9', '#cf2a7c'] });
+    expect(parseVinylLook('Blue Royal Transparent / Opaque Bone Quad with Black Splatter')).toMatchObject({ style: 'quad', colors: ['#2350d8', '#e8dcc0'], drops: ['#0c0c0d'] });
+    // 双碟一张一色；单碟没写花纹的写明是猜的
+    expect(row(2, 'Red & Blue').looks!.map(l => l.colors[0])).toEqual(['#b9151f', '#1d57ab']); expect(row(1, 'Red & Blue')).toMatchObject({ look: { style: 'merge' }, assumed: ['花纹', '克重'] }); expect(row(2, 'Red & Blue Splatter').looks).toBeUndefined(); expect(row(1, 'Random Color').assumed).toContain('胶色');
+    expect(['Glow In The Dark', 'Red / White Pinwheel [Peppermint Candy]', 'Blue / White / Clear Tri-color', 'Black Inside Clear', 'Half Blue Half White', 'Grape - Spotify Exclusive', 'Blue & Red A-Side/B-Side'].map(t => lookText(t))).toEqual(['夜光', '红 + 白风车纹（Peppermint Candy）', '蓝 + 白 + 透明三色', '黑 + 透明套色', '蓝 + 白双拼', '葡萄紫胶（Spotify Exclusive）', '蓝 + 红两面异色']);
+  });
   it('胶色按词翻，有不认识的词就留原文', async () => {
     const { lookText, term } = await import('../src/catalog/terms'), { setLang } = await import('../src/i18n'); setLang('zh'); for (const [a, b] of [['Black', '黑胶'], ['Red', '红胶'], ['Blue Translucent', '半透明蓝胶'], ['Light Blue Translucent', '半透明浅蓝胶'], ['White With Red Splatter', '白 + 红泼溅'], ['Clear', '透明'], ['Emerald Green', '祖母绿胶'], ['Oxblood Red', '牛血红胶'], ['Clear w/ Black Smoke', '透明 + 黑烟雾'], ['Pink Opaque [Kiss Pink]', '不透明粉胶（Kiss Pink）'], ['Zoetrope Wax', 'Zoetrope Wax'], ['红色透明胶', '红色透明胶']]) expect(lookText(a)).toBe(b);
     expect(lookText('Pink Opaque [Kiss Pink]', true)).toBe('不透明粉胶'); expect(['1st Press', 'Monarch Pressing', '50th Anniversary Edition', 'Blue Labels', 'Reissue', 'textured sleeve', 'KP Mastering'].map(term)).toEqual(['第 1 版', 'Monarch 压制', '50 周年版', '蓝标芯', '再版', '压纹封套', 'KP Mastering']);

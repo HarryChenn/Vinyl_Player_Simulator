@@ -14,9 +14,9 @@ const ARM_Y = 0.2;
 
 export interface TurntableRig { root: THREE.Group; platter: THREE.Group; stylus: THREE.Object3D; hits: THREE.Object3D[]; controls: Record<string, THREE.Object3D>; light(id: string, k: number): void; /** ride：针尖处盘面的起伏高度，唱臂跟着走 */ update(d: Deck, power: boolean, adaptor: boolean, ride?: number): void; radiusFromPoint(p: THREE.Vector3): number; armPlaneY: number }
 
-const std = (color: string, metalness = 0, roughness = 0.5, extra: THREE.MeshPhysicalMaterialParameters = {}) => new THREE.MeshPhysicalMaterial({ color, metalness, roughness, ...extra });
-function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; return m; }
-const cyl = (r0: number, r1: number, h: number, s = 48) => new THREE.CylinderGeometry(r0, r1, h, s);
+export const std = (color: string, metalness = 0, roughness = 0.5, extra: THREE.MeshPhysicalMaterialParameters = {}) => new THREE.MeshPhysicalMaterial({ color, metalness, roughness, ...extra });
+export function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; return m; }
+export const cyl = (r0: number, r1: number, h: number, s = 48) => new THREE.CylinderGeometry(r0, r1, h, s);
 
 export function buildTurntable(spec: TurntableSpec): TurntableRig {
   const root = new THREE.Group(), hits: THREE.Object3D[] = [];
@@ -110,9 +110,9 @@ export function buildTurntable(spec: TurntableSpec): TurntableRig {
   const restA = BASE - armAngle(2.04), rd = 1.02, rx = PIVOT.x + Math.cos(restA) * rd, rz = PIVOT.z + Math.sin(restA) * rd;
   root.add(mesh(cyl(0.035, 0.045, 0.3), black, rx, 1.28, rz)); const clip = mesh(new THREE.TorusGeometry(0.052, 0.014, 10, 24, Math.PI), black, rx, armTop - 0.005, rz); clip.rotation.set(0, 0, Math.PI); root.add(clip);
   root.add((() => { const m = contactShadow(5.9, 4.9, 0.5); m.position.x = 0.5; return m; })());
-  // 电源线和信号线：手提箱自带喇叭，只有电源线；留声机靠发条，一根都没有
+  // 电源线；留声机靠发条，没有。信号线跟着功放走，在 hifi.ts
   const cables = new THREE.Group(); cables.name = 'cables'; root.add(cables);
-  for (const [x, z1, x1, t, col] of ([[1.9, -2.6, 9, 0.03, '#1a1a1a'], [2.1, -2.35, 9, 0.022, '#2b2b2b'], [2.17, -2.31, 9, 0.022, '#2b2b2b']] as const).slice(0, B === 'horn' ? 0 : B === 'case' ? 1 : 3)) cables.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(x, 0.5, -1.7), new THREE.Vector3(x + 0.05, 0.34, -2.0), new THREE.Vector3(x + 0.3, t, z1), new THREE.Vector3(x + 1.6, t, z1 + 0.35), new THREE.Vector3(x1 * 0.6, t, z1 - 0.1), new THREE.Vector3(x1, t, z1 + 0.3)]), 90, t, 10), std(col, 0, 0.6)));
+  for (const [x, z1, x1, t, col] of ([[1.9, -2.6, 9, 0.03, '#1a1a1a']] as const).slice(0, B === 'horn' ? 0 : 1)) cables.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(x, 0.5, -1.7), new THREE.Vector3(x + 0.05, 0.34, -2.0), new THREE.Vector3(x + 0.3, t, z1), new THREE.Vector3(x + 1.6, t, z1 + 0.35), new THREE.Vector3(x1 * 0.6, t, z1 - 0.1), new THREE.Vector3(x1, t, z1 + 0.3)]), 90, t, 10), std(col, 0, 0.6)));
   // 抬臂杆
   const cue = new THREE.Group(); cue.position.set(2.32, 1.24, -0.98); const lev = mesh(cyl(0.02, 0.02, 0.42), steel, 0, 0, 0.2); lev.rotation.x = Math.PI / 2; cue.add(lev, mesh(new THREE.SphereGeometry(0.045, 16, 12), black, 0, 0, 0.42), mesh(cyl(0.05, 0.05, 0.14), steel, 0, -0.04, 0)); const cz = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.7), new THREE.MeshBasicMaterial({ visible: false })); cz.position.z = 0.22; cue.add(cz); root.add(hit(cue, 'cue'));
   const lab2 = lab('CUE', 0.24, 0.1, 2.32, -0.42, 80, ink); void lab2;
@@ -133,7 +133,7 @@ export function buildTurntable(spec: TurntableSpec): TurntableRig {
   };
 }
 
-function grain(base: string): THREE.Texture {
+export function grain(base: string): THREE.Texture {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 256; const g = c.getContext('2d')!; g.fillStyle = base; g.fillRect(0, 0, 1024, 256); const R = rng(base);
   for (let i = 0; i < 170; i++) { const y = R() * 256, a = 2 + R() * 6, f = 0.003 + R() * 0.004, ph = R() * 9; g.strokeStyle = R() < 0.6 ? `rgba(20,10,4,${0.06 + R() * 0.22})` : `rgba(214,160,110,${0.04 + R() * 0.12})`; g.lineWidth = 0.5 + R() * 2; g.beginPath(); for (let x = 0; x <= 1024; x += 16) g.lineTo(x, y + Math.sin(x * f + ph) * a); g.stroke(); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.repeat.set(0.25, 0.25); t.anisotropy = 8; return t;

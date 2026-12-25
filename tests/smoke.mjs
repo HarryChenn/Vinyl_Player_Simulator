@@ -1,4 +1,4 @@
-// 真实浏览器走一遍，全部用鼠标在 3D 里拖。用法：npm run build && npm run smoke（分 pages / ritual / play 三段，同时跑）
+// 真实浏览器走一遍，全部用鼠标在 3D 里拖。用法：npm run build && npm run smoke（分 pages / ritual / play / views / hifi 五段，同时跑）
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -42,13 +42,26 @@ const PARTS = {
   const a = await at('arm'); await page.mouse.move(...a); await page.mouse.down(); await until(() => window.stage.deck.lift > 0.9); let n = 0; while (await st(() => window.stage.deck.armR) > 1.35 && n++ < 60) { await page.mouse.move(a[0] - n * 4, a[1]); await page.waitForTimeout(40); }
   await until(() => document.querySelector('.tag.show')?.textContent.includes('A1')); await shot('arm'); await page.mouse.up(); await until(() => window.stage.deck.down && window.stage.deck.spot.zone === 'track'); ck(true, '拖唱针到唱片上，松手落针');
   const rides = await st(() => { const s = window.stage, v = []; for (let i = 0; i < 60; i++) { s.warp(1 / 30); v.push(s.ride()); } return [Math.min(...v), Math.max(...v)]; }); ck(rides[1] - rides[0] > 0.0005 && rides[1] - rides[0] < 0.03, `唱臂随盘面起伏（${((rides[1] - rides[0]) * 100).toFixed(2)} mm）`);
-  const rms = await page.evaluate(async () => { const n = window.stage.audio.analyser, d = new Float32Array(n.fftSize); let m = 0; for (let i = 0; i < 25; i++) { n.getFloatTimeDomainData(d); m = Math.max(m, Math.hypot(...d) / Math.sqrt(d.length)); await new Promise(r => setTimeout(r, 100)); } return m; }); ck(rms > 0.01, `有声音输出（RMS ${rms.toFixed(3)}）`);
+  const rms = await page.evaluate(async () => { const n = window.stage.audio.analyser, d = new Float32Array(n.fftSize); let m = 0, vu = 0; for (let i = 0; i < 25; i++) { n.getFloatTimeDomainData(d); m = Math.max(m, Math.hypot(...d) / Math.sqrt(d.length)); vu = Math.max(vu, window.stage.audio.meter().l); await new Promise(r => setTimeout(r, 100)); } window.VU = vu; return m; }); ck(rms > 0.01, `有声音输出（RMS ${rms.toFixed(3)}）`); ck(await st(() => window.VU) > 0.01, '功放表头跟着音乐走');
   await page.mouse.move(300, 200); await st(() => { const s = window.stage; const v = s.record.position.clone(); v.x -= 0.9; v.project(s.cam); window.P = [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }); const q = await st(() => window.P); await page.mouse.move(...q); await page.mouse.down(); await until(() => window.stage.deck.rpm < 1); await page.mouse.up(); await until(() => window.stage.deck.rpm > 33); ck(true, '手按住唱片停转，松开继续');
   await page.mouse.click(...await at('lever')); await until(() => window.stage.deck.lift > 0.9); ck(true, '点抬臂杆抬针');
+ },
+ async views() {
+  await open(DISC); await st(() => { const s = window.stage; s.T = s.Tgoal = 3; s.cueTrack(0); s.warp(3); }); await until(() => window.stage.deck.down && window.stage.deck.rpm > 33);
   { const off = await st(() => !window.stage.focus.shot); await st(() => { window.stage.setView('needle'); window.stage.warp(3); }); await page.waitForFunction(() => !!window.stage.focus.shot); ck(off && await st(() => window.stage.r.getContext().getError()) === 0, '针尖视角才有景深，没有图形错误'); await st(() => { window.stage.setView('auto'); window.stage.warp(3); }); }
   await drag([30, 200], 120, 20); ck(await st(() => window.stage.view) === 'free', '拖空白处转视角'); await page.click('.cluster .ic:nth-last-child(3)');
   await page.click('.deck .go'); await until(() => window.stage.deck.atRest && window.stage.deck.rpm < 1); ck(true, '停下，唱臂归位'); await settle();
   await page.click('.cluster .ic:nth-last-child(2)'); await page.click('.decks li:nth-child(2) button'); ck(await st(() => window.stage.state().table.id) === 'walnut', '看图换唱机'); await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+ },
+ async hifi() {
+  await page.setViewportSize({ width: 1000, height: 540 }); await open(play(2815, p => /green translucent/i.test(p.t)));
+  // 手持半透明绿胶，看它在桌面上的影子：比旁边的桌面更绿，换算时把唱片本身和唱机藏起来
+  const hue = await st(() => { const s = window.stage, V = s.record.position.constructor, gl = s.r.getContext(), px = new Uint8Array(4); s.T = s.Tgoal = 2; s.warp(2); const hide = [s.rig.root, s.hifi.root, s.sleeve, s.inner]; hide.forEach(o => { o.visible = false; });
+    const key = s.scene.children.find(o => o.isDirectionalLight && o.castShadow), L = key.position.clone().sub(key.target.position).normalize(), p = s.record.localToWorld(new V(0, 0, 1.1)); p.addScaledVector(L, -p.y / L.y); s.record.updateMatrixWorld(); const cam = s.cam.clone(); cam.position.set(p.x + 1, 6, p.z + 5); cam.lookAt(p); cam.updateMatrixWorld();
+    const look = q => { const v = q.clone().project(cam), c = s.r.domElement; s.stain.follow(s.record, cam); s.r.render(s.scene, cam); gl.readPixels((v.x + 1) / 2 * c.width, (v.y + 1) / 2 * c.height, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return [...px]; }; const a = look(p), b = look(p.clone().add(new V(2.4, 0, 0.6))); hide.forEach(o => { o.visible = true; }); return { a, b }; });
+  ck(hue.a[1] / hue.a[0] > hue.b[1] / hue.b[0] * 1.15, `半透明绿胶的影子是绿的（影子 ${hue.a.slice(0, 3)}，桌面 ${hue.b.slice(0, 3)}）`);
+  const b = await st(() => window.stage.state().volume); await drag(await at('vol'), -60, 40); const c = await st(() => window.stage.state().volume); ck(c < b - 0.05, `拖功放旋钮调小音量（${b} → ${c.toFixed(2)}）`); await shot('hifi');
+  ck(await st(() => ['case', 'horn'].map(id => { window.stage.setTurntable(id); return window.stage.hifi; }).every(h => !h)), '手提箱和留声机自己出声，不配音箱'); await st(() => window.stage.setTurntable('direct')); ck(await st(() => window.stage.r.getContext().getError()) === 0, '没有图形错误');
  },
 };
 const part = process.argv[2];

@@ -27,7 +27,7 @@ export class Focus {
 
   /** 主画面画完后调用。tip 是对焦的位置（针尖） */
   apply(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera, tip: THREE.Vector3) {
-    const d = -this.at.copy(tip).applyMatrix4(cam.matrixWorldInverse).z, k = 1 - THREE.MathUtils.smoothstep(d, 2.4, 3.4); if (k <= 0 || d <= 0) return;
+    const d = -this.at.copy(tip).applyMatrix4(cam.matrixWorldInverse).z, k = 1 - THREE.MathUtils.smoothstep(this.at.length(), 2.4, 3.4); if (k <= 0 || d <= 0) return;
     const { x: w, y: h } = r.getDrawingBufferSize(new THREE.Vector2()), hw = Math.max(1, w >> 1), hh = Math.max(1, h >> 1);
     if (this.shot?.image.width !== w || this.shot.image.height !== h) { this.shot?.dispose(); this.shot = new THREE.FramebufferTexture(w, h); this.shot.minFilter = this.shot.magFilter = THREE.LinearFilter; this.u.shot.value = this.shot; this.depth.setSize(hw, hh); this.soft.setSize(hw, hh); }
     Object.assign(this.u.focus, { value: d }); this.u.open.value = APERTURE * k / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)); this.u.asp.value = w / h; this.u.h.value = h;

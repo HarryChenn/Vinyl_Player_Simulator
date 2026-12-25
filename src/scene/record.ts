@@ -50,13 +50,14 @@ export function buildRecord(a: Album, p: Pressing, discIndex: number, grooves: [
     const ring = new THREE.Mesh(polarRing(D.label, D.radius - 0.012, thick, thick, D.radius), mat), edge = new THREE.MeshPhysicalMaterial({ map: vinyl, roughness: 0.16, ior: 1.54, clearcoat: 0.6, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2 }), bead = new THREE.Mesh(rimRing(D.radius, 0.012, thick), edge);
     // 透光的胶像光纤：盘面收进来的光从边缘漏出来，所以边比盘面亮
     if (see) { edge.emissive.set('#fff'); edge.emissiveMap = vinyl; rims.push(edge); const t = new THREE.Mesh(ring.geometry, tint!); t.renderOrder = 1; face.add(t); }
-    ring.castShadow = !see || L.opacity > 0.5; ring.receiveShadow = true; ring.renderOrder = 2;
+    ring.castShadow = !see; ring.receiveShadow = true; ring.renderOrder = 2;
     const lab = new THREE.Mesh(polarRing(hole, D.label, thick + 0.0012, thick + 0.0012, D.label, 96), new THREE.MeshStandardMaterial({ roughness: 0.78 }));
     if (side) { const t = canvasTex(drawLabel(a, p, side)); t.channel = 1; (lab.material as THREE.MeshStandardMaterial).map = t; }
     lab.receiveShadow = true; lab.castShadow = true; lab.renderOrder = 3; const sm = new THREE.Mesh(polarRing(D.label, D.radius - 0.02, thick + 0.0008, thick + 0.0008, D.radius), scratch); sm.renderOrder = 4; face.add(ring, bead, lab, sm); if (k) face.rotation.z = Math.PI; root.add(face);
   }
   const wall = new THREE.Mesh(new THREE.CylinderGeometry(hole, hole, thick * 2, 48, 1, true), new THREE.MeshStandardMaterial({ color: '#222', side: THREE.BackSide })); root.add(wall);
   Object.assign(root.userData, { scratch, glows, rims });
+  if (see) root.userData.film = { map: vinyl, R: D.radius };
   root.userData.half = thick; return root;
 }
 export function disposeTree(o: THREE.Object3D) {

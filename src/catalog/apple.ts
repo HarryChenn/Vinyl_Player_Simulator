@@ -1,11 +1,19 @@
 import type { Album, Pressing, Track } from './types';
 import { fold } from './all';
 import { standard } from './guess';
+import { codeOf } from './country';
 /** 封面和 30 秒官方试听，附商店链接。每次向 Apple 现取，不随应用分发。 */
 interface Row { wrapperType: string; collectionId: number; collectionName: string; collectionViewUrl: string; artistName: string; artworkUrl100?: string; trackName?: string; previewUrl?: string; trackTimeMillis?: number }
 /** 上一次被 Apple 说“问得太勤”是什么时候 */
 export let limited = -1e9;
-const get = async (path: string): Promise<Row[]> => { const r = await fetch(`https://itunes.apple.com/${path}`); if (r.status === 403 || r.status === 429) limited = performance.now(); if (!r.ok) throw new Error(`HTTP ${r.status}`); return (await r.json() as { results: Row[] }).results; };
+/** patience：被说问得太勤时，最多等多少毫秒再问；平时不等 */
+const get = async (path: string, patience = 0): Promise<Row[]> => {
+  for (const end = performance.now() + patience; ;) {
+    const r = await fetch(`https://itunes.apple.com/${path}`).catch((e: Error) => e), bad = r instanceof Error; if (!bad && (r.status === 403 || r.status === 429)) limited = performance.now();
+    if (!bad && r.ok) return (await r.json() as { results: Row[] }).results; if (!bad && r.status === 400) return []; // 这个国家没有 Apple 的店
+    if (performance.now() + 9000 > end || globalThis.navigator?.onLine === false) throw bad ? r : new Error(`HTTP ${r.status}`); await new Promise(ok => setTimeout(ok, 9000));
+  }
+};
 
 let covers: Promise<void> | undefined;
 /** 一次请求取一个地区的全部封面；取不到就留着占位封面，下次再试 */
@@ -15,20 +23,27 @@ export function loadCovers(albums: Album[]): Promise<void> {
 }
 
 const n = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ''), bare = (s: string) => n(s.replace(/\(.*?\)|\[.*?\]|（.*?）/g, ''));
-/** 只收曲名真正对得上的。exact：songs 就是这张专辑，曲数一样时允许按顺序补上写法不同的曲名 */
-export function pickPreviews(songs: Pick<Row, 'trackName' | 'artistName' | 'collectionName' | 'collectionViewUrl' | 'previewUrl' | 'artworkUrl100'>[], album: { title: string; artist: string }, titles: string[], exact = false): { urls: (string | undefined)[]; link?: string; cover?: string } {
+/** 只收曲名真正对得上的。exact：songs 就是这张专辑，曲数一样时允许按顺序补上写法不同的曲名；'any'：songs 是这位艺人的歌，哪张专辑里的都行 */
+export function pickPreviews(songs: Pick<Row, 'trackName' | 'artistName' | 'collectionName' | 'collectionViewUrl' | 'previewUrl' | 'artworkUrl100'>[], album: { title: string; artist: string }, titles: string[], exact: boolean | 'any' = false): { urls: (string | undefined)[]; link?: string; cover?: string } {
   const ok = songs.filter(s => s.trackName), same = ok.filter(s => n(s.collectionName).startsWith(n(album.title))), mine = same.find(s => n(s.artistName).includes(n(album.artist))), pool = exact ? ok : same.length ? same : ok.filter(s => n(s.artistName).includes(n(album.artist))), used = new Set<number>();
   const hit = titles.map(t => {
     // Discogs 的双语曲名写成 “原名 = 译名”
     const names = t.split(/\s+=\s+/).flatMap(x => [n(x), bare(x)]).filter(Boolean), find = (f: (song: string, name: string) => boolean) => pool.findIndex((s, i) => !used.has(i) && names.some(x => f(n(s.trackName!), x) || f(bare(s.trackName!), x)));
     let i = find((a, b) => a === b); if (i < 0) i = find((a, b) => a.startsWith(b) || (b.length > 5 && a.includes(b)) || (a.length > 5 && b.startsWith(a))); if (i >= 0) used.add(i); return i;
   });
-  const m = exact && pool.length === titles.length ? hit.map((i, t) => i >= 0 ? i : used.has(t) ? -1 : t) : hit;
-  return { urls: m.map(i => pool[i]?.previewUrl), link: pool[m.find(i => i >= 0) ?? -1]?.collectionViewUrl, cover: mine?.artworkUrl100?.replace(/\d+x\d+bb/, '1200x1200bb') };
+  const m = exact === true && pool.length === titles.length ? hit.map((i, t) => i >= 0 ? i : used.has(t) ? -1 : t) : hit;
+  return { urls: m.map(i => pool[i]?.previewUrl), link: pool[m.find(i => i >= 0) ?? -1]?.collectionViewUrl, cover: (mine ?? (exact === true ? ok[0] : undefined))?.artworkUrl100?.replace(/\d+x\d+bb/, '1200x1200bb') };
 }
-export async function loadPreviews(a: Album, p: Pressing) {
-  const songs = (await get(a.apple ? `lookup?id=${a.apple.id}&entity=song&limit=200&country=${a.apple.store}` : `search?term=${encodeURIComponent(`${a.artist} ${a.title}`)}&entity=song&limit=100`)).filter(r => r.wrapperType === 'track');
-  return pickPreviews(songs, a, p.sides.flatMap(s => s.tracks.map(t => t.title)), !!a.apple);
+/** 没查到曲目，拿“Side A”顶着的 */
+export const untitled = (p: Pressing) => p.sides.every(s => s.tracks.every(t => /^Side [A-Z]$/.test(t.title)));
+export async function loadPreviews(a: Album, p: Pressing): Promise<ReturnType<typeof pickPreviews>> {
+  const titles = p.sides.flatMap(s => s.tracks.map(t => t.title)), wait = 60000; if (untitled(p)) return { urls: titles.map(() => undefined) };
+  const at = a.apple ??= await findAlbum(a, p, wait).then(x => x?.at), song = (l: Row[]) => l.filter(r => r.wrapperType === 'track');
+  const r = pickPreviews(at ? song(await get(`lookup?id=${at.id}&entity=song&limit=200&country=${at.store}`, wait)) : [], a, titles, true), left = titles.flatMap((_, i) => r.urls[i] ? [] : [i]); if (!left.length) return r;
+  // 这张里没有的（或者整张都没上架），在同一家店里找这位艺人的同名歌
+  const who = at?.who ?? a.artist.split(' = ')[0], store = at?.store ?? shopsOf(a, p)[0]; if (/^(various|群星)/i.test(who)) return r;
+  const more = song(await get(`search?term=${encodeURIComponent(at ? who : `${who} ${a.title.split(' = ')[0]}`)}&entity=song&limit=200${at ? '&attribute=artistTerm' : ''}&country=${store}`, wait).catch(() => [])), names = [who, ...namesOf(a)].map(n), m = pickPreviews(more.filter(s => names.some(x => x && n(s.artistName).includes(x))), a, left.map(i => titles[i]), 'any');
+  left.forEach((i, k) => { r.urls[i] = m.urls[k]; }); return { urls: r.urls, link: r.link ?? m.link, cover: r.cover ?? m.cover };
 }
 /** 先问哪个地区的店：中文歌手去香港、台湾，日本的去日本，其余去美国 */
 export function storesOf(as: Pick<Album, 'title' | 'artist' | 'genre'>[]): string[] {
@@ -41,17 +56,34 @@ export function artistCovers(artist: string, names: string[], stores: string[]):
 }
 async function askCovers(artist: string, names: string[], stores: string[]) {
   const bare = (t: string) => fold(t.replace(/\(.*?\)|\[.*?\]| - (EP|Single)$/g, '').replace(/\bPt\b\.?/i, 'Part')).replace(/ /g, ''), m = new Map<string, string>();
-  // 搜出来的有别人的致敬专辑和翻唱，只收这位艺人自己的；本国的店里收获少，才再问下一家
-  const from = performance.now(); for (const s of stores) if (m.size < 10 && limited < from) for (const r of await get(`search?term=${encodeURIComponent(artist)}&entity=album&attribute=artistTerm&limit=200&country=${s}`).catch(() => [])) { const k = bare(r.collectionName), by = ` ${fold(r.artistName)} `; if (r.artworkUrl100 && !m.has(k) && names.some(n => by.includes(` ${n} `))) m.set(k, r.artworkUrl100.replace(/\d+x\d+bb/, '600x600bb')); }
+  // 搜出来的有别人的致敬专辑和翻唱，只收这位艺人自己的；本国的店里收获少，才再问下一家；一张都没有的，去日本区看看是不是罗马字写的日本艺人
+  const from = performance.now(); for (const s of new Set([...stores, 'jp'])) if (m.size < (stores.includes(s) ? 10 : 1) && limited < from) { const l = await get(`search?term=${encodeURIComponent(artist)}&entity=album&attribute=artistTerm&limit=200&country=${s}`).catch(() => []), who = LOCAL.includes(s) && !native(artist) && native(l[0]?.artistName ?? '') ? l[0].artistName : ''; for (const r of l) { const k = bare(r.collectionName), by = ` ${fold(r.artistName)} `; if (r.artworkUrl100 && !m.has(k) && (names.some(n => by.includes(` ${n} `)) || who && r.artistName.includes(who))) m.set(k, r.artworkUrl100.replace(/\d+x\d+bb/, '600x600bb')); } }
   // 双 A 面单曲两首歌都写在名字里，先按全名对，再按第一首对；名字后面挂着“某某版”的，去掉再对一次
   return { size: m.size, fill: (l: Album[]) => { for (const a of l) a.spareUrl ??= [...a.title.split(' = '), a.title.split(' / ')[0], a.title.replace(/ [-–] [^-–]*(edition|version|ver\.|remaster|mix|anniversary)\S*$/i, '')].map(t => m.get(bare(t))).find(Boolean); } };
 }
-/** 免登录的数据库里没有黑胶资料时：曲目和封面取 Apple Music 上的同名专辑，唱片按普通黑胶显示，页面上写明 */
-export async function albumFromApple(a: Album): Promise<Album | undefined> {
-  const ts = a.title.split(/ = | \/ /).map(fold).filter(Boolean), as = a.artist.split(' = ').map(fold).filter(Boolean), stores = storesOf([a]);
-  for (const store of stores) {
-    const near = (x: string, l: string[]) => l.some(y => x.includes(y) || y.includes(x)), hit = (await get(`search?term=${encodeURIComponent(`${a.artist.split(' = ')[0]} ${a.title.split(' = ')[0]}`)}&entity=album&limit=25&country=${store}`)).find(r => { const t = fold(r.collectionName), bare = fold(r.collectionName.replace(/\(.*?\)|\[.*?\]| - (EP|Single)$/g, '')); return (ts.includes(t) || ts.includes(bare)) && near(fold(r.artistName), as); }); if (!hit) continue;
-    const ts2 = (await get(`lookup?id=${hit.collectionId}&entity=song&limit=200&country=${store}`)).filter(r => r.wrapperType === 'track' && r.trackName).map((r, i): Track => ({ id: `a${i}`, title: r.trackName!, duration: r.trackTimeMillis ? r.trackTimeMillis / 1000 : 210, ...(r.trackTimeMillis ? {} : { assumed: true }) })); if (!ts2.length) continue;
-    return { ...a, coverUrl: hit.artworkUrl100?.replace(/\d+x\d+bb/, '600x600bb') ?? a.coverUrl, apple: { id: hit.collectionId, store }, guess: 'Apple Music', pressings: [standard(ts2, a.year)] };
+/** 这些地方的店，艺人名常写本国文字，唱片资料上写的却是罗马字 */
+const LOCAL = ['jp', 'kr', 'tw', 'hk', 'cn', 'th'], native = (s: string) => /[^\u0000-\u024f\u2000-\u206f]/.test(s);
+const namesOf = (a: Album) => [...a.artist.split(' = '), ...(a.alias?.split(' / ') ?? [])];
+/** 去哪几家店找这张：亚洲压的先去本国；其余先去美国，再去压得最多的国家和手上这版的国家 */
+export function shopsOf(a: Album, p?: Pick<Pressing, 'country'>): string[] {
+  const m = new Map<string, number>(), shop = (c: string) => codeOf(c)?.toLowerCase(); for (const x of a.pressings) { const s = shop(x.country); if (s) m.set(s, (m.get(s) ?? 0) + 1); }
+  const most = [...m].sort((x, y) => y[1] - x[1])[0]?.[0], [first, next] = storesOf([a]), mine = p && shop(p.country);
+  return [...new Set([LOCAL.includes(most) ? most : '', first, first === 'us' ? '' : next, most, mine, m.size ? '' : 'jp'])].filter((x): x is string => !!x).slice(0, 4);
+}
+/** 在 Apple 上找同一张专辑 */
+async function findAlbum(a: Album, p?: Pick<Pressing, 'country'>, patience = 0): Promise<{ row: Row; at: NonNullable<Album['apple']> } | undefined> {
+  const ts = a.title.split(/ = | \/ /).map(fold).filter(Boolean), as = namesOf(a).map(fold).filter(Boolean), artist = a.artist.split(' = ')[0], mine = (r: Row) => { const x = fold(r.artistName); return !!x && as.some(y => x.includes(y) || y.includes(x)); };
+  const named = (r: Row) => [r.collectionName, r.collectionName.replace(/\(.*?\)|\[.*?\]| - (EP|Single)$/g, '')].some(t => ts.includes(fold(t)));
+  for (const store of shopsOf(a, p)) {
+    const ask = (term: string, by = '') => get(`search?term=${encodeURIComponent(term)}&entity=album&limit=${by ? 200 : 25}${by}&country=${store}`, patience); let row: Row | undefined;
+    // 按艺人名搜，排第一的就是本人；他在这家店里写成本国文字，就认那个名字
+    if (LOCAL.includes(store) && !native(artist)) { const l = await ask(artist, '&attribute=artistTerm'), who = l[0]?.artistName ?? ''; row = l.find(r => named(r) && (mine(r) || native(who) && r.artistName.includes(who))); }
+    row ??= (await ask(`${artist} ${a.title.split(' = ')[0]}`)).find(r => named(r) && mine(r)); if (row) return { row, at: { id: row.collectionId, store, who: row.artistName } };
   }
+}
+/** 免登录的数据库里没有黑胶资料时：曲目和封面取 Apple Music 上的同名专辑，唱片按普通黑胶显示，页面上写明 */
+export async function albumFromApple(a: Album, p?: Pick<Pressing, 'country'>): Promise<Album | undefined> {
+  const hit = await findAlbum(a, p); if (!hit) return; const { row, at } = hit;
+  const ts = (await get(`lookup?id=${at.id}&entity=song&limit=200&country=${at.store}`)).filter(r => r.wrapperType === 'track' && r.trackName).map((r, i): Track => ({ id: `a${i}`, title: r.trackName!, duration: r.trackTimeMillis ? r.trackTimeMillis / 1000 : 210, ...(r.trackTimeMillis ? {} : { assumed: true }) })); if (!ts.length) return;
+  return { ...a, coverUrl: row.artworkUrl100?.replace(/\d+x\d+bb/, '600x600bb') ?? a.coverUrl, apple: at, guess: 'Apple Music', pressings: [standard(ts, a.year)] };
 }

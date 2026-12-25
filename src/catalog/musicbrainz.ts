@@ -17,7 +17,7 @@ export function getJson<T>(url: string, init?: RequestInit): Promise<T> {
   });
   queues.set(host, run.catch(() => {}).then(() => new Promise(ok => setTimeout(ok, 1050)))); return run;
 }
-interface Credit { name: string; joinphrase?: string }
+interface Credit { name: string; joinphrase?: string; artist?: { name: string; 'sort-name'?: string } }
 interface MbRg { id: string; title: string; 'primary-type'?: string | null; 'secondary-types'?: string[]; 'first-release-date'?: string; 'artist-credit'?: Credit[] }
 interface MbTrack { id: string; title: string; number: string; length?: number | null }
 interface MbMedium { format?: string | null; 'track-count'?: number; tracks?: MbTrack[] }
@@ -51,10 +51,12 @@ export async function searchMusicBrainz(q: string, put: (l: Album[], who?: MbArt
   // 7 寸、12 寸的格式写作 7" Vinyl，要用通配才搜得到
   add((await releases(`${w.split(' ').map(x => `(release:"${x}" OR artist:"${x}")`).join(' AND ')} AND format:*vinyl*`)).flatMap(r => r['release-group'] ? [toAlbum(r['release-group'], credit(r['artist-credit']))] : [])); put(all(), hit?.who, hit?.names); return all();
 }
-/** 目录里没有对应编号的唱片，按专辑名和艺人找；名字对得上才算 */
+/** 一张唱片署的艺人：登记的名字，加上按姓氏排序用的罗马字（“Gushima, Naoko”）倒回来的写法 */
+const signed = (c?: Credit[]) => [credit(c), ...(c ?? []).flatMap(x => [x.artist?.name ?? '', x.artist?.['sort-name']?.split(', ').reverse().join(' ') ?? ''])].filter(x => fold(x));
+/** 目录里没有对应编号的唱片，按专辑名和艺人找；名字对得上才算。艺人写成别国文字的搜不到，再只按专辑名找一遍 */
 export async function findMusicBrainz(a: Pick<Album, 'title' | 'artist'>): Promise<string | undefined> {
   const ts = a.title.split(' = '), as = a.artist.split(/ = |, | & /), hit = (x: string, l: string[]) => l.some(y => fold(y) && (fold(x).includes(fold(y)) || fold(y).includes(fold(x))));
-  for (const r of await releases(`release:(${ts.map(t => `"${words(t)}"`).join(' OR ')}) AND artist:(${as.map(t => `"${words(t)}"`).join(' OR ')})`)) if (r['release-group'] && hit(r.title, ts) && hit(credit(r['artist-credit']), as)) return r['release-group'].id;
+  const name = `release:(${ts.map(t => `"${words(t)}"`).join(' OR ')})`; for (const q of [`${name} AND artist:(${as.map(t => `"${words(t)}"`).join(' OR ')})`, name]) for (const r of await releases(q)) if (r['release-group'] && hit(r.title, ts) && signed(r['artist-credit']).some(x => hit(x, as))) return r['release-group'].id;
 }
 export async function loadMusicBrainz(id: string): Promise<Album> {
   const list: MbRelease[] = [];

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ExternalLink, Library, Lightbulb, ListMusic, Play, Plus, Square, SwitchCamera, Turntable, Volume2, X } from 'lucide-react';
 import { getAlbum, getPressing, type Source } from '../catalog';
 import type { Album, Pressing } from '../catalog/types';
-import { loadCovers, loadPreviews } from '../catalog/apple';
+import { loadCovers, loadPreviews, untitled } from '../catalog/apple';
 import { picks } from '../catalog/picks';
 import { matchFiles, restoreAudio, saveAudio } from '../catalog/localAudio';
 import { addRecent, readShelf } from '../catalog/shelf';
@@ -23,7 +23,7 @@ export const warm = () => fetchModels(savedTurntable().id);
 
 export default function Player({ src, id, pid }: { src: Source; id: string; pid: string }) {
   useLang();
-  const host = useRef<HTMLDivElement>(null), [st, setSt] = useState<Stage | null>(null), [a, setA] = useState<Album>(), [p, setP] = useState<Pressing>(), [s, setS] = useState<StageState>(), [err, setErr] = useState(''), [panel, setPanel] = useState<'' | 'tracks' | 'table' | 'crate'>(''), [msg, setMsg] = useState(''), [store, setStore] = useState(''), [ready, setReady] = useState(false);
+  const host = useRef<HTMLDivElement>(null), [st, setSt] = useState<Stage | null>(null), [a, setA] = useState<Album>(), [p, setP] = useState<Pressing>(), [s, setS] = useState<StageState>(), [err, setErr] = useState(''), [seek, setSeek] = useState(false), [lost, setLost] = useState(false), [again, setAgain] = useState(0), [panel, setPanel] = useState<'' | 'tracks' | 'table' | 'crate'>(''), [msg, setMsg] = useState(''), [store, setStore] = useState(''), [ready, setReady] = useState(false);
   // 房间和唱机只搭一次；换唱片时留着，只换手里那张
   useEffect(() => {
     let on = true, x: Stage; try { x = new Stage(host.current!); } catch { setErr(L('这个浏览器打不开 3D（WebGL）。换一个浏览器，或打开硬件加速。', 'This browser cannot show 3D (WebGL). Try another browser or turn on hardware acceleration.')); return; }
@@ -31,12 +31,12 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
     return () => { on = false; un(); x.dispose(); setSt(null); };
   }, []);
   useEffect(() => {
-    if (!st) return; let on = true; const x = st; setErr(''); setStore(''); setMsg(''); setReady(false);
+    if (!st) return; let on = true; const x = st; setErr(''); setStore(''); setMsg(''); setReady(false); setSeek(false); setLost(false);
     (async () => {
-      const get = async () => { const al = await getAlbum(src, id); return [al, await getPressing(al, pid)] as const; }, [[al, pr]] = await Promise.all([get(), x.away()]); if (!on) return; const art = al.source === 'picks' ? Promise.race([picks().then(loadCovers), new Promise(r => setTimeout(r, 3500))]) : null; await restoreAudio(`${src}/${id}`, pr).catch(() => {}); await art; if (!on) return; setA(al); setP(pr); setReady(false); addRecent(al, pr); const clips = loadPreviews(al, pr).catch(() => null); await x.load(al, pr, al.source === 'picks' ? undefined : Promise.race([clips.then(r => r?.cover ?? (al.mb && caa(al.mb))), new Promise<string | undefined>(r => setTimeout(() => r(al.mb && caa(al.mb)), 3500))])); if (!on) return; setS(x.state()); setReady(true); const r = await clips; if (on && r) apply(x, pr, r);
+      const get = async () => { const al = await getAlbum(src, id, again > 0); return [al, await getPressing(al, pid)] as const; }, [[al, pr]] = await Promise.all([get(), x.away()]); if (!on) return; const art = al.source === 'picks' ? Promise.race([picks().then(loadCovers), new Promise(r => setTimeout(r, 3500))]) : null; await restoreAudio(`${src}/${id}`, pr).catch(() => {}); await art; if (!on) return; setA(al); setP(pr); setReady(false); addRecent(al, pr); setSeek(true); const clips = loadPreviews(al, pr).catch(() => null); await x.load(al, pr, al.source === 'picks' ? undefined : Promise.race([clips.then(r => r?.cover ?? (al.mb && caa(al.mb))), new Promise<string | undefined>(r => setTimeout(() => r(al.mb && caa(al.mb)), 3500))])); if (!on) return; setS(x.state()); setReady(true); const r = await clips; if (!on) return; setSeek(false); if (r) apply(x, pr, r); else setLost(true);
     })().catch(e => { if (on) setErr(errText(e)); });
     return () => { on = false; };
-  }, [st, src, id, pid]);
+  }, [st, src, id, pid, again]);
   useEffect(() => {
     if (!st) return;
     const f = (e: KeyboardEvent) => { const el = e.target as HTMLElement; if (e.key === 'Escape') setPanel(''); if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|SELECT|BUTTON|A/.test(el.tagName)) return; const d = st.state().T >= 3; if (e.key === ' ') { e.preventDefault(); if (d && !st.deck.atRest) st.toggleCue(); else st.doNext(); } else if (e.key === 's' && d) st.toggleMotor(); else if (e.key === 'f') st.flipDisc(); else if (/^[1-9]$/.test(e.key) && d) { st.stopAuto(); st.cueTrack(+e.key - 1); } };
@@ -55,11 +55,11 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
     for (const [k, x] of all.entries()) { const f = files[m[k]]; if (!f) continue; st.setTrackAudio(x.i, x.j, URL.createObjectURL(f)); void saveAudio(`${src}/${id}`, x.i, x.j, f).catch(() => {}); n++; } flash(L(`已配上 ${n} 首`, `Matched ${n} ${n === 1 ? 'track' : 'tracks'}`));
   };
   const previews = async () => {
-    if (!a || !p || !st) return; setMsg(L('正在找试听…', 'Looking for previews…'));
+    if (!a || !p || !st || seek) return; if (untitled(p)) return setAgain(x => x + 1); setMsg(L('正在找试听…', 'Looking for previews…')); setLost(false);
     try { const n = apply(st, p, await loadPreviews(a, p)); flash(n ? L(`找到 ${n} 首，每首约 30 秒`, `Found ${n}, about 30 seconds each`) : L('没有找到对得上的试听', 'No matching previews')); } catch { flash(L('连不上 Apple 的试听服务，稍后再试。', 'Could not reach Apple previews. Try again later.')); }
   };
   const T = s?.T ?? 0, onDeck = T >= 3, side = p?.sides[s?.sideIndex ?? 0], sound = side?.tracks.some(t => t.audioUrl), track = onDeck && s && s.spot.track >= 0 && s.down ? side?.tracks[s.spot.track] : undefined, running = !!s && (s.auto || (onDeck && (s.motor || !s.atRest)));
-  const note = !s || !p ? '' : s.message || (onDeck && !s.table.speeds.includes(p.rpm) ? L(`这台唱机放不了 ${spinText(p.rpm)}的唱片`, `This turntable cannot play ${spinText(p.rpm)} records`) : s.down && s.speed !== p.rpm ? L(`唱片是 ${spinText(p.rpm)}，现在是 ${spinText(s.speed)}`, `This record is ${spinText(p.rpm)}, playing at ${spinText(s.speed)}`) : s.down && !sound ? L('这一面还没有音频，现在只有底噪', 'No audio on this side yet, only surface noise') : '');
+  const note = !s || !p ? '' : s.message || (onDeck && !s.table.speeds.includes(p.rpm) ? L(`这台唱机放不了 ${spinText(p.rpm)}的唱片`, `This turntable cannot play ${spinText(p.rpm)} records`) : s.down && s.speed !== p.rpm ? L(`唱片是 ${spinText(p.rpm)}，现在是 ${spinText(s.speed)}`, `This record is ${spinText(p.rpm)}, playing at ${spinText(s.speed)}`) : s.down && !sound ? seek ? L('正在取试听…', 'Loading previews…') : untitled(p) ? L('没查到这张的曲目，配不上试听，现在只有底噪', 'No track list found, so no previews. Only surface noise for now') : lost ? L('Apple 的试听服务没有回应，稍后在曲目里点“30 秒试听”', 'Apple previews did not respond. Try “30-second previews” under Tracks later') : L('这一面还没有音频，现在只有底噪', 'No audio on this side yet, only surface noise') : '');
   const view = s?.view ?? 'auto', toggle = (k: 'tracks' | 'table' | 'crate') => setPanel(panel === k ? '' : k);
   // 画面上看得到的进展，念给用读屏的人
   const at = Math.floor(T + 0.001), up = side && L(`${side.name} 面`, `side ${side.name}`), say = !ready || !s ? '' : track ? L(`正在播放 ${side!.name}${s.spot.track + 1} ${track.title}`, `Playing ${side!.name}${s.spot.track + 1}, ${track.title}`) : onDeck ? L(`唱片在唱盘上，${up}朝上${s.motor ? '，唱盘在转' : ''}`, `The record is on the platter, ${up} up${s.motor ? ', spinning' : ''}`) : at === 2 ? L(`唱片拿出来了，${up}朝前`, `The record is out, ${up} facing you`) : at === 1 ? L('内袋拿出来了', 'The inner sleeve is out') : L('封套拿在手里', 'You are holding the sleeve');

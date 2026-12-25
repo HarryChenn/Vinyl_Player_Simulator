@@ -95,7 +95,7 @@ export interface Album {
   plain?: boolean;
   /** 单曲或 EP；专辑不写 */
   kind?: 's' | 'e';
-  apple?: { id: number; store: string };
+  apple?: { id: number; store: string; /** 店里写的艺人名，日本区常写成日文 */ who?: string };
   /** 同一张专辑在 MusicBrainz 上的编号，用来取封面和版本 */
   mb?: string;
   link?: string;

@@ -18,7 +18,7 @@ export async function getPressing(a: Album, id: string): Promise<Pressing> {
   const f = await (a.source === 'discogs' ? fillDiscogs(p) : fillMusicBrainz(p)); a.pressings[a.pressings.indexOf(p)] = f; return f;
 }
 /** Discogs 的胶色只在版本详情里：按限速逐个补齐，每补一个回调一次 */
-export async function enrich(a: Album, on: () => void, signal: AbortSignal) {
+export async function enrich(a: Album, on: () => void, signal: AbortSignal, visible: () => string[] = () => []) {
   if (a.source !== 'discogs') return;
-  for (const p of [...a.pressings]) { if (signal.aborted) return; if (p.sides.length) continue; try { await getPressing(a, p.id); } catch { return; } if (!signal.aborted) on(); }
+  for (;;) { if (signal.aborted) return; const todo = a.pressings.filter(x => !x.sides.length); if (!todo.length) return; const v = new Set(visible()), p = todo.find(x => v.has(x.id)) ?? todo[0]; try { await getPressing(a, p.id); } catch { return; } if (!signal.aborted) on(); }
 }

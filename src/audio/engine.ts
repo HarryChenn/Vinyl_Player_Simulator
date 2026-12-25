@@ -1,6 +1,7 @@
 import type { Grade, Side } from '../catalog/types';
 import type { Deck } from './deck';
 import { rng } from './synth';
+import { CARTRIDGES, forceEffect, innerDistortion } from './cartridges';
 
 const WEAR: Record<Grade, number> = { M: 0.25, NM: 0.5, 'VG+': 1, VG: 2, G: 4 };
 const synthCache = new Map<string, Promise<{ url: string; duration: number }>>();
@@ -27,6 +28,8 @@ export class DeckAudio {
   private rumbleGain!: GainNode; private hp!: BiquadFilterNode; private lp!: BiquadFilterNode;
   grade: Grade = 'NM'; dust = 0;
   /** 机型的声音特征 */
+  cart = CARTRIDGES[1]; force = 2; room = 0.1;
+  private drive!: GainNode; private makeup!: GainNode; private wet!: GainNode;
   voice = { wow: 1, rumble: 0.25, hi: 16000, lo: 20 };
   volume = 0.8;
   analyser?: AnalyserNode;
@@ -35,13 +38,17 @@ export class DeckAudio {
   unlock() {
     if (this.ctx) { void this.ctx.resume(); return; }
     const c = this.ctx = new AudioContext();
-    this.master = c.createGain(); this.master.gain.value = this.volume; this.analyser = c.createAnalyser(); this.hp = c.createBiquadFilter(); this.hp.type = 'highpass'; this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.master.connect(this.hp).connect(this.lp).connect(this.analyser); this.analyser.connect(c.destination);
+    this.master = c.createGain(); this.master.gain.value = this.volume; this.analyser = c.createAnalyser(); this.hp = c.createBiquadFilter(); this.hp.type = 'highpass'; this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.master.connect(this.hp).connect(this.lp).connect(this.analyser);
+    // 小房间：早期反射加短尾
+    const ir = c.createBuffer(2, Math.floor(c.sampleRate * 0.55), c.sampleRate), rr = rng('room'); for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k); for (let i = 0; i < d.length; i++) d[i] = (rr() * 2 - 1) * Math.exp(-i / c.sampleRate * 11) * (i < 300 ? 0 : 1); for (const ms of [7, 13, 19, 27]) d[Math.floor((ms + k * 1.7) * c.sampleRate / 1000)] += 0.9; }
+    const conv = c.createConvolver(); conv.buffer = ir; this.wet = c.createGain(); this.wet.gain.value = this.room; this.lp.connect(conv).connect(this.wet).connect(this.analyser); this.analyser.connect(c.destination);
     this.bus = c.createGain(); this.tone = c.createBiquadFilter(); this.tone.type = 'lowpass'; this.tone.frequency.value = 15500;
     const low = c.createBiquadFilter(); low.type = 'lowshelf'; low.frequency.value = 140; low.gain.value = 2;
     const sat = c.createWaveShaper(); const curve = new Float32Array(1025); for (let i = 0; i < 1025; i++) { const x = i / 512 - 1; curve[i] = Math.tanh(x * 1.25) / Math.tanh(1.25); } sat.curve = curve;
     const d = c.createDelay(0.05); d.delayTime.value = 0.012;
     this.wow = c.createOscillator(); this.wow.frequency.value = 0.555; this.wowDepth = c.createGain(); this.wowDepth.gain.value = 0.0004; this.wow.connect(this.wowDepth).connect(d.delayTime); this.wow.start();
-    this.bus.connect(this.tone).connect(low).connect(sat).connect(d).connect(this.master);
+    this.drive = c.createGain(); this.makeup = c.createGain();
+    this.bus.connect(this.tone).connect(low).connect(this.drive).connect(sat).connect(this.makeup).connect(d).connect(this.master);
     const loop = (sec: number, fill: (l: Float32Array, r: Float32Array, sr: number) => void) => {
       const b = c.createBuffer(2, sec * c.sampleRate, c.sampleRate); fill(b.getChannelData(0), b.getChannelData(1), c.sampleRate);
       const s = c.createBufferSource(); s.buffer = b; s.loop = true; const g = c.createGain(); g.gain.value = 0; s.connect(g).connect(this.master); s.start(); return [s, g] as const;
@@ -85,8 +92,9 @@ export class DeckAudio {
 
   tick(deck: Deck) {
     const c = this.ctx; if (!c) return;
-    const t = c.currentTime, s = deck.spot, on = deck.down && deck.rpm > 1.5, rate = deck.rate, wear = WEAR[this.grade] + this.dust * 1.6;
+    const t = c.currentTime, s = deck.spot, on = deck.down && deck.rpm > 1.5, rate = deck.rate, fx = forceEffect(this.cart, this.force), wear = (WEAR[this.grade] + this.dust * 1.6) * this.cart.noise;
     this.master.gain.setTargetAtTime(this.volume, t, 0.03);
+    const push = 1 + innerDistortion(this.cart, deck.armR) * 1.6 + fx.loose * 2.2; this.drive.gain.setTargetAtTime(push, t, 0.08); this.makeup.gain.setTargetAtTime(1 / push ** 0.75, t, 0.08); this.wet.gain.setTargetAtTime(this.room, t, 0.05);
     const inGroove = on && s.zone !== 'label' && s.zone !== 'off';
     this.hissGain.gain.setTargetAtTime(inGroove ? 0.22 + wear * 0.12 : 0, t, 0.02);
     this.crackleGain.gain.setTargetAtTime(inGroove ? 0.16 + wear * 0.2 : 0, t, 0.02);
@@ -95,7 +103,7 @@ export class DeckAudio {
     this.wow.frequency.value = Math.max(0.05, deck.rpm / 60);
     this.wowDepth.gain.value = (0.00025 + wear * 0.0001) * this.voice.wow;
     // 越靠内圈线速度越低，高频越少
-    this.tone.frequency.setTargetAtTime(Math.min(16000, (6500 + 7500 * Math.min(1, deck.armR / 1.4)) * Math.max(0.2, rate)), t, 0.05);
+    this.tone.frequency.setTargetAtTime(Math.min(20000, this.cart.hi * (0.5 + 0.5 * Math.min(1, deck.armR / 1.4)) * (1 - fx.heavy * 0.45) * Math.max(0.2, rate)), t, 0.05);
     if (inGroove && s.zone === 'locked' && deck.angle < this.lastAngle) this.thump(0.16, 90, 0.07);
     this.lastAngle = deck.angle;
     for (const [i, v] of this.voices) {

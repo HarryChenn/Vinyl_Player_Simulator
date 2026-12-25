@@ -5,7 +5,8 @@ const tx = async <T,>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBReq
 const key = (album: string, s: number, t: number) => `${album}/${s}/${t}`;
 export const saveAudio = (album: string, s: number, t: number, f: File) => tx('readwrite', st => st.put(f, key(album, s, t)));
 export async function restoreAudio(album: string, p: Pressing) {
-  for (let s = 0; s < p.sides.length; s++) for (let t = 0; t < p.sides[s].tracks.length; t++) { const tr = p.sides[s].tracks[t]; if (tr.audioUrl) continue; const f = await tx<File | undefined>('readonly', st => st.get(key(album, s, t))).catch(() => undefined); if (f) tr.audioUrl = URL.createObjectURL(f); }
+  // 并行查：逐首等的话，每首都要让出一帧
+  await Promise.all(p.sides.flatMap((sd, s) => sd.tracks.map(async (tr, t) => { if (tr.audioUrl) return; const f = await tx<File | undefined>('readonly', st => st.get(key(album, s, t))).catch(() => undefined); if (f) tr.audioUrl = URL.createObjectURL(f); })));
 }
 const norm = (s: string) => s.toLowerCase().replace(/\.[a-z0-9]+$/, '').replace(/[^\p{L}\p{N}]+/gu, '');
 /** 先按曲名匹配，剩下的按文件名顺序填进空位 */

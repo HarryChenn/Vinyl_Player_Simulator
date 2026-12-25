@@ -1,16 +1,9 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
-/** Discogs 图床不带跨域头，不能当 3D 贴图；由本站转发。只认 i.discogs.com 的图片。部署时要有同样的转发。 */
-type Req = { url?: string }; type Res = { statusCode: number; setHeader(k: string, v: string): void; end(b?: Uint8Array): void };
-const image = async (req: Req, res: Res) => {
-  try {
-    const u = new URL('https://i.discogs.com' + (req.url ?? '')); if (u.host !== 'i.discogs.com') throw 0;
-    const r = await fetch(u, { redirect: 'error', headers: { 'User-Agent': 'VinylPlayerSimulator/0.1' } }), type = r.headers.get('content-type') ?? '';
-    if (!r.ok || !type.startsWith('image/')) throw 0;
-    res.setHeader('content-type', type); res.setHeader('cache-control', 'private, max-age=3600'); res.end(new Uint8Array(await r.arrayBuffer()));
-  } catch { res.statusCode = 502; res.end(); }
-};
+// @ts-expect-error 纯 JS，和正式服务共用
+import { discogsImage } from './server/discogs-img.mjs';
+const image = (req: { url?: string }, res: unknown) => discogsImage(req.url ?? '', res);
 type Srv = { middlewares: { use(p: string, f: typeof image): unknown } };
 const hook = (s: Srv) => { s.middlewares.use('/discogs-img', image); };
 // artifact 模式给 claude.ai 试玩页用：文件数有限，中文字体改从 Google Fonts 取

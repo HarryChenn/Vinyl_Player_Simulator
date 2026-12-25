@@ -126,3 +126,9 @@ describe('国家与试听', () => {
     expect(pickPreviews([s('Alpha', 'Live', 'x'), s('Alpha (Remastered)', 'Album (Deluxe)', 'a'), s('Other', 'Album', 'o')], 'Album', ['Alpha', 'Beta'])).toEqual({ urls: ['a', undefined], link: 'LAlbum (Deluxe)' });
   });
 });
+
+import { CARTRIDGES, forceEffect, innerDistortion } from '../src/audio/cartridges';
+it('唱头：合适针压无副作用，内圈失真更大，细针更小', () => {
+  for (const c of CARTRIDGES) { expect(forceEffect(c, c.force)).toEqual({ loose: 0, heavy: 0 }); expect(innerDistortion(c, 0.65)).toBeGreaterThan(innerDistortion(c, 1.1)); expect(forceEffect(c, 0.8).loose).toBeGreaterThan(0.3); }
+  expect(innerDistortion(CARTRIDGES[2], 0.65)).toBeLessThan(innerDistortion(CARTRIDGES[0], 0.65));
+});

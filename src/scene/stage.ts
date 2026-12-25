@@ -8,6 +8,7 @@ import { rng } from '../audio/synth';
 import { buildInner, buildSleeve } from './sleeve';
 import { buildRecord, canvasTex, disposeTree } from './record';
 import { buildTurntable, Y0, type TurntableRig } from './turntable';
+import { CARTRIDGES, forceEffect } from '../audio/cartridges';
 import { savedTurntable, saveTurntable, TURNTABLES, type TurntableSpec } from './turntables';
 import { buildBrush, buildWrap, WORN } from './extras';
 import { HELD, ritualPose, WALL_Z } from './ritual';
@@ -16,7 +17,7 @@ import { canvas, loadArtFont } from './art';
 export type View = 'auto' | 'top' | 'needle' | 'free';
 export interface StageState {
   T: number; busy: boolean; auto: boolean; sideIndex: number; disc: number; gate: boolean; gatefold: boolean; power: boolean; motor: boolean; speed: Rpm; rpm: number; pitch: number;
-  cueUp: boolean; down: boolean; atRest: boolean; moving: boolean; overDisc: boolean; spot: NeedleSpot; plays: number[]; view: View; message: string; wrapped: boolean; dust: number; brushing: boolean; dark: boolean; table: TurntableSpec; grade: Grade;
+  cueUp: boolean; down: boolean; atRest: boolean; moving: boolean; overDisc: boolean; spot: NeedleSpot; plays: number[]; view: View; message: string; wrapped: boolean; dust: number; brushing: boolean; dark: boolean; table: TurntableSpec; grade: Grade; cart: string; force: number;
 }
 const loadImg = (u?: string) => !u ? Promise.resolve(undefined) : new Promise<HTMLImageElement | undefined>(ok => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => ok(undefined); i.src = u.replace('https://i.discogs.com/', 'discogs-img/'); });
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -51,6 +52,11 @@ export class Stage {
     this.audio.grade = g; const k = WORN[g], w = this.sleeve?.userData.wear as THREE.MeshBasicMaterial | undefined, s = this.record?.userData.scratch as THREE.MeshBasicMaterial | undefined; if (w) w.opacity = Math.max(0, k - 0.1) * 0.85; if (s) s.opacity = k * 0.9;
     const m = this.deck.groove, R = rng(`${this.pressing?.id}${this.side}`); this.deck.scratches = []; if (m) for (let i = 0; i < (g === 'G' ? 3 : g === 'VG' ? 1 : 0); i++) this.deck.scratches.push({ r: m.dims.outer - (0.12 + R() * 0.76) * (m.dims.outer - m.end), left: 2 + Math.floor(R() * 3) });
   }
+  setCart(id: string) { const c = CARTRIDGES.find(x => x.id === id); if (c) { this.audio.cart = c; this.audio.force = c.force; this.emit(); } }
+  setForce(g: number) { this.audio.force = g; this.emit(); }
+  private slipT = 3;
+  /** 针压太轻会滑槽 */
+  private slip(dt: number) { const k = forceEffect(this.audio.cart, this.audio.force).loose; if (k < 0.3 || !this.deck.down || this.deck.rpm < 5) return; this.slipT -= dt * k * 2; if (this.slipT > 0) return; this.slipT = 2 + Math.random() * 5; this.deck.armR = Math.max(0.56, this.deck.armR - 0.0015 - Math.random() * 0.006); this.audio.skip(); }
   toggleDark() { this.darkGoal = this.darkGoal ? 0 : 1; }
   unwrap() { this.audio.unlock(); this.wrapGoal = 0; }
   /** 开转以后把碳刷搭在唱片上转几圈 */
@@ -175,20 +181,23 @@ export class Stage {
   private hot(id: string) { return !!id && id !== 'platter' && !(id === 'disc' && this.T > 2.9 && this.deck.down) && !(['sleeve', 'inner'].includes(id) && this.T >= 1.9); }
 
   // ---------- 帧循环 ----------
+  private slow = 0; private quality = 1; private calm = matchMedia('(prefers-reduced-motion: reduce)').matches; private debug = location.search.includes('debug');
+  /** 连续掉帧就降分辨率，再不够就停阴影 */
+  private adapt(ms: number) { if (this.debug || document.hidden || ms > 400) return; this.slow = this.slow * 0.96 + (ms > 30 ? 1 : 0) * 0.04; if (this.slow > 0.75 && this.quality > 0.4) { this.quality *= 0.75; this.slow = 0; this.r.setPixelRatio(Math.min(devicePixelRatio, 2) * this.quality); this.resize(); if (this.quality < 0.5) { this.r.shadowMap.autoUpdate = false; } } }
   private frame = (now: number) => {
-    if (this.dead) return; this.raf = requestAnimationFrame(this.frame); const dt = Math.min(0.5, (now - this.last) / 1000 || 0.016); this.last = now; this.warp(dt); this.r.render(this.scene, this.cam);
+    if (this.dead) return; this.raf = requestAnimationFrame(this.frame); const dt = Math.min(0.5, (now - this.last) / 1000 || 0.016); this.last = now; this.adapt(dt * 1000); this.warp(dt); this.r.render(this.scene, this.cam);
   };
   /** 按小步推进，掉帧时动作仍走真实时间；测试也用它快进 */
   warp(sec: number) { for (let left = sec; left > 1e-6; left -= 1 / 30) this.step(Math.min(left, 1 / 30)); }
   private step(dt: number) {
     const was = this.T;
-    if (!this.drag || !['inner', 'disc'].includes(this.drag.id) || !this.drag.moved) { const d = this.Tgoal - this.T, v = dt / (this.T > 2 ? 1.9 : this.T > 1 ? 1.8 : 1.25); this.T = Math.abs(d) <= v ? this.Tgoal : this.T + Math.sign(d) * v; }
+    if (!this.drag || !['inner', 'disc'].includes(this.drag.id) || !this.drag.moved) { const d = this.Tgoal - this.T, v = dt / (this.calm ? 0.15 : this.T > 2 ? 1.9 : this.T > 1 ? 1.8 : 1.25); this.T = Math.abs(d) <= v ? this.Tgoal : this.T + Math.sign(d) * v; }
     const fd = this.flipGoal - this.flip; this.flip = Math.abs(fd) < 0.004 ? this.flipGoal : this.flip + Math.sign(fd) * Math.min(Math.abs(fd), Math.max(0.12, Math.min(3.4, Math.abs(fd) * 3.4)) * dt);
     this.gate += (this.gateGoal - this.gate) * (1 - Math.exp(-dt * 5)); if (this.drag?.id !== 'sleeve') { this.yaw += (this.yawGoal - this.yaw) * (1 - Math.exp(-dt * 7)); this.pitchA += (this.pitchGoal - this.pitchA) * (1 - Math.exp(-dt * 7)); }
     for (let left = dt; left > 0; left -= 1 / 60) this.deck.step(Math.min(left, 1 / 60));
     const settled = this.T >= 3 && this.flip === this.flipGoal && !!this.record; if (settled && !this.deck.groove && this.pressing && this.Tgoal === 3) this.seat(); if (was < 3 && this.T >= 3) this.audio.click();
     this.wrap = this.wrapGoal < this.wrap ? Math.max(0, this.wrap - dt / 1.3) : this.wrap; if (this.wrap === 0 && this.film) { disposeTree(this.film.root); this.film = undefined; }
-    this.dark += (this.darkGoal - this.dark) * (1 - Math.exp(-dt * 3.5)); this.stepBrush(dt); if (this.deck.down && this.deck.rpm > 1) this.dust = Math.min(1, this.dust + dt / 2400);
+    this.dark += (this.darkGoal - this.dark) * (1 - Math.exp(-dt * 3.5)); this.stepBrush(dt); this.slip(dt); if (this.deck.down && this.deck.rpm > 1) this.dust = Math.min(1, this.dust + dt / 2400);
     this.audio.dust = this.dust; this.audio.tick(this.deck);
     const onP = this.T >= 3; this.rig.update(this.deck, this.power, !!this.pressing?.largeHole);
     if (this.sleeve && this.inner && this.record && this.pressing) {
@@ -218,7 +227,7 @@ export class Stage {
     if (this.view === 'top') { g.t.set(0.45, 1.2, 0.02); g.p.set(0.45, 1.2 + 7.6 * wide, 0.12); }
     else if (this.view === 'needle') { const p = this.rig.stylus.getWorldPosition(new THREE.Vector3()); g.t.copy(p).add(new THREE.Vector3(0, 0.03, 0)); g.p.copy(p).add(new THREE.Vector3(-0.9, 0.55, 1.75)); }
     else { const held = new THREE.Vector3(0, HELD.y + 0.05, HELD.z), hp = new THREE.Vector3(0, 3.7, HELD.z + 7.6 * Math.max(1, 1.55 / asp * (0.6 + 0.4 * pair))), dt0 = new THREE.Vector3(0.5, 0.95, 0.1), dp = new THREE.Vector3(0.1, 1 + 4.5 * wide, 0.1 + 6.1 * wide); g.t.lerpVectors(held, dt0, k); g.p.lerpVectors(hp, dp, k); }
-    const e = this.camInit ? 1 - Math.exp(-dt * 3.2) : 1; this.camInit = true; this.cam.position.lerp(g.p, e); this.ctl.target.lerp(g.t, e); this.cam.lookAt(this.ctl.target);
+    const e = this.camInit && !this.calm ? 1 - Math.exp(-dt * 3.2) : 1; this.camInit = true; this.cam.position.lerp(g.p, e); this.ctl.target.lerp(g.t, e); this.cam.lookAt(this.ctl.target);
   }
   private resize() { const w = this.el.clientWidth || 1, h = this.el.clientHeight || 1; this.r.setSize(w, h); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
 
@@ -226,7 +235,7 @@ export class Stage {
   subscribe(f: (s: StageState) => void) { this.subs.add(f); f(this.state()); return () => { this.subs.delete(f); }; }
   private emit() { const s = this.state(); this.subs.forEach(f => f(s)); }
   state(): StageState {
-    const d = this.deck; return { T: this.T, busy: (this.wrap > 0 && this.wrapGoal === 0) || this.brushT > 0 || this.T !== this.Tgoal || this.flip !== this.flipGoal, auto: this.auto, sideIndex: this.side, disc: this.discIndex, gate: this.gateGoal > 0, gatefold: this.pressing?.packaging === 'gatefold', power: this.power, motor: d.motor, speed: d.speed, rpm: d.rpm, pitch: d.pitch, cueUp: d.cueUp, down: d.down, atRest: d.atRest, moving: !!d.job || d.held, overDisc: d.overDisc, spot: d.spot, plays: (d.groove?.bands ?? []).map(b => b.play), view: this.view, message: this.message, wrapped: this.wrapGoal > 0, dust: this.dust, brushing: this.brushT > 0, dark: this.darkGoal > 0, table: this.spec, grade: this.audio.grade };
+    const d = this.deck; return { T: this.T, busy: (this.wrap > 0 && this.wrapGoal === 0) || this.brushT > 0 || this.T !== this.Tgoal || this.flip !== this.flipGoal, auto: this.auto, sideIndex: this.side, disc: this.discIndex, gate: this.gateGoal > 0, gatefold: this.pressing?.packaging === 'gatefold', power: this.power, motor: d.motor, speed: d.speed, rpm: d.rpm, pitch: d.pitch, cueUp: d.cueUp, down: d.down, atRest: d.atRest, moving: !!d.job || d.held, overDisc: d.overDisc, spot: d.spot, plays: (d.groove?.bands ?? []).map(b => b.play), view: this.view, message: this.message, wrapped: this.wrapGoal > 0, dust: this.dust, brushing: this.brushT > 0, dark: this.darkGoal > 0, table: this.spec, grade: this.audio.grade, cart: this.audio.cart.id, force: this.audio.force };
   }
   dispose() { this.dead = true; this.stopAuto(); cancelAnimationFrame(this.raf); this.ro.disconnect(); removeEventListener('pointerup', this.onUp); this.audio.dispose(); this.ctl.dispose(); disposeTree(this.scene); this.r.dispose(); this.r.domElement.remove(); }
 }

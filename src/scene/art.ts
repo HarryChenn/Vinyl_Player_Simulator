@@ -4,7 +4,7 @@ import { fmt, type GrooveMap } from '../audio/groove';
 
 export const FONT = '"Archivo Variable", "Noto Sans SC Variable", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "WenQuanYi Zen Hei", sans-serif';
 /** 中文字体按字分包，画进画布前要先把用到的字载入 */
-export const loadArtFont = (text: string) => Promise.resolve(document.fonts?.load(`700 40px ${FONT}`, text + '面转正反')).catch(() => []);
+export const loadArtFont = (text: string) => Promise.race([Promise.resolve(document.fonts?.load(`700 40px ${FONT}`, text + '面转正反')).catch(() => []), new Promise(r => setTimeout(r, 4000))]);
 type Ctx = CanvasRenderingContext2D;
 export function canvas(w: number, h = w): [HTMLCanvasElement, Ctx] { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')!]; }
 const rgb = (hex: string) => { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
@@ -24,7 +24,7 @@ export function drawCover(g: Ctx, size: number, a: Pick<Album, 'title' | 'artist
   const who = (x: number, y: number, max: number, s: number, f: string) => { if (inside) return; g.fillStyle = f; fit(g, a.artist, max, s, 500); g.fillText(a.artist, x, y); };
   switch (art.kind) {
     case 'tram': {
-      for (let i = 0; i < 9; i++) { g.fillStyle = i % 2 ? '#1c3d59' : '#14293d'; const x = i * 118 - 20, h = 260 + R() * 330; g.fillRect(x, 720 - h, 112, h); for (let k = 0; k < 14; k++) if (R() < 0.34) { g.fillStyle = R() < 0.8 ? p1 : p2; g.fillRect(x + 14 + (k % 3) * 32, 735 - h + Math.floor(k / 3) * 52, 17, 26); } }
+      for (let i = 0; i < 9; i++) { g.fillStyle = i % 2 ? '#1c3d59' : '#14293d'; const x = i * 118 - 20, h = 260 + R() * 330; g.fillRect(x, 720 - h, 112, h); for (let k = 0; k < 14; k++) if (R() < 0.34) { g.fillStyle = R() < 0.8 ? p1 : p2; const wx = x + 14 + (k % 3) * 32, wy = 735 - h + Math.floor(k / 3) * 52; if (wy > 285 || (wx > 460 && wy > 190)) g.fillRect(wx, wy, 17, 26); } }
       g.fillStyle = '#0d1b28'; g.fillRect(0, 720, 1000, 280);
       g.fillStyle = p3; g.beginPath(); g.roundRect(150, 520, 1000, 250, 34); g.fill(); g.fillStyle = p2; g.fillRect(150, 660, 900, 16);
       for (let i = 0; i < 6; i++) { g.fillStyle = i === 2 ? '#6d5a2a' : p1; g.beginPath(); g.roundRect(196 + i * 142, 560, 112, 82, 8); g.fill(); }

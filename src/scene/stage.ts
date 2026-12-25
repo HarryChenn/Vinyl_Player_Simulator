@@ -82,10 +82,10 @@ export class Stage {
   private clock = buildClock(); private hour = picked ?? hourNow(); private hourGoal = this.hour; private light: Light = daylight(this.hour); private lit = this.hour;
   /** 换时间；null 是回到现在 */
   setHour(h: number | null) { picked = h === null ? null : wrapHour(h); this.hourGoal = picked ?? hourNow(); if (h !== null) this.hour = this.hourGoal; this.emit(); }
-  private env = new THREE.Scene(); private pm?: THREE.PMREMGenerator; private envRT?: THREE.WebGLRenderTarget; private envHour = 0; private envT = 0;
-  /** 反射环境：窗、天花板、灯，黑胶的高光全靠它。重画一次不便宜，时间走出一小段才换 */
+  private env = new THREE.Scene(); private pm?: THREE.PMREMGenerator; private envRT?: THREE.WebGLRenderTarget; private envHour = 0; private envAge = 0;
+  /** 反射环境：窗、天花板、灯，黑胶的高光全靠它。重画一次约等于画两帧，所以时间走出一小段、又隔了 10 帧以上才换；慢机器上自然换得更稀 */
   private reflect(now = false) {
-    const t = performance.now(), gap = Math.abs(hourGap(this.envHour, this.hour)); if (!now && (gap < 0.08 || t - this.envT < 160 || (this.hour !== this.hourGoal && gap < 0.4))) return; this.envHour = this.hour; this.envT = t;
+    const gap = Math.abs(hourGap(this.envHour, this.hour)); this.envAge++; if (!now && (gap < 0.08 || this.envAge < 10 || ((this.hour !== this.hourGoal || this.dragging === 'clock') && gap < 0.4))) return; this.envHour = this.hour; this.envAge = 0;
     const l = this.light, e = this.env, v = l.level, box = (x: number, y: number, z: number, w: number, h: number, k: number, c: THREE.ColorRepresentation) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); e.add(m); };
     disposeTree(e); e.clear(); e.background = new THREE.Color('#2a2a29').multiplyScalar(v); box(-7, 6, 3, 4, 7, l.winI, l.win); box(6, 7, -4, 6, 2, 5 * (1 - l.lamp) * v, '#dfeaff'); box(0, 9, 0, 5, 5, 0.75 * v, '#ffffff'); box(3, 3, 9, 8, 3, 0.9 * v, '#ffe9cf'); box(0, -6, 0, 16, 16, 0.25 * v, '#8a5b34');
     if (l.lamp > 0) box(2.8, 9.4, 4.4, 2.6, 2.6, 15 * l.lamp, '#ffd6a6');

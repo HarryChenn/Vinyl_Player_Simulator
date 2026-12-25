@@ -58,6 +58,7 @@ describe('格式说明的中文', () => {
   it('混音不是混色；国名都有中文', async () => {
     const { parseVinylLook } = await import('../src/catalog/parseVinyl'), { fromRow } = await import('../src/catalog/discogs'), { countryName } = await import('../src/catalog/country'), { setLang } = await import('../src/i18n'); setLang('zh');
     expect(['Quad Mix on Side 1', 'Remixed', 'New Mix, 180g', 'Red/Orange Mix', 'Green And Black Mixed', 'Eco-Mix', 'Mixed Color'].map(t => parseVinylLook(t).style)).toEqual(['black', 'black', 'black', 'swirl', 'swirl', 'swirl', 'swirl']);
+    expect(['Transparent', 'Clear', 'Red Transparent', 'Blue Translucent'].map(t => parseVinylLook(t).style)).toEqual(['clear', 'clear', 'translucent', 'translucent']);
     expect(['Blue Back', 'Red Title', 'White Barcode', 'Silver Injection', 'Red Stereo', 'Red'].map(t => fromRow(['1', '', '', '', '', `1|${t}|LP`]).look.style)).toEqual(['black', 'black', 'black', 'black', 'black', 'solid']);
     expect(['UK, Europe & US', 'Germany, Austria, & Switzerland', 'German Democratic Republic (GDR)', 'Scandinavia', 'Singapore, Malaysia & Hong Kong', 'Czech Republic', 'Unknown', 'Netherlands'].map(countryName)).toEqual(['英国、欧洲、美国', '德国、奥地利、瑞士', '东德', '北欧', '新加坡、马来西亚、香港', '捷克', '未知', '荷兰']);
   });

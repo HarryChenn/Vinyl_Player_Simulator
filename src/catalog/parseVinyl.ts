@@ -47,7 +47,7 @@ export function parseVinylLook(raw: string | undefined): VinylLook {
   else if (colors.length && has(/\bhalf(?![- ]?speed)|split|side[- ]by[- ]side/)) style = 'half';
   else if (has(/tri[- ]?colou?r|stripe/)) style = 'tri';
   else if (has(/colou?r[- ]in[- ]colou?r|\binside\b|blob|a side.?b side/)) style = 'colorInColor';
-  else if (has(/\bclear\b|crystal/) && colors.length <= 1) style = 'clear';
+  else if (has(/\bclear\b|crystal/) && colors.length <= 1 || colors.length === 1 && colors[0] === '#dfe6e4') style = 'clear';
   else if (seeThrough) style = 'translucent';
   else if (colors.length && colors[0] !== '#0c0c0d') style = 'solid';
   else style = 'black';

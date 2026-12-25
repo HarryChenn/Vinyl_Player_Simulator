@@ -1,0 +1,67 @@
+import type { Rpm } from '../catalog/types';
+import { advance, spotAt, type GrooveMap, type NeedleSpot } from './groove';
+
+/** 唱臂几何（dm）：主轴到支点、支点到针尖 */
+export const PIVOT_DIST = 2.15, ARM_LEN = 2.3, REST_R = 2.04;
+export const armAngle = (r: number) => Math.acos((PIVOT_DIST ** 2 + ARM_LEN ** 2 - r * r) / (2 * PIVOT_DIST * ARM_LEN));
+export const armRadius = (a: number) => Math.sqrt(PIVOT_DIST ** 2 + ARM_LEN ** 2 - 2 * PIVOT_DIST * ARM_LEN * Math.cos(a));
+export const RPM_VALUE: Record<Rpm, number> = { 33: 100 / 3, 45: 45, 78: 78 };
+
+type ArmJob = { r: number; lower: boolean };
+
+/** 唱机状态与物理，不依赖 DOM 或 Three */
+export class Deck {
+  motor = false; speed: Rpm = 33; pitch = 0;
+  rpm = 0; angle = 0;
+  /** 针尖到主轴的距离 */
+  armR = REST_R;
+  /** 0 = 针在槽里，1 = 完全抬起 */
+  lift = 1;
+  cueUp = true; held = false;
+  groove: GrooveMap | null = null; discRpm: Rpm = 33;
+  job: ArmJob | null = null;
+  onDrop?: () => void;
+
+  get overDisc() { return !!this.groove && this.armR < this.groove.dims.radius; }
+  get down() { return this.lift < 0.02 && this.overDisc; }
+  get atRest() { return this.armR > REST_R - 0.02; }
+  get rate() { return this.rpm / RPM_VALUE[this.discRpm]; }
+  get spot(): NeedleSpot { return this.groove ? spotAt(this.groove, this.armR) : { zone: 'off', track: -1, time: 0 }; }
+
+  setCue(up: boolean) {
+    this.job = null;
+    if (!up && !this.overDisc && !this.atRest) return false;
+    this.cueUp = up; return true;
+  }
+  grab() { this.job = null; this.held = true; }
+  drag(r: number) { if (this.lift > 0.3) this.armR = Math.min(REST_R, Math.max(0.52, r)); }
+  release() {
+    this.held = false;
+    if (this.armR > 1.78) this.armR = REST_R;
+    // 下面没有唱片时不让针砸到垫子
+    if (!this.overDisc && !this.atRest) this.cueUp = true;
+  }
+  moveTo(r: number, lower: boolean) { this.cueUp = true; this.job = { r, lower }; }
+  park() { this.moveTo(REST_R, false); }
+
+  step(dt: number) {
+    const target = this.motor ? RPM_VALUE[this.speed] * (1 + this.pitch) : 0;
+    // 直驱电机：约 0.7 秒到速，刹车略慢
+    const acc = (this.motor ? 62 : 40) * dt, d = target - this.rpm;
+    this.rpm = Math.abs(d) <= acc ? target : this.rpm + Math.sign(d) * acc;
+    this.angle = (this.angle + (this.rpm / 60) * Math.PI * 2 * dt) % (Math.PI * 2);
+
+    const wasUp = this.lift >= 0.02;
+    const up = this.cueUp || this.held || !this.overDisc;
+    // 抬臂杆带阻尼：落下慢，手抬快
+    this.lift = Math.min(1, Math.max(0, this.lift + (up ? dt / 0.35 : -dt / (this.lift > 0.25 ? 1.1 : 1.6))));
+    if (wasUp && this.down) this.onDrop?.();
+
+    if (this.job && this.lift > 0.95) {
+      const a = armAngle(this.armR), b = armAngle(this.job.r), m = 0.42 * dt, e = b - a;
+      if (Math.abs(e) <= m) { this.armR = this.job.r; const lower = this.job.lower; this.job = null; if (lower) this.cueUp = false; }
+      else this.armR = armRadius(a + Math.sign(e) * Math.min(m, Math.max(Math.abs(e) * 2.5 * dt, m * 0.15)));
+    }
+    if (this.down && this.groove && this.rpm > 0) this.armR = advance(this.groove, this.armR, dt * this.rate);
+  }
+}

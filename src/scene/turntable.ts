@@ -1,0 +1,85 @@
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { ARM_LEN, armAngle, type Deck } from '../audio/deck';
+import { HALF } from './record';
+
+/** 第二部分会往这里加更多机型；操作逻辑只依赖返回的句柄 */
+export interface TurntableSpec { id: string; name: string; body: string; bodyMetal: number; bodyRough: number; accent: string }
+export const STANDARD: TurntableSpec = { id: 'direct-1', name: '直驱一号', body: '#a9adad', bodyMetal: 0.85, bodyRough: 0.38, accent: '#d6452b' };
+
+/** 唱盘垫表面高度 */
+export const Y0 = 1.3;
+const PIVOT = new THREE.Vector3(1.75, 0, -1.25), BASE = Math.atan2(PIVOT.z * -1, PIVOT.x * -1);
+const ARM_Y = 0.2;
+
+export interface TurntableRig { root: THREE.Group; platter: THREE.Group; stylus: THREE.Object3D; hits: THREE.Object3D[]; update(d: Deck, power: boolean, adaptor: boolean): void; radiusFromPoint(p: THREE.Vector3): number; armPlaneY: number }
+
+const std = (color: string, metalness = 0, roughness = 0.5, extra: THREE.MeshPhysicalMaterialParameters = {}) => new THREE.MeshPhysicalMaterial({ color, metalness, roughness, ...extra });
+function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; return m; }
+const cyl = (r0: number, r1: number, h: number, s = 48) => new THREE.CylinderGeometry(r0, r1, h, s);
+
+export function buildTurntable(spec: TurntableSpec): TurntableRig {
+  const root = new THREE.Group(), hits: THREE.Object3D[] = [];
+  const hit = (o: THREE.Object3D, id: string) => { o.traverse(n => { n.userData.hit = id; }); hits.push(o); return o; };
+  const body = std(spec.body, spec.bodyMetal, spec.bodyRough), dark = std('#161718', 0.1, 0.55), steel = std('#d5d8d8', 1, 0.2), black = std('#0e0f10', 0.2, 0.35), rubber = std('#141414', 0, 0.93);
+  root.add(mesh(new RoundedBoxGeometry(4.53, 0.42, 3.53, 5, 0.07), body, 0.5, 0.93, 0), mesh(new RoundedBoxGeometry(4.49, 0.56, 3.49, 5, 0.09), dark, 0.5, 0.47, 0));
+  for (const x of [-1.45, 2.45]) for (const z of [-1.42, 1.42]) root.add(mesh(cyl(0.26, 0.22, 0.2), rubber, x, 0.1, z));
+
+  // 唱盘：侧边频闪点阵
+  const platter = new THREE.Group(); root.add(platter);
+  const c = document.createElement('canvas'); c.width = 2048; c.height = 64; const g = c.getContext('2d')!; g.fillStyle = '#5b5e5f'; g.fillRect(0, 0, 2048, 64); g.fillStyle = '#f2f4f4';
+  for (const [n, y, s] of [[180, 10, 6], [168, 26, 5], [160, 40, 5], [150, 54, 4]]) for (let i = 0; i < n; i++) g.fillRect(i / n * 2048, y - s / 2, 6, s);
+  const dots = new THREE.CanvasTexture(c); dots.colorSpace = THREE.SRGBColorSpace; dots.anisotropy = 16;
+  const edge = mesh(new THREE.CylinderGeometry(1.6, 1.665, 0.13, 128, 1, true), new THREE.MeshStandardMaterial({ map: dots, metalness: 0.55, roughness: 0.35 }), 0, 1.205, 0);
+  platter.add(edge, mesh(cyl(1.6, 1.6, 0.012, 128), std('#c4c8c8', 1, 0.28), 0, 1.264, 0), mesh(cyl(1.5, 1.5, 0.03, 128), rubber, 0, 1.285, 0), mesh(cyl(0.034, 0.036, 0.16, 24), steel, 0, Y0 + 0.07, 0));
+  for (let i = 0; i < 9; i++) { const t = new THREE.Mesh(new THREE.TorusGeometry(0.55 + i * 0.105, 0.004, 5, 128), rubber); t.rotation.x = Math.PI / 2; t.position.y = Y0; platter.add(t); }
+  const adaptor = mesh(cyl(0.185, 0.185, 0.05, 40), steel, 0, Y0 + 0.02, 0); platter.add(adaptor); hit(platter, 'platter');
+
+  // 启停、转速、电源、频闪灯
+  const lab = (t: string, w: number, h: number, x: number, z: number, px = 40, col = '#1c1d1d') => { const k = document.createElement('canvas'); k.width = 256; k.height = 256 * h / w; const q = k.getContext('2d')!; q.fillStyle = col; q.font = `650 ${px}px "Archivo Variable",sans-serif`; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(t, 128, k.height / 2); const x2 = new THREE.CanvasTexture(k); x2.colorSpace = THREE.SRGBColorSpace; x2.anisotropy = 8; const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: x2, transparent: true })); m.rotation.x = -Math.PI / 2; m.position.set(x, 1.1445, z); root.add(m); return m; };
+  const start = mesh(new RoundedBoxGeometry(0.42, 0.07, 0.3, 4, 0.02), std('#c9cccc', 0.9, 0.3), -1.42, 1.16, 1.5); root.add(hit(start, 'start')); const sl = lab('START·STOP', 0.4, 0.1, -1.42, 1.5, 34); sl.position.y = 1.197; start.attach(sl);
+  const speed: Record<number, THREE.Mesh> = {}, lamps: Record<number, THREE.MeshStandardMaterial> = {};
+  [33, 45, 78].forEach((r, i) => { const x = 1.12 + i * 0.27, m = mesh(new RoundedBoxGeometry(0.2, 0.05, 0.15, 3, 0.015), std('#c9cccc', 0.9, 0.3), x, 1.155, 1.575); speed[r] = m; root.add(hit(m, `rpm${r}`)); const t = lab(String(r), 0.18, 0.1, x, 1.575, 88); t.position.y = 1.182; m.attach(t); const l = new THREE.MeshStandardMaterial({ color: '#3a1410', emissive: spec.accent, emissiveIntensity: 0 }); lamps[r] = l; root.add(mesh(new THREE.SphereGeometry(0.017, 12, 8), l, x, 1.147, 1.46)); });
+  const strobe = new THREE.Group(); strobe.position.set(-1.55, 1.14, 1.02); strobe.add(mesh(cyl(0.11, 0.12, 0.2), steel, 0, 0.1, 0)); const lamp = new THREE.MeshStandardMaterial({ color: '#4a1510', emissive: '#ff4a26', emissiveIntensity: 0 }); const win = mesh(new RoundedBoxGeometry(0.1, 0.09, 0.03, 2, 0.01), lamp, 0.075, 0.11, -0.08); win.rotation.y = 0.8; strobe.add(win); root.add(hit(strobe, 'power'));
+  const glow = new THREE.PointLight('#ff5a30', 0, 1.4, 2); glow.position.set(-1.36, 1.28, 0.88); root.add(glow);
+
+  // 音高推杆
+  root.add(mesh(new RoundedBoxGeometry(0.34, 0.02, 1.5, 3, 0.008), black, 2.47, 1.146, 0.72)); lab('+8', 0.14, 0.08, 2.24, 1.36, 90); lab('0', 0.14, 0.08, 2.24, 0.72, 90); lab('−8', 0.14, 0.08, 2.24, 0.08, 90);
+  const pitch = mesh(new RoundedBoxGeometry(0.28, 0.09, 0.17, 3, 0.02), std('#d3d6d6', 0.9, 0.28), 2.47, 1.2, 0.72); root.add(hit(pitch, 'pitch'));
+  const plamp = new THREE.MeshStandardMaterial({ color: '#0f2a16', emissive: '#4be36d', emissiveIntensity: 0 }); root.add(mesh(new THREE.SphereGeometry(0.017, 12, 8), plamp, 2.24, 1.147, 0.84));
+
+  // 唱臂底座
+  const armTop = Y0 + HALF + ARM_Y;
+  root.add(mesh(cyl(0.43, 0.45, 0.09, 64), std('#8d9191', 0.9, 0.35), PIVOT.x, 1.18, PIVOT.z), mesh(cyl(0.3, 0.33, 0.1, 64), std('#c3c6c6', 1, 0.25), PIVOT.x, 1.26, PIVOT.z), mesh(cyl(0.1, 0.12, 0.2), steel, PIVOT.x, 1.36, PIVOT.z));
+  const swing = new THREE.Group(); swing.position.set(PIVOT.x, armTop, PIVOT.z); root.add(swing);
+  const yoke = mesh(new THREE.TorusGeometry(0.15, 0.028, 12, 40), steel); yoke.rotation.y = Math.PI / 2; swing.add(yoke);
+  const arm = new THREE.Group(); swing.add(arm);
+  const beta = 0.37, cb = Math.cos(beta), sb = Math.sin(beta), nx = ARM_LEN - 0.52 * cb, nz = -0.52 * sb;
+  const curve = new THREE.CatmullRomCurve3([[0, 0, 0], [0.55, 0, 0], [0.92, 0, 0.015], [1.3, 0, -0.03], [nx - 0.24 * cb, 0, nz - 0.2 * sb - 0.01], [nx, 0, nz]].map(v => new THREE.Vector3(...(v as [number, number, number]))), false, 'centripetal');
+  arm.add(mesh(new THREE.TubeGeometry(curve, 90, 0.034, 16), steel), mesh(new THREE.SphereGeometry(0.085, 24, 16), steel));
+  const back = mesh(cyl(0.032, 0.032, 0.5), steel, -0.25); back.rotation.z = Math.PI / 2; const weight = mesh(cyl(0.165, 0.165, 0.24, 56), std('#b9bdbd', 1, 0.22), -0.38); weight.rotation.z = Math.PI / 2; const dial = mesh(cyl(0.155, 0.155, 0.04, 56), black, -0.235); dial.rotation.z = Math.PI / 2; arm.add(back, weight, dial);
+  const head = new THREE.Group(); head.position.set(nx, 0, nz); head.rotation.y = -beta; arm.add(head);
+  const collar = mesh(cyl(0.05, 0.05, 0.12), black, 0.02); collar.rotation.z = Math.PI / 2;
+  const shell = mesh(new RoundedBoxGeometry(0.5, 0.026, 0.19, 3, 0.01), black, 0.33, 0.0, 0); const cart = mesh(new RoundedBoxGeometry(0.3, 0.12, 0.17, 3, 0.02), std(spec.accent, 0, 0.35, { clearcoat: 0.6 }), 0.36, -0.07, 0);
+  const lift = mesh(new RoundedBoxGeometry(0.2, 0.014, 0.03, 2, 0.006), steel, 0.5, 0.012, -0.17); lift.rotation.y = 1.3;
+  const cant = mesh(cyl(0.006, 0.006, 0.14, 10), steel, 0.485, -0.155, 0); cant.rotation.z = Math.PI / 2 - 0.42;
+  const stylus = new THREE.Object3D(); const tip = mesh(new THREE.ConeGeometry(0.007, 0.022, 10), std('#f4f7ff', 0, 0.05), 0.52, -ARM_Y + 0.011, 0); tip.rotation.x = Math.PI; stylus.position.set(0.52, -ARM_Y, 0); head.add(collar, shell, cart, lift, cant, tip, stylus);
+  const grabZone = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.42, 0.55), new THREE.MeshBasicMaterial({ visible: false })); grabZone.position.set(0.3, 0, 0); head.add(grabZone); hit(arm, 'arm');
+  // 臂托
+  const restA = BASE - armAngle(2.04), rd = 1.02, rx = PIVOT.x + Math.cos(restA) * rd, rz = PIVOT.z + Math.sin(restA) * rd;
+  root.add(mesh(cyl(0.035, 0.045, 0.3), black, rx, 1.28, rz)); const clip = mesh(new THREE.TorusGeometry(0.052, 0.014, 10, 24, Math.PI), black, rx, armTop - 0.005, rz); clip.rotation.set(0, 0, Math.PI); root.add(clip);
+  // 抬臂杆
+  const cue = new THREE.Group(); cue.position.set(2.32, 1.24, -0.98); const lev = mesh(cyl(0.02, 0.02, 0.42), steel, 0, 0, 0.2); lev.rotation.x = Math.PI / 2; cue.add(lev, mesh(new THREE.SphereGeometry(0.045, 16, 12), black, 0, 0, 0.42), mesh(cyl(0.05, 0.05, 0.14), steel, 0, -0.04, 0)); const cz = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.7), new THREE.MeshBasicMaterial({ visible: false })); cz.position.z = 0.22; cue.add(cz); root.add(hit(cue, 'cue'));
+  const lab2 = lab('抬 / 落', 0.32, 0.1, 2.32, -0.42, 60); void lab2;
+
+  return {
+    root, platter, stylus, hits, armPlaneY: armTop,
+    radiusFromPoint(p) { const a = Math.atan2(p.z - PIVOT.z, p.x - PIVOT.x); let t = BASE - a; if (t < -Math.PI) t += Math.PI * 2; const th = Math.min(armAngle(2.04), Math.max(armAngle(0.52), t)); return Math.sqrt(2.15 ** 2 + ARM_LEN ** 2 - 2 * 2.15 * ARM_LEN * Math.cos(th)); },
+    update(d, power, ad) {
+      platter.rotation.y = -d.angle; swing.rotation.y = -(BASE - armAngle(d.armR)); arm.rotation.z = d.lift * 0.042;
+      start.position.y = 1.16; cue.rotation.x = d.cueUp ? -0.35 : 0.12; pitch.position.z = 0.72 + d.pitch / 0.08 * 0.62; adaptor.visible = ad; plamp.emissiveIntensity = power && Math.abs(d.pitch) < 0.0015 ? 3 : 0;
+      for (const r of [33, 45, 78]) { lamps[r].emissiveIntensity = power && d.speed === r ? 3 : 0; speed[r].position.y = d.speed === r ? 1.147 : 1.155; }
+      lamp.emissiveIntensity = power ? 3 : 0; glow.intensity = power ? 0.55 : 0;
+    },
+  };
+}

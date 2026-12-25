@@ -5,7 +5,7 @@ const API = 'https://musicbrainz.org/ws/2', CAA = 'https://coverartarchive.org';
 /** MusicBrainz 要求每秒不超过一次请求 */
 let queue: Promise<unknown> = Promise.resolve();
 export function getJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const run = queue.then(async () => { const r = await fetch(url, init); if (!r.ok) throw new Error(`HTTP ${r.status}`); return await r.json() as T; });
+  const run = queue.then(async () => { let r = await fetch(url, init); for (let n = 0; n < 3 && (r.status === 503 || r.status === 429); n++) { await new Promise(ok => setTimeout(ok, 1500 * 2 ** n)); r = await fetch(url, init); } if (!r.ok) throw new Error(`HTTP ${r.status}`); return await r.json() as T; });
   queue = run.catch(() => {}).then(() => new Promise(ok => setTimeout(ok, 1050))); return run;
 }
 interface Credit { name: string; joinphrase?: string }

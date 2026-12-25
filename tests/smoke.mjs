@@ -1,4 +1,4 @@
-// 真实浏览器走一遍，全部用鼠标在 3D 里拖。用法：npm run build && npm run smoke（分 pages / catalog / ritual / play / set / touch / views / hifi / day / shape 十段，同时跑）
+// 真实浏览器走一遍，全部用鼠标在 3D 里拖。用法：npm run build && npm run smoke（分 pages / catalog / old / ritual / play / set / touch / views / hifi / day / shape 十一段，同时跑）
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -11,7 +11,7 @@ const b = await pw.chromium.launch({ args: ['--autoplay-policy=no-user-gesture-r
 const ctx = await b.newContext({ viewport: { width: 760, height: 480 }, locale: 'zh-CN' }), page = await ctx.newPage(); await fakeApple(ctx); page.on('pageerror', e => errs.push(e.message)); page.on('console', m => { if (m.type() === 'error' || /THREE|shader/i.test(m.text())) errs.push(m.text()); });
 const shot = n => page.screenshot({ path: `${out}/${part ?? ''}-${n}.png` }), ck = (c, m) => { if (!c) throw new Error('失败：' + m); console.log('✓', part, m); };
 /** 只看手势和状态的几段用低分辨率画，快得多；看颜色和画面的几段照常画 */
-const DBG = ['ritual', 'play', 'set', 'touch', 'pages', 'catalog'].includes(process.argv[2]) ? '?debug=fast' : '?debug';
+const DBG = ['ritual', 'play', 'set', 'touch', 'pages', 'catalog', 'old'].includes(process.argv[2]) ? '?debug=fast' : '?debug';
 const st = (f, a) => page.evaluate(f, a), until = (f, t = 25000) => page.waitForFunction(f, null, { timeout: t, polling: 150 });
 const at = n => st(n => window.stage.spotOf(n), n), drag = async ([x, y], dx, dy) => { await page.mouse.move(x, y); await page.mouse.down(); for (let i = 1; i <= 6; i++) await page.mouse.move(x + dx * i / 6, y + dy * i / 6); await page.waitForTimeout(150); await page.mouse.up(); };
 /** 一段时间里最响的一刻；back 表示一直听到收回包装为止 */
@@ -78,6 +78,20 @@ const PARTS = {
   const rms = await page.evaluate(async () => { const n = window.stage.audio.analyser, d = new Float32Array(n.fftSize); let m = 0, vu = 0; for (let i = 0; i < 25; i++) { n.getFloatTimeDomainData(d); m = Math.max(m, Math.hypot(...d) / Math.sqrt(d.length)); vu = Math.max(vu, window.stage.audio.meter().l); await new Promise(r => setTimeout(r, 100)); } window.VU = vu; return m; }); ck(rms > 0.01, `有声音输出（RMS ${rms.toFixed(3)}）`); ck(await st(() => window.VU) > 0.01, '功放表头跟着音乐走');
   await page.mouse.move(300, 200); await st(() => { const s = window.stage; const v = s.record.position.clone(); v.x -= 0.9; v.project(s.cam); window.P = [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }); const q = await st(() => window.P); await page.mouse.move(...q); await page.mouse.down(); await until(() => window.stage.deck.rpm < 1); await page.mouse.up(); await until(() => window.stage.deck.rpm > 33); ck(true, '手按住唱片停转，松开继续');
   await page.mouse.click(...await at('lever')); await until(() => window.stage.deck.lift > 0.9); ck(true, '点抬臂杆抬针');
+ },
+ /** 整首：名单、搜索、专辑页、真标芯、从头放到尾；取不到时说清楚，能再取 */
+ async old() {
+  await page.goto(url + DBG); page.setDefaultTimeout(25000); await page.waitForSelector('.crate li'); await page.click('.tabs button:nth-child(3)'); await page.waitForSelector('.crate .bag img'); const all = await page.locator('.search + .bar h2').innerText(); ck(/^\d,\d{3} 张$/.test(all), `“整首”一类 ${all}`);
+  ck((await page.locator('.lead').innerText()).includes('Internet Archive'), '写明录音从哪里来'); await page.selectOption('.bar select', '爵士'); ck(await page.locator('.search + .bar h2').innerText() !== all, '能按流派挑'); await shot('list');
+  await page.fill('input[type=search]', 'caruso'); await page.waitForFunction(() => [...document.querySelectorAll('.crate a')].some(a => a.hash.startsWith('#/album/archive/') && /Caruso/.test(a.textContent))); ck(true, '搜人名也能搜到老唱片');
+  const id = await page.evaluate(() => [...document.querySelectorAll('.crate a')].find(a => a.hash.startsWith('#/album/archive/')).hash.split('/').pop()); await page.click(`.crate a[href="#/album/archive/${id}"]`); await page.waitForSelector('.songs li:nth-child(1)'); await page.waitForFunction(() => document.querySelectorAll('.songs li').length === 2);
+  ck((await page.locator('.spec').innerText()).startsWith('虫胶') && (await page.locator('.meta').innerText()).includes('Internet Archive') && !await page.locator('.versions').count(), '专辑页写虫胶、78 转，连到原条目'); await page.click('.lang'); ck(!/[\u4e00-\u9fff]/.test((await page.locator('.spec, .meta').allInnerTexts()).join('')), '英文界面没有漏翻'); await page.click('.lang');
+  // 录音先断着：转起来、落针后说明没取到；再取一次就有声音
+  await page.route('**/download/**.mp3', r => r.abort()); await page.click('.pick .go'); await until(() => !!window.stage?.sleeve && !!document.querySelector('.deck .go')); await until(() => window.stage.photos.filter(Boolean).length === 2); ck(true, '两面都贴上了真标芯');
+  await settle(); await st(() => { const s = window.stage; s.T = s.Tgoal = 3; s.warp(1); s.setSpeed(78); s.toggleMotor(); s.warp(2); s.cueTrack(0); s.warp(3); }); await until(() => /录音没有取到/.test(document.querySelector('.toast').textContent)); ck(true, '取不到录音时说明原因');
+  await page.unroute('**/download/**.mp3'); errs.length = 0; await page.click('.cluster .ic:last-child'); await page.click('.own button'); await until(() => window.stage.T === 0 && window.stage.pressing?.sides.every(s => s.tracks[0].audioUrl?.startsWith('blob:'))); ck(true, '点“再取一次”，两面的整首都取下来了'); await page.keyboard.press('Escape');
+  await until(() => !!document.querySelector('.deck .go')); await settle(); await st(() => { window.stage.setTurntable('horn'); return window.stage.rig.ready; }); await page.click('.deck .go'); ck(await st(async () => { const s = window.stage; for (let i = 0; i < 600 && !s.deck.down; i++) { s.warp(0.3); await new Promise(r => setTimeout(r, 25)); } return s.deck.down && s.deck.speed === 78; }), '留声机上自动放，78 转'); ck(await loud(2500) > 0.01, '整首有声音'); ck((await page.locator('.deck .info').innerText()).includes('A1'), '写着放到哪里'); await shot('horn');
+  ck(await st(async () => { const s = window.stage, g = s.deck.groove; s.deck.armR = g.dims.locked + 0.004; for (let i = 0; i < 900 && !(s.side === 1 && s.deck.down); i++) { s.warp(0.3); await new Promise(r => setTimeout(r, 25)); } return s.side === 1 && s.deck.down; }), 'A 面放完接着放 B 面');
  },
  /** 双碟：翻面、换碟、点歌、整套放下去 */
  async set() {

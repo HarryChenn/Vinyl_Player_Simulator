@@ -57,12 +57,14 @@ export function artistCovers(artist: string, names: string[], stores: string[]):
 async function askCovers(artist: string, names: string[], stores: string[]) {
   const bare = (t: string) => fold(t.replace(/\(.*?\)|\[.*?\]| - (EP|Single)$/g, '').replace(/\bPt\b\.?/i, 'Part')).replace(/ /g, ''), m = new Map<string, string>();
   // 搜出来的有别人的致敬专辑和翻唱，只收这位艺人自己的；本国的店里收获少，才再问下一家；一张都没有的，去日本区看看是不是罗马字写的日本艺人
-  const from = performance.now(); for (const s of new Set([...stores, 'jp'])) if (m.size < (stores.includes(s) ? 10 : 1) && limited < from) { const l = await get(`search?term=${encodeURIComponent(artist)}&entity=album&attribute=artistTerm&limit=200&country=${s}`).catch(() => []), who = LOCAL.includes(s) && !native(artist) && native(l[0]?.artistName ?? '') ? l[0].artistName : ''; for (const r of l) { const k = bare(r.collectionName), by = ` ${fold(r.artistName)} `; if (r.artworkUrl100 && !m.has(k) && (names.some(n => by.includes(` ${n} `)) || who && r.artistName.includes(who))) m.set(k, r.artworkUrl100.replace(/\d+x\d+bb/, '600x600bb')); } }
+  const from = performance.now(); for (const s of new Set([...stores, 'jp'])) if (m.size < (stores.includes(s) ? 10 : 1) && limited < from) { const l = await get(`search?term=${encodeURIComponent(artist)}&entity=album&attribute=artistTerm&limit=200&country=${s}`).catch(() => []), who = LOCAL.includes(s) && !native(artist) ? homeName(l) : ''; for (const r of l) { const k = bare(r.collectionName), by = ` ${fold(r.artistName)} `; if (r.artworkUrl100 && !m.has(k) && (names.some(n => by.includes(` ${n} `)) || who && r.artistName.includes(who))) m.set(k, r.artworkUrl100.replace(/\d+x\d+bb/, '600x600bb')); } }
   // 双 A 面单曲两首歌都写在名字里，先按全名对，再按第一首对；名字后面挂着“某某版”的，去掉再对一次
   return { size: m.size, fill: (l: Album[]) => { for (const a of l) a.spareUrl ??= [...a.title.split(' = '), a.title.split(' / ')[0], a.title.replace(/ [-–] [^-–]*(edition|version|ver\.|remaster|mix|anniversary)\S*$/i, '')].map(t => m.get(bare(t))).find(Boolean); } };
 }
 /** 这些地方的店，艺人名常写本国文字，唱片资料上写的却是罗马字 */
 const LOCAL = ['jp', 'kr', 'tw', 'hk', 'cn', 'th'], native = (s: string) => /[^\u0000-\u024f\u2000-\u206f]/.test(s);
+/** 按罗马字搜艺人，前十条里出现最多的本国文字写法就是本人；偶尔有一两条是和别人合作的 */
+function homeName(l: Row[]): string { const m = new Map<string, number>(); for (const r of l.slice(0, 10)) if (native(r.artistName)) m.set(r.artistName, (m.get(r.artistName) ?? 0) + 1); return [...m].sort((x, y) => y[1] - x[1])[0]?.[0] ?? ''; }
 const namesOf = (a: Album) => [...a.artist.split(' = '), ...(a.alias?.split(' / ') ?? [])];
 /** 去哪几家店找这张：亚洲压的先去本国；其余先去美国，再去压得最多的国家和手上这版的国家 */
 export function shopsOf(a: Album, p?: Pick<Pressing, 'country'>): string[] {
@@ -76,8 +78,8 @@ async function findAlbum(a: Album, p?: Pick<Pressing, 'country'>, patience = 0):
   const named = (r: Row) => [r.collectionName, r.collectionName.replace(/\(.*?\)|\[.*?\]| - (EP|Single)$/g, '')].some(t => ts.includes(fold(t)));
   for (const store of shopsOf(a, p)) {
     const ask = (term: string, by = '') => get(`search?term=${encodeURIComponent(term)}&entity=album&limit=${by ? 200 : 25}${by}&country=${store}`, patience); let row: Row | undefined;
-    // 按艺人名搜，排第一的就是本人；他在这家店里写成本国文字，就认那个名字
-    if (LOCAL.includes(store) && !native(artist)) { const l = await ask(artist, '&attribute=artistTerm'), who = l[0]?.artistName ?? ''; row = l.find(r => named(r) && (mine(r) || native(who) && r.artistName.includes(who))); }
+    // 他在这家店里写成本国文字，就认那个名字
+    if (LOCAL.includes(store) && !native(artist)) { const l = await ask(artist, '&attribute=artistTerm'), who = homeName(l); row = l.find(r => named(r) && (mine(r) || !!who && r.artistName.includes(who))); }
     row ??= (await ask(`${artist} ${a.title.split(' = ')[0]}`)).find(r => named(r) && mine(r)); if (row) return { row, at: { id: row.collectionId, store, who: row.artistName } };
   }
 }

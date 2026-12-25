@@ -28,11 +28,22 @@ export function paletteFrom(d: ArrayLike<number>): string[] {
 }
 export const inkOn = (bg: string, pal: string[]) => { const x = [...pal].sort((a, b) => Math.abs(lum(b) - lum(bg)) - Math.abs(lum(a) - lum(bg)))[0]; return Math.abs(lum(x) - lum(bg)) > 0.42 ? x : lum(bg) > 0.5 ? '#161616' : '#f5f1e6'; };
 
+let sheet = false;
+/** 网页里老唱片纸套用的牛皮纸，全站一张，挂在 --kraft 上 */
+export function kraftSheet() {
+  if (sheet) return; sheet = true; const N = 480, [c, g] = canvas(N), R = rng('kraft'); g.fillStyle = '#c8ab7e'; g.fillRect(0, 0, N, N);
+  for (let i = 0; i < 2600; i++) { const x = R() * N, y = R() * N, a = R() * 7, l = 2 + R() * 7; g.strokeStyle = R() < 0.5 ? `rgba(255,255,255,${0.09 * R()})` : `rgba(60,40,20,${0.1 * R()})`; g.lineWidth = 0.5 + R() * 0.7; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
+  const e = g.createRadialGradient(N / 2, N / 2, N * 0.36, N / 2, N / 2, N * 0.72); e.addColorStop(0, 'rgba(120,80,30,0)'); e.addColorStop(1, 'rgba(110,70,25,.24)'); g.fillStyle = e; g.fillRect(0, 0, N, N);
+  for (const [w, k] of [[9, 0.035], [4, 0.05], [1.2, 0.08]]) { g.strokeStyle = `rgba(70,45,20,${k})`; g.lineWidth = w; g.beginPath(); g.arc(N / 2, N / 2, N * 0.482, 0, 7); g.stroke(); }
+  c.toBlob(b => { if (b) document.documentElement.style.setProperty('--kraft', `url(${URL.createObjectURL(b)})`); }, 'image/jpeg', 0.85);
+}
+
 /** 没有封面图时的占位：纯排版，不假装是真封面。inside 是折门内页，只留底色。坐标系 1000×1000 */
 export function drawCover(g: Ctx, size: number, a: Pick<Album, 'title' | 'artist' | 'palette' | 'plain'>, inside = false) {
   const pal = paletteOf(a), [p0, p1, p2] = pal, R = rng(a.title + a.artist), ink = inkOn(p0, pal), pair = (y: number, s: number) => { g.fillStyle = ink; fit(g, a.title, 876, s, 700); g.fillText(a.title, 62, y); fit(g, a.artist, 876, 46, 500); g.fillText(a.artist, 64, y + 68); };
   g.save(); g.scale(size / 1000, size / 1000); g.beginPath(); g.rect(0, 0, 1000, 1000); g.clip(); g.fillStyle = p0; g.fillRect(0, 0, 1000, 1000);
-  if (a.plain) { g.strokeStyle = p1; g.lineWidth = 6; g.strokeRect(46, 46, 908, 908); g.strokeRect(62, 62, 876, 876); if (!inside) { g.textAlign = 'center'; g.fillStyle = p2; fit(g, a.title, 760, 84, 800); g.fillText(a.title, 500, 200); g.fillStyle = p1; fit(g, a.artist, 760, 44, 500); g.fillText(a.artist, 500, 262); g.textAlign = 'left'; } }
+  if (a.plain) { g.strokeStyle = p1; g.lineWidth = 6; g.strokeRect(46, 46, 908, 908); g.strokeRect(62, 62, 876, 876); if (!inside) { // 两面各一首的，歌名分两行
+    const two = a.title.split(' / '), pair = two.length === 2 && a.title.length > 24; g.textAlign = 'center'; g.fillStyle = p2; if (pair) two.forEach((t, i) => { fit(g, t, 780, 50, 800); g.fillText(t, 500, 146 + i * 60); }); else { fit(g, a.title, 760, 84, 800); g.fillText(a.title, 500, 200); } g.fillStyle = p1; fit(g, a.artist, 760, 44, 500); g.fillText(a.artist, 500, 262); g.textAlign = 'left'; } }
   else if (!inside) { const q = Math.abs(lum(p1) - lum(p0)) > 0.12 ? p1 : ink; disc(g, 690, 690, 250, q); disc(g, 690, 690, 86, p2); disc(g, 690, 690, 10, p0); pair(166, 112); }
   // 纸张颗粒
   g.globalAlpha = 0.05; for (let i = 0; i < 2600; i++) { g.fillStyle = i % 2 ? '#fff' : '#000'; g.fillRect(R() * 1000, R() * 1000, 2.2, 2.2); }

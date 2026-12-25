@@ -6,6 +6,7 @@ import { etch, holoSpec, type HoloSpec } from './holo';
 import { scratchTexture } from './extras';
 import { drawVinyl, grooveProfile } from './art';
 import { drawLabel, press } from './label';
+import { cropLabel } from './photo';
 
 export const HALF = 0.011;
 /** 半个胶厚：越重越厚 */
@@ -58,7 +59,7 @@ const data1D = (d: Uint8Array, n: number) => { const t = new THREE.DataTexture(d
 export const canvasTex = (c: HTMLCanvasElement) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; return t; };
 
 /** 原点在碟片中心，+y 为奇数面（A/C…），-y 为背面 */
-export function buildRecord(a: Album, p: Pressing, discIndex: number, grooves: [GrooveMap, GrooveMap], cover?: CanvasImageSource): THREE.Group {
+export function buildRecord(a: Album, p: Pressing, discIndex: number, grooves: [GrooveMap, GrooveMap], cover?: CanvasImageSource, photos: (HTMLImageElement | undefined)[] = []): THREE.Group {
   const root = new THREE.Group(), D = dimsOf(p), thick = thickOf(p), L = p.looks?.[discIndex] ?? p.look;
   const see = L.opacity < 1 || L.colors.includes('#dfe6e4'), hole = p.largeHole ? HOLE_45 : D.hole;
   const vinyl = canvasTex(drawVinyl(1536, L, p.id, a, cover)); vinyl.channel = 1;
@@ -83,7 +84,7 @@ export function buildRecord(a: Album, p: Pressing, discIndex: number, grooves: [
     ring.castShadow = !see; ring.receiveShadow = true; ring.renderOrder = 2;
     // 画胶整面印图，一直印到中心孔，没有纸标芯
     const pic = L.style === 'picture', lab = new THREE.Mesh(polarRing(hole, pic ? D.label + 0.02 : D.label, thick + 0.0012, thick + 0.0012, pic ? D.far : D.label, 96), new THREE.MeshStandardMaterial(pic ? { map: skin, roughness: 0.3 } : { roughness: 0.78 }));
-    if (side && !pic) { const t = canvasTex(drawLabel(a, p, side)), m = lab.material as THREE.MeshStandardMaterial; t.channel = 1; m.map = t; m.bumpMap = press(p); m.bumpScale = 7; }
+    if (side && !pic) { const shot = photos[n + k], t = canvasTex(shot && cropLabel(shot, 1024) || drawLabel(a, p, side)), m = lab.material as THREE.MeshStandardMaterial; t.channel = 1; m.map = t; m.bumpMap = press(p); m.bumpScale = 7; }
     lab.receiveShadow = true; lab.castShadow = true; lab.renderOrder = 3; const sm = new THREE.Mesh(polarRing(D.label, D.radius - 0.02, thick + 0.0008, thick + 0.0008, D.radius), scratch); sm.renderOrder = 4; face.add(ring, bead, lab, sm); if (k) face.rotation.z = Math.PI; root.add(face);
   }
   const wall = new THREE.Mesh(new THREE.CylinderGeometry(hole, hole, thick * 2, 48, 1, true), new THREE.MeshStandardMaterial({ color: '#222', side: THREE.BackSide })); root.add(wall);

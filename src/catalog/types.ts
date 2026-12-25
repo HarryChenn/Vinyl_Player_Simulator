@@ -38,11 +38,14 @@ export interface Track {
   assumed?: boolean;
   /** 可播放的音频地址；没有时只有底噪 */
   audioUrl?: string;
+  /** 整首录音在哪里、多大（字节）：先整个取下来，再交给 audioUrl */
+  full?: { url: string; size: number };
   /** 音频本身的时长（试听片段会比曲目短） */
   audioDuration?: number;
 }
 
-export interface Side { name: string; tracks: Track[] }
+/** label：真标芯的照片，只有老唱片有 */
+export interface Side { name: string; tracks: Track[]; label?: string }
 
 export interface Pressing {
   id: string;
@@ -79,7 +82,7 @@ export interface Pressing {
 
 export interface Album {
   id: string;
-  source: 'picks' | 'musicbrainz' | 'discogs';
+  source: 'picks' | 'musicbrainz' | 'discogs' | 'archive';
   title: string;
   artist: string;
   year: string;

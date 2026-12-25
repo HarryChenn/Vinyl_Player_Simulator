@@ -2,7 +2,7 @@ import type { Album, Pressing } from './types';
 /** 收藏与最近播放，存在这台设备上 */
 export interface ShelfItem { src: Album['source']; id: string; pid: string; title: string; artist: string; coverUrl?: string; spareUrl?: string; palette?: string[]; plain?: boolean; pressing: Pressing; at: number }
 /** 早先的示例唱片已经删掉，存过的也不再显示 */
-const SRC = ['picks', 'musicbrainz', 'discogs'];
+const SRC = ['picks', 'musicbrainz', 'discogs', 'archive'];
 type Kind = 'saved' | 'recent';
 const KEY = (k: Kind) => `vinyl-${k}`;
 export function readShelf(k: Kind): ShelfItem[] { try { const v = JSON.parse(localStorage.getItem(KEY(k)) ?? '[]'); return Array.isArray(v) ? v.filter(x => SRC.includes(x?.src)) : []; } catch { return []; } }

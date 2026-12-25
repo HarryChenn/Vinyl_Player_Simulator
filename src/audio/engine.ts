@@ -109,8 +109,8 @@ export class DeckAudio {
     this.hum.gain.setTargetAtTime(deck.motor && this.mains ? 0.004 + this.voice.rumble * 0.012 : 0, t, 0.25);
     const push = 1 + innerDistortion(this.cart, deck.armR) * 1.6; this.drive.gain.setTargetAtTime(push, t, 0.08); this.makeup.gain.setTargetAtTime(1 / push ** 0.75, t, 0.08);
     const inGroove = on && s.zone !== 'label' && s.zone !== 'off';
-    this.hissGain.gain.setTargetAtTime(inGroove ? 0.22 + wear * 0.12 : 0, t, 0.02);
-    this.crackleGain.gain.setTargetAtTime(inGroove ? 0.16 + wear * 0.2 : 0, t, 0.02);
+    this.hissGain.gain.setTargetAtTime(inGroove ? (0.22 + wear * 0.12) * this.worn : 0, t, 0.02);
+    this.crackleGain.gain.setTargetAtTime(inGroove ? (0.16 + wear * 0.2) * this.worn : 0, t, 0.02);
     this.rumbleGain.gain.setTargetAtTime(inGroove ? this.voice.rumble * 0.5 : 0, t, 0.05); this.hp.frequency.value = this.voice.lo; this.lp.frequency.value = this.voice.hi;
     this.hiss.playbackRate.value = this.crackle.playbackRate.value = Math.max(0.05, Math.min(3, rate));
     this.wow.frequency.value = Math.max(0.05, deck.rpm / 60);
@@ -129,6 +129,8 @@ export class DeckAudio {
       } else if (!v.el.paused) v.el.pause();
     }
   }
+  /** 老唱片的录音里本来就有沙沙声，另加的底噪收小 */
+  worn = 1;
   /** 音频加载失败（跨域、格式、断网） */
   onError?: () => void;
   dispose() { this.loadSide(null, () => {}); void this.ctx?.close(); this.ctx = undefined; }

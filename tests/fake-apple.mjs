@@ -21,6 +21,14 @@ export async function fakeApple(ctx) {
   await ctx.route('https://itunes.apple.com/lookup?id=777&entity=song**', r => r.fulfill({ headers, json: { results: [1, 2, 3, 4].map(i => ({ ...name, wrapperType: 'track', trackName: 'Apple Song ' + i, trackTimeMillis: 900000, previewUrl: 'https://audio-ssl.itunes.apple.com/test.wav' })) } }));
   await ctx.route('https://audio-ssl.itunes.apple.com/**', r => r.fulfill({ body: wav, contentType: 'audio/wav', headers }));
   await ctx.route('https://is1-ssl.mzstatic.com/**', r => { const id = new URL(r.request().url()).pathname.split('/')[1], f = `${process.env.COVERS}/${id}.jpg`; if (process.env.COVERS && existsSync(f)) return r.fulfill({ path: f, contentType: 'image/jpeg', headers }); const p = PICKS.find(a => String(a.apple) === id)?.palette ?? ['#888', '#222', '#c33', '#eee']; return r.fulfill({ contentType: 'image/svg+xml', headers, body: `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600"><rect width="600" height="600" fill="${p[0]}"/><circle cx="300" cy="300" r="190" fill="${p[1]}"/><rect y="420" width="600" height="60" fill="${p[2]}"/></svg>` }); });
+  // Internet Archive：每个条目都有一份录音和一张标芯照片。COVERS 里有 <条目>.jpg 时用真照片（只供本机看效果）
+  const label = h => `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600"><rect width="600" height="600" fill="#191817"/><circle cx="300" cy="300" r="225" fill="hsl(${h} 55% 32%)"/><circle cx="300" cy="300" r="205" fill="none" stroke="#d9bd7c" stroke-width="6"/><rect x="150" y="170" width="300" height="60" fill="#d9bd7c"/><circle cx="300" cy="300" r="20" fill="#ccc"/></svg>`;
+  await ctx.route('https://archive.org/**', r => {
+    const [, what, a, b] = new URL(r.request().url()).pathname.split('/'), item = what === 'services' ? b : a;
+    if (what === 'metadata') return r.fulfill({ headers, json: { result: [{ name: `${item}_itemimage.jpg`, format: 'Item Image' }, { name: `_78_${item}_a.mp3`, format: 'VBR MP3', length: '99', size: '9' }, { name: 'Test Song - Test Band.mp3', format: 'VBR MP3', length: '30.0', size: String(wav.length) }, { name: 'x_spectrogram.png', format: 'Spectrogram' }] } });
+    if (what === 'download' && b.endsWith('.mp3')) return process.env.NOARCHIVE ? r.abort() : r.fulfill({ body: wav, contentType: 'audio/mpeg', headers });
+    const f = `${process.env.COVERS}/${item}.jpg`; if (process.env.COVERS && existsSync(f)) return r.fulfill({ path: f, contentType: 'image/jpeg', headers }); return r.fulfill({ contentType: 'image/svg+xml', headers, body: label([...item].reduce((n, c) => n + c.charCodeAt(0), 0) % 360) });
+  });
   await fakeData(ctx, headers);
 }
 /** 顶替 MusicBrainz、封面库和 Discogs：任何专辑都有同样三个版本；Discogs 没带 token 就返回 401，和真的一样 */

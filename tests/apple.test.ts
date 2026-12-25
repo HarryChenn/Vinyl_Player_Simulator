@@ -16,7 +16,7 @@ describe('试听找对店、认对人', () => {
     expect(shopsOf(al('Alone', 'Somebody'))).toEqual(['us', 'jp']); expect(shopsOf(al('淡淡幽情', '鄧麗君', pr('Hong Kong')))[0]).toBe('hk'); expect(shopsOf(al('X', 'Y', pr('Europe'), pr('USSR')))).toEqual(['us', 'jp']);
   });
   it('罗马字的艺人在日本区认得出日文名，取得到曲目和试听', async () => {
-    serve((p, q) => q.get('country') !== 'jp' ? [] : p === '/lookup' ? [row('Quiet Emotion', '具島直子'), song('Candy'), song('まどろみ')] : q.get('attribute') === 'artistTerm' ? [row('Mellow Medicine', '具島直子', 4), row('Quiet Emotion', 'Other Band', 3), row('Quiet Emotion', '具島直子')] : []);
+    serve((p, q) => q.get('country') !== 'jp' ? [] : p === '/lookup' ? [row('Quiet Emotion', '具島直子'), song('Candy'), song('まどろみ')] : q.get('attribute') === 'artistTerm' ? [row('With Friends', '別の人'), row('Mellow Medicine', '具島直子', 4), row('Quiet Emotion', 'Other Band', 3), row('Quiet Emotion', '具島直子')] : []);
     const a = al('Quiet Emotion', 'Naoko Gushima', pr('Japan')), x = await albumFromApple(a); expect(x?.apple).toEqual({ id: 5, store: 'jp', who: '具島直子' }); expect(x!.pressings[0].sides.flatMap(s => s.tracks.map(t => t.title))).toEqual(['Candy', 'まどろみ']);
     const r = await loadPreviews(a, pr('Japan', side('A', 'Candy'), side('B', 'まどろみ'))); expect(r.urls).toEqual(['u:Candy', 'u:まどろみ']); expect(r.cover).toBeTruthy(); expect(a.apple?.id).toBe(5);
   });

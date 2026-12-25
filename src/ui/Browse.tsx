@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { matchPick, searchOnline, spareCovers } from '../catalog';
-import { addCovers, discogsQuery, type Entry, find, GENRES, keep, loadAll, loadMore, useAll } from '../catalog/all';
+import { addCovers, discogsQuery, type Entry, find, fold, GENRES, keep, loadAll, loadMore, state, useAll } from '../catalog/all';
 import { loadCovers } from '../catalog/apple';
 import { deepMeta, findDeep } from '../catalog/deep';
 import { discogsToken, listCovers } from '../catalog/discogs';
+import { joined, spelled } from '../catalog/near';
 import { picks } from '../catalog/picks';
 import type { Album } from '../catalog/types';
+import { inYears, split } from '../catalog/words';
 import { getLang, L, tr, useLang } from '../i18n';
 import { errText, Nav, place, Sleeve, Token } from './bits';
 
@@ -15,26 +17,35 @@ const TABS: ('all' | 'picks' | number)[] = ['all', 'picks', 15, 16, 0, 1, 2, 3, 
 const SHORT: Partial<Record<number, [string, string]>> = { 15: ['华语', 'Chinese pop'], 16: ['日本', 'Japanese pop'], 4: ['灵魂乐', 'Soul'], 7: ['民谣', 'Folk'], 11: ['影视', 'Screen'] };
 const DECADES = [2020, 2010, 2000, 1990, 1980, 1970, 1960, 1950], STEP = 48;
 const asked = new Set<string>(), short = (n: number) => new Intl.NumberFormat(getLang() === 'zh' ? 'zh-CN' : 'en', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
+/** 换个写法再找：of 是打进去的字，to 是猜的写法，same 表示只差空格或标点 */
+interface Fix { of: string; to: string; same: boolean; rows: Entry[] }
 /** 看完一张退回来，还是原来的列表 */
-const memo = { tab: 'all' as typeof TABS[number], q: '', dec: '', n: STEP, pk: [] as Album[], more: [] as Album[], deep: [] as Entry[] };
+const memo = { tab: 'all' as typeof TABS[number], q: '', dec: '', n: STEP, pk: [] as Album[], more: [] as Album[], deep: [] as Entry[], fix: undefined as Fix | undefined };
 export function Browse() {
   useLang();
-  const all = useAll(), [tab, setTab] = useState(memo.tab), [q, setQ] = useState(memo.q), [dec, setDec] = useState(memo.dec), [n, setN] = useState(memo.n), [pk, setPk] = useState(memo.pk), [more, setMore] = useState(memo.more), [deep, setDeep] = useState(memo.deep), [total, setTotal] = useState(0), [net, setNet] = useState(''), [fin, setFin] = useState(''), [tok, setTok] = useState(!!discogsToken.get()), run = useRef(0), timer = useRef(0), end = useRef<HTMLDivElement>(null);
-  Object.assign(memo, { tab, q, dec, n, pk, more, deep });
+  const all = useAll(), [tab, setTab] = useState(memo.tab), [q, setQ] = useState(memo.q), [dec, setDec] = useState(memo.dec), [n, setN] = useState(memo.n), [pk, setPk] = useState(memo.pk), [more, setMore] = useState(memo.more), [deep, setDeep] = useState(memo.deep), [fix, setFix] = useState(memo.fix), [total, setTotal] = useState(0), [net, setNet] = useState(''), [fin, setFin] = useState(''), [tok, setTok] = useState(!!discogsToken.get()), run = useRef(0), timer = useRef(0), end = useRef<HTMLDivElement>(null);
+  Object.assign(memo, { tab, q, dec, n, pk, more, deep, fix });
   useEffect(() => { const meta = deepMeta(); void loadAll(meta); let on = true; void meta.then(m => { if (on && m) setTotal(m.total); }, () => {}); void picks().then(l => { if (on) setPk(l); void loadCovers(l).then(() => { if (on) setPk([...l]); }); }); return () => { on = false; }; }, []);
   useLayoutEffect(() => { if (place.y) scrollTo(0, place.y); }, []);
   const text = q.trim();
   // 目录里有的马上出来，接着翻分片名单；停下来不打字了，再到数据库里找，顺便配上封面
-  const known = async () => { return keep(await findDeep(text).catch(() => [])); };
-  const online = async () => { clearTimeout(timer.current); const id = ++run.current; if (text.length < 2 && !/[^\x00-\x7f]/.test(text)) return; setNet('busy'); const rows = await known(); if (id !== run.current) return; setDeep(rows); try { await searchOnline(text, l => { if (id !== run.current) return false; setMore(l); return true; }, rows); if (id === run.current) { setNet(''); setFin(text); } } catch (e) { if (id === run.current) { setNet(errText(e)); setFin(text); } } };
+  const deeper = async (t: string) => keep(await findDeep(t).catch(() => []));
+  const known = async (id: number) => {
+    const rows = await deeper(text); await loadAll(deepMeta()); if (id !== run.current) return rows; const near = joined(state.list, text), to = near || (rows.length || find(state.list, text).length || pk.some(x => matchPick(x, text)) ? '' : spelled(state.list, text)), more = to ? await deeper(to) : [];
+    if (id === run.current) setFix(to ? { of: text, to, same: !!near, rows: more } : undefined); return rows;
+  };
+  const online = async () => { clearTimeout(timer.current); const id = ++run.current; if (text.length < 2 && !/[^\x00-\x7f]/.test(text)) return; setNet('busy'); const rows = await known(id); if (id !== run.current) return; setDeep(rows); const s = split(text), ask = s.name && s.years.length && !rows.some(e => s.years.every(y => fold(e.a.title).includes(y.word))) ? s.name : joined(state.list, text) || text; try { await searchOnline(ask, l => { if (id !== run.current) return false; setMore(l); return true; }, rows); if (id === run.current) { setNet(''); setFin(text); } } catch (e) { if (id === run.current) { setNet(errText(e)); setFin(text); } } };
   const first = useRef(true);
-  useEffect(() => { if (first.current) { first.current = false; if (!text || memo.more.length) return; } const id = ++run.current; setMore([]); setNet(''); if (!text) { setDeep([]); return; } timer.current = window.setTimeout(() => { void known().then(l => { if (id === run.current) setDeep(l); }); timer.current = window.setTimeout(() => void online(), 600); }, 200); return () => clearTimeout(timer.current); }, [text, tok]);
-  const list = useMemo(() => {
-    const mine = new Map(pk.map(a => [a.id, a])), rest = (l: Album[]) => l.filter(a => !mine.has(a.id)); let l: Album[];
-    if (text) { const a = pk.filter(x => matchPick(x, text)), b = rest(find(all.list, text, deep)), ids = new Set([...a, ...b].flatMap(x => [x.id, x.mb])); l = [...a, ...b, ...more.filter(x => !ids.has(x.id) && !ids.has(x.mb) && !mine.has(x.id))]; }
+  useEffect(() => { if (first.current) { first.current = false; if (!text || memo.more.length) return; } const id = ++run.current; setMore([]); setNet(''); if (!text) { setDeep([]); setFix(undefined); return; } timer.current = window.setTimeout(() => { void known(id).then(l => { if (id === run.current) setDeep(l); }); timer.current = window.setTimeout(() => void online(), 600); }, 200); return () => clearTimeout(timer.current); }, [text, tok]);
+  const { list, guess } = useMemo(() => {
+    const mine = new Map(pk.map(a => [a.id, a])), rest = (l: Album[]) => l.filter(a => !mine.has(a.id)); let l: Album[], guess = false;
+    if (text) {
+      const look = (t: string, d: Entry[]) => find(all.list, t, d).map(x => mine.get(x.id) ?? x), { years } = split(text), f = fix?.of === text ? fix : undefined, near = f ? look(f.to, f.rows) : [], ids = new Set<string | undefined>();
+      const got = [...f?.same ? near : [], ...pk.filter(x => matchPick(x, text)), ...look(text, deep), ...more.filter(x => inYears(years, fold(x.title), x.year))]; l = (got.length ? got : near).filter(x => { if (ids.has(x.id) || x.mb && ids.has(x.mb)) return false; ids.add(x.id); if (x.mb) ids.add(x.mb); return true; }); guess = !!f && !got.length && !!near.length;
+    }
     else if (tab === 'picks') l = pk; else if (tab === 'all') l = [...pk, ...rest(all.list.map(e => e.a))]; else l = all.list.filter(e => e.bits >> tab & 1).map(e => mine.get(e.a.id) ?? e.a);
-    return dec ? l.filter(a => dec === '1950' ? a.year && +a.year < 1960 : +a.year >= +dec && +a.year < +dec + 10) : l;
-  }, [text, tab, dec, pk, all, more, deep]);
+    return { list: dec ? l.filter(a => dec === '1950' ? a.year && +a.year < 1960 : +a.year >= +dec && +a.year < +dec + 10) : l, guess };
+  }, [text, tab, dec, pk, all, more, deep, fix]);
   // 按分类、年代筛，或真的翻到底了，才去取排在后面的五万张
   useEffect(() => { if (all.part && !all.bad && !text && tab !== 'picks' && (dec || tab !== 'all' || n >= list.length)) loadMore(); }, [all, text, tab, dec, n]);
   // 搜完以后，排在前面还没有封面的再去补一次
@@ -49,6 +60,7 @@ export function Browse() {
       <div className="tabs" role="tablist" aria-label={L('分类', 'Categories')}>{TABS.map(t => <button type="button" role="tab" key={t} aria-selected={!text && tab === t} onClick={() => { setTab(t); setQ(''); setN(STEP); }}>{name(t)}</button>)}</div>
     </form>
     <div className="bar"><h2 role="status">{waiting && !list.length ? L('正在取目录…', 'Loading the catalog…') : waiting ? L('正在取其余的唱片…', 'Loading the rest…') : whole ? L(`${short(total).replace(/(\D)$/, ' $1')}张`, `${short(total)} records`) : L(`${count} 张`, `${count} ${list.length === 1 ? 'record' : 'records'}`)}</h2><select aria-label={L('年代', 'Decade')} value={dec} onChange={e => { setDec(e.target.value); setN(STEP); }}><option value="">{L('年代', 'Decade')}</option>{DECADES.map(d => <option key={d} value={d}>{d === 1950 ? L('1950 年代及更早', '1950s and earlier') : L(`${d} 年代`, `${d}s`)}</option>)}</select></div>
+    {guess && fix && <p className="note guess">{L(`没有“${text}”，下面是`, `Nothing for “${text}”. Showing`)}<button className="text" onClick={() => setQ(fix.to)}>{fix.to}</button></p>}
     <ul className="crate" onClick={() => { place.y = scrollY; }}>{list.slice(0, n).map(a => <li key={a.source + a.id}><a href={`#/album/${a.source}/${encodeURIComponent(a.id)}`}><Sleeve a={a} p={a.pressings.find(p => p.id === a.star) ?? a.pressings.find(p => p.look.style !== 'black') ?? a.pressings[0]} /><strong>{a.title}</strong><span>{a.artist}{a.kind && ` · ${a.kind === 's' ? L('单曲', 'Single') : 'EP'}`}</span></a></li>)}</ul>
     <div ref={end} />
     {all.bad && tab !== 'picks' && <p className="note bad" role="alert">{L('目录没有取到。', 'The catalog did not load.')}<button className="text" onClick={() => all.part ? loadMore() : void loadAll(deepMeta())}>{L('再试一次', 'Try again')}</button></p>}

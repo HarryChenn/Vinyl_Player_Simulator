@@ -22,3 +22,13 @@ export class Bytes {
   get end() { return this.at >= this.b.length; }
 }
 export const put = (o: number[], v: number) => { while (v > 127) { o.push(v % 128 + 128); v = Math.floor(v / 128); } o.push(v); };
+export interface Span { word: string; from: number; to: number }
+/** 把年份、年代从要找的名字里分出来：“beatles 1969”“jazz 80s”“80年代” */
+export function split(q: string): { name: string; years: Span[] } {
+  const years: Span[] = [], now = new Date().getFullYear();
+  const name = q.replace(/(^|\s)((?:19|20)?\d0)\s*(?:'?s|年代)(?=\s|$)/gi, (m, _, d: string) => { const y = d.length === 4 ? +d : +d < 30 ? 2000 + +d : 1900 + +d; if (y < 1900 || y > now) return m; years.push({ word: m.trim().toLowerCase(), from: y, to: y + 9 }); return ' '; })
+    .replace(/(^|\s)((?:19|20)\d\d)年?(?=\s|$)/g, (m, _, y: string) => { if (+y > now) return m; years.push({ word: y, from: +y, to: +y }); return ' '; }).replace(/\s+/g, ' ').trim();
+  return { name, years };
+}
+/** 名字里写着这个数，或者就是那几年出的 */
+export const inYears = (years: Span[], key: string, year: string) => years.every(y => key.includes(y.word) || +year >= y.from && +year <= y.to);

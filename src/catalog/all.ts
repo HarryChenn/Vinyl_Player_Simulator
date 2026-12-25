@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { Album } from './types';
 import t2s from './t2s.json';
-import { folder } from './words';
+import { folder, inYears, split } from './words';
 /** “全部唱片”的目录，由 tools/fetch-index.mjs 生成：只有名字、年份、流派和编号，按拥有的人数排。版本、曲目、封面在打开时才取。 */
 export type Row = [id: number, title: string, artist: string, year: number, genres: number, mb: string];
 /** 流派位的顺序，和 tools/fetch-index.mjs 一致 */
@@ -19,10 +19,13 @@ export function toEntry([id, title, artist, year, bits, mb]: Row): Entry {
   const m = mb ? uuid(mb) : undefined, g = bits >> 15 & 1 ? 15 : bits >> 16 & 1 ? 16 : 31 - Math.clz32(bits & -bits);
   return { bits, key: '', a: { id: String(id), source: 'discogs', title, artist, year: year ? String(year) : '', genre: GENRES[g] ?? '', mb: m, coverUrl: m && caa(m), link: `https://www.discogs.com/master/${id}`, pressings: [] } };
 }
-/** 每个词都要出现；名字完全一样的排前面，其余按原来的热门顺序。extra 是从分片名单里已经搜到的，接在后面一起排 */
+/** 每个词都要出现，写了年份的按年份挑；名字一样的排前面，其余按原来的热门顺序。extra 是从分片名单里已经搜到的，接在后面一起排 */
 export function find(list: Entry[], q: string, extra: Entry[] = []): Album[] {
-  const k = fold(q), w = k.split(' ').filter(Boolean); if (!w.length) return [];
-  const name = (e: Entry) => e.key ||= fold(`${e.a.artist} ${e.a.title}`), hit = list.filter(e => w.every(x => name(e).includes(x))); extra.forEach(name); hit.push(...extra); const rank = (e: Entry) => fold(e.a.title) === k ? 0 : fold(e.a.artist) === k ? 1 : e.key.startsWith(k) ? 2 : 3;
+  const s = split(q), k = fold(q), n = fold(s.name), w = n.split(' ').filter(Boolean); if (!w.length && !s.years.length) return [];
+  const name = (e: Entry) => e.key ||= fold(`${e.a.artist} ${e.a.title}`), hit = list.filter(e => w.every(x => name(e).includes(x)) && inYears(s.years, name(e), e.a.year)); extra.forEach(name); hit.push(...extra);
+  // 专辑和艺人同名时，看哪边更热门：搜 Radiohead 先出乐队的唱片，搜 Blue 先出那张专辑
+  const bare = (x: string) => x.replace(/^the /, ''), same = (x: string) => x === k || !!n && bare(x) === bare(n), by = (e: Entry) => same(fold(e.a.artist)), titled = hit.findIndex(e => same(fold(e.a.title)) && !by(e)), band = hit.findIndex(by), first = band >= 0 && (titled < 0 || band < titled);
+  const rank = (e: Entry) => first && by(e) ? 0 : same(fold(e.a.title)) ? 1 : by(e) ? 2 : e.key.startsWith(n || k) ? 3 : w.length || e.key.includes(k) ? 4 : 5;
   return hit.map(e => [rank(e), e] as const).sort((x, y) => x[0] - y[0]).map(([, e]) => e.a);
 }
 

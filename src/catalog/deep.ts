@@ -1,6 +1,6 @@
 import type { Album } from './types';
 import { type Entry, fold, toEntry, type Row } from './all';
-import { binOf, Bytes, keyOf, loose, wordsOf } from './words';
+import { binOf, Bytes, inYears, keyOf, loose, split, wordsOf } from './words';
 // 目录以外的唱片：名单切成小块放在 find/ 里（tools/pack-find.mjs 生成），搜到哪个词才取哪一块，不用登录。
 interface Meta { rows: number; total: number; per: number; bins: number; ids: number; /** 版本表分成几个文件，没有就是没打包 */ press?: number }
 /** 一个词出现在哪些张里；part 表示太常见，只存了最热门的一部分 */
@@ -23,7 +23,7 @@ async function hits(m: Meta, w: string): Promise<Hits> {
 }
 /** 按名字搜，热门的在前；艺人名对上的比专辑名对上的靠前 */
 export async function findDeep(q: string, max = 160): Promise<Entry[]> {
-  const words = wordsOf(fold(q)), m = words.length ? await deepMeta() : undefined; if (!m) return [];
+  const s = split(q), years = s.name ? s.years : [], words = wordsOf(fold(s.name || q)), m = words.length ? await deepMeta() : undefined; if (!m) return [];
   const lists = await Promise.all(words.map(w => hits(m, w))); if (lists.some(l => !l.at.size)) return [];
   // 太常见的词名单不全，只用来排序，取到名字以后再核对
   const full = lists.filter(l => !l.part), use = (full.length ? full : lists).sort((a, b) => a.at.size - b.at.size), found: [number, number][] = [];
@@ -31,7 +31,7 @@ export async function findDeep(q: string, max = 160): Promise<Entry[]> {
   found.sort((a, b) => b[1] - a[1] || a[0] - b[0]); const out: Entry[] = [], sure = full.length === lists.length, asked = new Set<number>();
   for (let k = 0; k < found.length && out.length < max && asked.size < 48; k += 60) {
     const some = found.slice(k, k + 60); some.forEach(([i]) => asked.add(Math.floor(i / m.per)));
-    for (const e of await Promise.all(some.map(([i]) => row(m, i)))) { if (!e) continue; if (!sure) { const have = wordsOf(e.key ||= fold(`${e.a.artist} ${e.a.title}`)); if (!words.every(w => have.some(h => h === w || loose(w) && h.startsWith(w)))) continue; } out.push(e); }
+    for (const e of await Promise.all(some.map(([i]) => row(m, i)))) { if (!e) continue; if (years.length && !inYears(years, e.key ||= fold(`${e.a.artist} ${e.a.title}`), e.a.year)) continue; if (!sure) { const have = wordsOf(e.key ||= fold(`${e.a.artist} ${e.a.title}`)); if (!words.every(w => have.some(h => h === w || loose(w) && h.startsWith(w)))) continue; } out.push(e); }
   }
   return out.slice(0, max);
 }

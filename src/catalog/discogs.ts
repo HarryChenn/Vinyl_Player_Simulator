@@ -50,7 +50,7 @@ const colorWords = (t: string) => t.split(',').map(x => x.trim()).filter(x => x 
 const BIG_HOLE = /^(US|USA.*|Canada|Japan)$/;
 const NOT_COLOR = /^(LP|EP|Album|Single|Reissue|Remastered|Repress|Stereo|Mono|Gatefold|(Deluxe|Limited|Special) Edition|Test Pressing|White Label|Promo|Mispress|Compilation|Numbered|\d+(\.\d+)?\s*(g|gr|grams?)|\d+\s*["×x].*)$/i;
 /** 说的是标芯、封套、贴纸或压片厂，里面的颜色不是胶色 */
-const NOT_DISC = /\b(labels?|\w*sleeves?|\w*covers?|jackets?|stickers?|obi|inserts?|inners?|logos?|text|print(ed|ing)?|fonts?|lettering|poster|booklet|pressing plant|pressed (at|by)|GmbH|Records Press\w*|rim|boxed|360 sound|\d-?eye|deep groove)\b/i;
+const NOT_DISC = /\b(labels?|\w*sleeves?|\w*covers?|jackets?|stickers?|obi|inserts?|inners?|logos?|text|print(ed|ing)?|fonts?|lettering|poster|booklet|pressing plant|pressed (at|by)|GmbH|Records Press\w*|rim|boxed|back|borders?|titles?|artwork|stereo|mono|letters|barcode|frame|number|injection|top bar|award|seal|boxes|liner notes|foil|slipcase|spine|360 sound|\d-?eye|deep groove)\b/i;
 const sec = (d: string) => d ? d.split(':').reduce((s, x) => s * 60 + Number(x), 0) : 210;
 /** 位置 A1、B、AA2 → 面；套装里 CD、DVD 的曲目不算 */
 const sideOf = (p: string) => { const m = /^([A-Z]{1,2})(?=\d|$|[.\-])/i.exec(p)?.[1]?.toUpperCase(); return m === 'CD' ? undefined : m; };

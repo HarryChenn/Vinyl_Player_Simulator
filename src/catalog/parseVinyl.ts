@@ -41,7 +41,8 @@ export function parseVinylLook(raw: string | undefined): VinylLook {
   else if (has(/splatter|speckle|splash/)) style = 'splatter';
   else if (has(/galaxy|nebula|cosmic/)) style = 'galaxy';
   else if (has(/marble|cloudy|mottled/)) style = 'marble';
-  else if (has(/swirl|twister|pinwheel|\bmix\b/)) style = 'swirl';
+  // “Quad Mix”“New Mix” 说的是混音，不是胶色
+  else if (has(/swirl|twister|pinwheel|\beco[- ]?mix|mixed colou?r|colou?r mix/) || colors.length && has(/(?<!\b(?:quad|quadraphonic|new|stereo|mono|surround|original|dj|radio) )\bmix(ed)?\b(?! (on|by)\b)/)) style = 'swirl';
   else if (has(/smoke|smoky/)) style = 'smoke';
   else if (colors.length && has(/\bhalf(?![- ]?speed)|split|side[- ]by[- ]side/)) style = 'half';
   else if (has(/tri[- ]?colou?r|stripe/)) style = 'tri';

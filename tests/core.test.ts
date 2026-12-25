@@ -14,6 +14,7 @@ describe('胶色解析', () => {
   it('颜色按出现顺序，长词优先', () => {
     expect(parseVinylLook('Light Blue and Pink Splatter').colors).toEqual(['#8fc1e3', '#e58aa6']);
     expect(parseVinylLook('Transparent Green').colors).toEqual(['#17764a']);
+    expect(parseVinylLook('Blue and White Splatter on Clear').colors).toEqual(['#dfe6e4', '#1d57ab', '#f1efe9']); expect(parseVinylLook('Lavender Marbled').colors).toEqual(['#a68fd0', '#534868']);
   });
   it('尺寸、转速、克重', () => {
     expect(parseSize('7", 45 RPM')).toBe(7); expect(parseSize('10" Vinyl')).toBe(10); expect(parseSize('LP')).toBe(12);

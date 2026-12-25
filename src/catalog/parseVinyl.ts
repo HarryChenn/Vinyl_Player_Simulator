@@ -21,8 +21,12 @@ function findColors(t: string): string[] {
     // 用等长空格挖掉，避免 "light blue" 又被 "blue" 命中
     rest = rest.slice(0, m.index) + ' '.repeat(m[0].length) + rest.slice(m.index + m[0].length);
   }
-  return hits.sort((a, b) => a.i - b.i).map(h => h.hex);
+  // “A and B splatter on C”：C 才是底色
+  const on = /\bon\b/.exec(t)?.index ?? Infinity; return hits.sort((a, b) => +(a.i < on) - +(b.i < on) || a.i - b.i).map(h => h.hex);
 }
+
+/** 只写了一种颜色的花纹：用同色的深浅，不另编一种颜色 */
+const shade = (hex: string) => '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.5).toString(16).padStart(2, '0')).join('');
 
 /** 把 "Red & Black Splatter, 180 Gram" 这类自由文字解析成外观 */
 export function parseVinylLook(raw: string | undefined): VinylLook {
@@ -55,7 +59,7 @@ export function parseVinylLook(raw: string | undefined): VinylLook {
   let cs = style === 'translucent' && colors.length > 1 ? colors.filter(c => c !== '#dfe6e4') : colors;
   if (!cs.length) cs = defaults[style] ?? ['#0c0c0d'];
   if (cs.length === 1 && ['marble', 'splatter', 'swirl', 'half', 'colorInColor', 'smoke', 'galaxy'].includes(style)) {
-    cs = style === 'splatter' ? ['#dfe6e4', cs[0]] : [cs[0], cs[0] === '#0c0c0d' ? '#7d8182' : '#0c0c0d'];
+    cs = style === 'splatter' ? ['#dfe6e4', cs[0]] : ['marble', 'swirl'].includes(style) && cs[0] !== '#0c0c0d' ? [cs[0], shade(cs[0])] : [cs[0], cs[0] === '#0c0c0d' ? '#7d8182' : '#0c0c0d'];
   }
   const opacity = style === 'clear' ? 0.18 : style === 'translucent' ? 0.74 : style === 'smoke' ? 0.72
     : seeThrough ? 0.7 : 1;

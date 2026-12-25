@@ -118,16 +118,16 @@ export function drawDiscIcon(S: number, p: Pressing, a?: Album): HTMLCanvasEleme
   const pal = paletteOf(a), R = rng(p.label); disc(g, h, h, h * (p.size === 7 ? 0.5 : p.size === 10 ? 0.4 : 0.335), pal[Math.floor(R() * pal.length)]); disc(g, h, h, h * (p.largeHole ? 0.2 : 0.035), '#e6e8e1'); return c;
 }
 
-/** 沿半径的一维法线 + 粗糙度，竖向为半径（0 = 标芯边缘，1 = 外缘） */
+/** 沿半径的一维法线 + 粗糙度（透明通道是声槽疏密；外缘略微隆起），竖向为半径（0 = 标芯边缘，1 = 外缘） */
 export function grooveProfile(map: GrooveMap, seed: string): { normal: Uint8Array; rough: Uint8Array; n: number } {
   const n = 4096, normal = new Uint8Array(n * 4), rough = new Uint8Array(n * 4), { label, radius, locked } = map.dims, R = rng(seed), N = noise(seed);
   for (let i = 0; i < n; i++) {
     const r = label + (i + 0.5) / n * (radius - label), inBand = map.bands.some(b => r <= b.r0 && r >= b.r1), wide = !inBand && r > locked && r < map.dims.outer;
     // 响度起伏在实物上是肉眼可见的深浅环纹
     const loud = N(r * 34, 3), fine = Math.sin(i * 1.45) * (0.35 + loud * 0.5) + (R() - 0.5) * 0.3;
-    const ny = inBand ? fine * 0.55 : wide ? (Math.sin(i * 0.16) > 0.9 ? 0.5 : 0) : 0;
+    const lip = (r - map.dims.outer) / (radius - map.dims.outer), ny = inBand ? fine * 0.55 : wide ? (Math.sin(i * 0.16) > 0.9 ? 0.5 : 0) : lip > 0 && lip < 0.45 ? -0.2 * Math.sin(lip / 0.45 * Math.PI) : 0;
     normal[i * 4] = 128; normal[i * 4 + 1] = 128 + ny * 127; normal[i * 4 + 2] = Math.sqrt(1 - ny * ny) * 127 + 128; normal[i * 4 + 3] = 255;
-    const ro = inBand ? 0.24 + loud * 0.26 : 0.1; rough[i * 4] = rough[i * 4 + 1] = rough[i * 4 + 2] = ro * 255; rough[i * 4 + 3] = 255;
+    const ro = inBand ? 0.24 + loud * 0.26 : 0.1; rough[i * 4] = rough[i * 4 + 1] = rough[i * 4 + 2] = ro * 255; rough[i * 4 + 3] = (inBand ? 0.5 + loud * 0.5 : wide ? 0.15 : 0) * 255;
   }
   return { normal, rough, n };
 }

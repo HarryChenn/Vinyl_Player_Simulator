@@ -32,6 +32,8 @@ export class DeckAudio {
   private drive!: GainNode; private makeup!: GainNode; private wet!: GainNode;
   voice = { wow: 1, rumble: 0.25, hi: 16000, lo: 20 };
   volume = 0.8;
+  /** 插电的机型才有电机的嗡声 */
+  mains = true;
   analyser?: AnalyserNode;
 
   /** 必须在用户手势里调用一次 */
@@ -42,6 +44,7 @@ export class DeckAudio {
     // 小房间：早期反射加短尾
     const ir = c.createBuffer(2, Math.floor(c.sampleRate * 0.55), c.sampleRate), rr = rng('room'); for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k); for (let i = 0; i < d.length; i++) d[i] = (rr() * 2 - 1) * Math.exp(-i / c.sampleRate * 11) * (i < 300 ? 0 : 1); for (const ms of [7, 13, 19, 27]) d[Math.floor((ms + k * 1.7) * c.sampleRate / 1000)] += 0.9; }
     const conv = c.createConvolver(); conv.buffer = ir; this.wet = c.createGain(); this.wet.gain.value = 0.1; this.lp.connect(conv).connect(this.wet).connect(this.analyser); this.analyser.connect(c.destination);
+    this.foleyInit(c, conv);
     this.bus = c.createGain(); this.tone = c.createBiquadFilter(); this.tone.type = 'lowpass'; this.tone.frequency.value = 15500;
     const low = c.createBiquadFilter(); low.type = 'lowshelf'; low.frequency.value = 140; low.gain.value = 2;
     const sat = c.createWaveShaper(); const curve = new Float32Array(1025); for (let i = 0; i < 1025; i++) { const x = i / 512 - 1; curve[i] = Math.tanh(x * 1.25) / Math.tanh(1.25); } sat.curve = curve;
@@ -70,9 +73,25 @@ export class DeckAudio {
     o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(30, t + len); g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
     o.connect(g).connect(this.master); o.start(t); o.stop(t + len);
   }
+  private foley!: GainNode; private rub!: GainNode; private rubTone!: BiquadFilterNode; private hum!: GainNode; private noiseBuf!: AudioBuffer;
+  /** 房间里直接听到的声音，不经过唱头和喇叭 */
+  private foleyInit(c: AudioContext, room: AudioNode) {
+    const f = this.foley = c.createGain(); f.gain.value = this.volume; f.connect(this.analyser!); f.connect(room);
+    const b = this.noiseBuf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = b.getChannelData(0); let slow = 0; for (let i = 0; i < d.length; i++) { slow = slow * 0.9995 + (Math.random() * 2 - 1) * 0.0005; d[i] = (Math.random() * 2 - 1) * (0.55 + slow * 26); }
+    const s = c.createBufferSource(); s.buffer = b; s.loop = true; this.rubTone = c.createBiquadFilter(); this.rubTone.type = 'bandpass'; this.rubTone.Q.value = 0.7; this.rub = c.createGain(); this.rub.gain.value = 0; s.connect(this.rubTone).connect(this.rub).connect(f); s.start();
+    const o = c.createOscillator(), lp = c.createBiquadFilter(); o.type = 'triangle'; o.frequency.value = 50; lp.type = 'lowpass'; lp.frequency.value = 180; this.hum = c.createGain(); this.hum.gain.value = 0; o.connect(lp).connect(this.hum).connect(f); o.start();
+  }
+  /** 纸和纸、纸和胶的摩擦；speed 是滑动速度，bright 越大越脆 */
+  slide(speed: number, bright: number) { if (!this.ctx) return; const t = this.ctx.currentTime; this.rub.gain.setTargetAtTime(Math.min(0.16, speed * 0.085), t, 0.035); if (speed > 0.02) this.rubTone.frequency.setTargetAtTime(700 + bright * 2600 + speed * 500, t, 0.05); }
+  /** 一下短促的碰触：布、毡、金属 */
+  private tap(gain: number, freq: number, len: number, at = 0) { const c = this.ctx; if (!c) return; const t = c.currentTime + at, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noiseBuf; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 1.2; g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0005, t + len); s.connect(f).connect(g).connect(this.foley); s.start(t, Math.random()); s.stop(t + len); }
+  /** 唱片落到垫子上：中孔先碰主轴，再闷闷一下 */
+  seat() { this.tap(0.1, 3200, 0.03); this.tap(0.5, 190, 0.13, 0.05); this.tap(0.06, 900, 0.09, 0.05); }
+  rest() { this.tap(0.16, 1500, 0.035); this.tap(0.12, 420, 0.05); }
+  lever() { this.tap(0.07, 2100, 0.03); }
   needleDrop() { this.thump(0.5, 110, 0.16); this.thump(0.12, 900, 0.03); }
   skip() { this.thump(0.45, 240, 0.05); this.thump(0.3, 1500, 0.015); }
-  click() { this.thump(0.12, 420, 0.04); }
+  click() { this.tap(0.28, 1900, 0.022); this.tap(0.2, 520, 0.04, 0.008); }
 
   async loadSide(side: Side | null, onDuration: (i: number, d: number) => void) {
     for (const v of this.voices.values()) { v.el.pause(); v.el.removeAttribute('src'); v.node.disconnect(); }
@@ -90,10 +109,19 @@ export class DeckAudio {
     }
   }
 
+  /** 划痕每转一圈响一次：提前算好时刻，不受画面帧率影响 */
+  private due = new Map<number, number>();
+  private ticks(deck: Deck, on: boolean) {
+    const n = this.grade === 'G' ? 4 : this.grade === 'VG' ? 2 : this.grade === 'VG+' ? 1 : 0; if (!on || !n || deck.rpm < 10) return; const c = this.ctx!, w = deck.rpm / 60 * Math.PI * 2, zone = Math.floor(deck.armR * 28);
+    for (let k = 0; k < n; k++) { const R = rng(`tick${zone}:${k}`); if (R() > 0.55) continue; const at = R() * Math.PI * 2, amp = 0.05 + R() * 0.16, wait = ((at - deck.angle + Math.PI * 4) % (Math.PI * 2)) / w, when = c.currentTime + wait; if (wait > 0.12 || Math.abs(when - (this.due.get(k) ?? -9)) < 0.2) continue; this.due.set(k, when); this.pop(amp, when); }
+  }
+  private pop(amp: number, t: number) { const c = this.ctx!, s = c.createBufferSource(), g = c.createGain(); s.buffer = this.noiseBuf; g.gain.setValueAtTime(amp, t); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.006); s.connect(g).connect(this.master); s.start(t, Math.random()); s.stop(t + 0.008); }
+
   tick(deck: Deck) {
     const c = this.ctx; if (!c) return;
     const t = c.currentTime, s = deck.spot, on = deck.down && deck.rpm > 1.5, rate = deck.rate, wear = WEAR[this.grade] * this.cart.noise;
-    this.master.gain.setTargetAtTime(this.volume, t, 0.03);
+    this.master.gain.setTargetAtTime(this.volume, t, 0.03); this.foley.gain.setTargetAtTime(Math.min(1, this.volume * 1.2), t, 0.03);
+    this.hum.gain.setTargetAtTime(deck.motor && this.mains ? 0.004 + this.voice.rumble * 0.012 : 0, t, 0.25); this.ticks(deck, on);
     const push = 1 + innerDistortion(this.cart, deck.armR) * 1.6; this.drive.gain.setTargetAtTime(push, t, 0.08); this.makeup.gain.setTargetAtTime(1 / push ** 0.75, t, 0.08);
     const inGroove = on && s.zone !== 'label' && s.zone !== 'off';
     this.hissGain.gain.setTargetAtTime(inGroove ? 0.22 + wear * 0.12 : 0, t, 0.02);

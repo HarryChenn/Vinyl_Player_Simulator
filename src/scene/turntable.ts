@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { ARM_LEN, armAngle, type Deck } from '../audio/deck';
+import { ARM_LEN, armAngle, strobeAngle, type Deck } from '../audio/deck';
 import { rng } from '../audio/synth';
 import { HALF } from './record';
+import { contactShadow } from './extras';
 
 import type { TurntableSpec } from './turntables';
 
@@ -11,7 +12,7 @@ export const Y0 = 1.3;
 const PIVOT = new THREE.Vector3(1.75, 0, -1.25), BASE = Math.atan2(PIVOT.z * -1, PIVOT.x * -1);
 const ARM_Y = 0.2;
 
-export interface TurntableRig { root: THREE.Group; platter: THREE.Group; stylus: THREE.Object3D; hits: THREE.Object3D[]; controls: Record<string, THREE.Object3D>; light(id: string, k: number): void; update(d: Deck, power: boolean, adaptor: boolean): void; radiusFromPoint(p: THREE.Vector3): number; armPlaneY: number }
+export interface TurntableRig { root: THREE.Group; platter: THREE.Group; stylus: THREE.Object3D; hits: THREE.Object3D[]; controls: Record<string, THREE.Object3D>; light(id: string, k: number): void; /** ride：针尖处盘面的起伏高度，唱臂跟着走 */ update(d: Deck, power: boolean, adaptor: boolean, ride?: number): void; radiusFromPoint(p: THREE.Vector3): number; armPlaneY: number }
 
 const std = (color: string, metalness = 0, roughness = 0.5, extra: THREE.MeshPhysicalMaterialParameters = {}) => new THREE.MeshPhysicalMaterial({ color, metalness, roughness, ...extra });
 function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; return m; }
@@ -43,9 +44,16 @@ export function buildTurntable(spec: TurntableSpec): TurntableRig {
   // 唱盘：侧边频闪点阵
   const platter = new THREE.Group(); root.add(platter);
   const c = document.createElement('canvas'); c.width = 2048; c.height = 64; const g = c.getContext('2d')!; g.fillStyle = '#5b5e5f'; g.fillRect(0, 0, 2048, 64); g.fillStyle = '#f2f4f4';
-  for (const [n, y, s] of [[180, 10, 6], [168, 26, 5], [160, 40, 5], [150, 54, 4]]) for (let i = 0; i < n; i++) g.fillRect(i / n * 2048, y - s / 2, 6, s);
+  for (const [n, y, s] of [[186, 10, 4], [180, 26, 7], [174, 41, 4], [170, 54, 4]]) for (let i = 0; i < n; i++) g.fillRect(i / n * 2048, y - s / 2, 6, s);
   const dots = new THREE.CanvasTexture(c); dots.colorSpace = THREE.SRGBColorSpace; dots.anisotropy = 16;
+  let blur: THREE.MeshStandardMaterial | null = null, still: THREE.Texture | null = null, stillMat: THREE.MeshBasicMaterial | null = null; const LAMP = Math.atan2(-1.5, 1.02), SPAN = 1.15;
   if (spec.platter === 'strobe') {
+  // 转起来以后点阵糊成灰带，只有频闪灯照到的一段还看得清
+  const k = document.createElement('canvas'); k.width = 4; k.height = 64; const q = k.getContext('2d')!; q.fillStyle = '#5b5e5f'; q.fillRect(0, 0, 4, 64); q.fillStyle = '#9a9d9d'; for (const [y, h] of [[10, 4], [26, 7], [41, 4], [54, 4]]) q.fillRect(0, y - h / 2, 4, h);
+  const bt = new THREE.CanvasTexture(k); bt.colorSpace = THREE.SRGBColorSpace; blur = new THREE.MeshStandardMaterial({ map: bt, metalness: 0.55, roughness: 0.35, transparent: true, opacity: 0 }); root.add(new THREE.Mesh(new THREE.CylinderGeometry(1.601, 1.666, 0.13, 128, 1, true), blur).translateY(1.205));
+  const f = document.createElement('canvas'); f.width = 128; f.height = 4; const fg = f.getContext('2d')!, gr = fg.createLinearGradient(0, 0, 128, 0); gr.addColorStop(0, '#000'); gr.addColorStop(0.5, '#fff'); gr.addColorStop(1, '#000'); fg.fillStyle = gr; fg.fillRect(0, 0, 128, 4);
+  still = new THREE.CanvasTexture(c); still.colorSpace = THREE.SRGBColorSpace; still.anisotropy = 16; still.wrapS = THREE.RepeatWrapping; still.repeat.x = SPAN / Math.PI / 2; stillMat = new THREE.MeshBasicMaterial({ map: still, alphaMap: new THREE.CanvasTexture(f), color: '#ffb49a', transparent: true, opacity: 0, depthWrite: false });
+  const lit = new THREE.Mesh(new THREE.CylinderGeometry(1.6025, 1.6675, 0.13, 48, 1, true, LAMP - SPAN / 2, SPAN), stillMat); lit.position.y = 1.205; lit.renderOrder = 2; root.add(lit);
   const edge = mesh(new THREE.CylinderGeometry(1.6, 1.665, 0.13, 128, 1, true), new THREE.MeshStandardMaterial({ map: dots, metalness: 0.55, roughness: 0.35 }), 0, 1.205, 0);
   platter.add(edge, mesh(cyl(1.6, 1.6, 0.012, 128), std('#c4c8c8', 1, 0.28), 0, 1.264, 0), mesh(cyl(1.5, 1.5, 0.03, 128), rubber, 0, 1.285, 0));
   } else if (spec.platter === 'glass') {
@@ -86,14 +94,25 @@ export function buildTurntable(spec: TurntableSpec): TurntableRig {
   const back = mesh(cyl(0.032, 0.032, 0.5), steel, -0.25); back.rotation.z = Math.PI / 2; const weight = mesh(cyl(0.165, 0.165, 0.24, 56), std('#b9bdbd', 1, 0.22), -0.38); weight.rotation.z = Math.PI / 2; const dial = mesh(cyl(0.155, 0.155, 0.04, 56), black, -0.235); dial.rotation.z = Math.PI / 2; arm.add(back, weight, dial);
   const head = new THREE.Group(); head.position.set(nx, 0, nz); head.rotation.y = -beta; arm.add(head);
   const collar = mesh(cyl(0.05, 0.05, 0.12), black, 0.02); collar.rotation.z = Math.PI / 2;
-  const shell = mesh(new RoundedBoxGeometry(0.5, 0.026, 0.19, 3, 0.01), black, 0.33, 0.0, 0); const cart = mesh(new RoundedBoxGeometry(0.3, 0.12, 0.17, 3, 0.02), std(spec.accent, 0, 0.35, { clearcoat: 0.6 }), 0.36, -0.07, 0);
+  // 唱头壳：开槽、两颗螺丝、四色引线
+  const ss = new THREE.Shape(); ss.moveTo(-0.24, -0.055); ss.lineTo(-0.12, -0.095); ss.lineTo(0.2, -0.095); ss.quadraticCurveTo(0.25, -0.095, 0.25, -0.05); ss.lineTo(0.25, 0.05); ss.quadraticCurveTo(0.25, 0.095, 0.2, 0.095); ss.lineTo(-0.12, 0.095); ss.lineTo(-0.24, 0.055); ss.closePath();
+  for (const q of [-0.052, 0.052]) { const sl2 = new THREE.Path(); sl2.moveTo(-0.02, q - 0.011); sl2.lineTo(0.15, q - 0.011); sl2.lineTo(0.15, q + 0.011); sl2.lineTo(-0.02, q + 0.011); sl2.closePath(); ss.holes.push(sl2); }
+  const shell = mesh(new THREE.ExtrudeGeometry(ss, { depth: 0.014, bevelEnabled: true, bevelSize: 0.005, bevelThickness: 0.005, bevelSegments: 3, curveSegments: 10 }), black, 0.33, -0.007, 0); shell.rotation.x = -Math.PI / 2;
+  for (const q of [-0.052, 0.052]) { head.add(mesh(cyl(0.02, 0.02, 0.016, 20), steel, 0.4, 0.02, q), mesh(new THREE.BoxGeometry(0.03, 0.004, 0.005), black, 0.4, 0.029, q)); }
+  const plug = std(spec.accent, 0, 0.32, { clearcoat: 0.6 }), bodyC = std('#1a1b1c', 0.1, 0.42), cart = new THREE.Group(); cart.add(mesh(new RoundedBoxGeometry(0.27, 0.05, 0.17, 3, 0.012), bodyC, 0.36, -0.04, 0), mesh(new RoundedBoxGeometry(0.2, 0.062, 0.13, 3, 0.014), bodyC, 0.34, -0.088, 0));
+  const nose = new THREE.Shape(); nose.moveTo(0, 0); nose.lineTo(0.13, 0); nose.lineTo(0.155, -0.03); nose.lineTo(0.12, -0.082); nose.lineTo(0.02, -0.088); nose.lineTo(0, -0.06); nose.closePath(); const ng = new THREE.ExtrudeGeometry(nose, { depth: 0.1, bevelEnabled: true, bevelSize: 0.006, bevelThickness: 0.006, bevelSegments: 3 }); cart.add(mesh(ng, plug, 0.375, -0.05, -0.05));
+  ['#d23b2f', '#f1f1ee', '#2f8f4e', '#3a68b8'].forEach((col, n) => { const z = (n - 1.5) * 0.034; cart.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0.07, -0.012, z * 0.6), new THREE.Vector3(0.13, -0.045 - (n % 2) * 0.012, z), new THREE.Vector3(0.18, -0.05, z * 1.1), new THREE.Vector3(0.235, -0.062, z)]), 16, 0.0065, 7), std(col, 0, 0.5))); });
   const lift = mesh(new RoundedBoxGeometry(0.2, 0.014, 0.03, 2, 0.006), steel, 0.5, 0.012, -0.17); lift.rotation.y = 1.3;
-  const cant = mesh(cyl(0.006, 0.006, 0.14, 10), steel, 0.485, -0.155, 0); cant.rotation.z = Math.PI / 2 - 0.42;
+  const cant = mesh(cyl(0.006, 0.006, 0.14, 10), steel, 0.488, -0.157, 0); cant.rotation.z = Math.PI / 2 - 0.42;
   const stylus = new THREE.Object3D(); const tip = mesh(new THREE.ConeGeometry(0.007, 0.022, 10), std('#f4f7ff', 0, 0.05), 0.52, -ARM_Y + 0.011, 0); tip.rotation.x = Math.PI; stylus.position.set(0.52, -ARM_Y, 0); head.add(collar, shell, cart, lift, cant, tip, stylus);
   const grabZone = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.42, 0.55), new THREE.MeshBasicMaterial({ visible: false })); grabZone.position.set(0.3, 0, 0); head.add(grabZone); hit(arm, 'arm');
   // 臂托
   const restA = BASE - armAngle(2.04), rd = 1.02, rx = PIVOT.x + Math.cos(restA) * rd, rz = PIVOT.z + Math.sin(restA) * rd;
   root.add(mesh(cyl(0.035, 0.045, 0.3), black, rx, 1.28, rz)); const clip = mesh(new THREE.TorusGeometry(0.052, 0.014, 10, 24, Math.PI), black, rx, armTop - 0.005, rz); clip.rotation.set(0, 0, Math.PI); root.add(clip);
+  root.add((() => { const m = contactShadow(5.9, 4.9, 0.5); m.position.x = 0.5; return m; })());
+  // 电源线和信号线：手提箱自带喇叭，只有电源线；留声机靠发条，一根都没有
+  const cables = new THREE.Group(); cables.name = 'cables'; root.add(cables);
+  for (const [x, z1, x1, t, col] of ([[1.9, -2.6, 9, 0.03, '#1a1a1a'], [2.1, -2.35, 9, 0.022, '#2b2b2b'], [2.17, -2.31, 9, 0.022, '#2b2b2b']] as const).slice(0, B === 'horn' ? 0 : B === 'case' ? 1 : 3)) cables.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(x, 0.5, -1.7), new THREE.Vector3(x + 0.05, 0.34, -2.0), new THREE.Vector3(x + 0.3, t, z1), new THREE.Vector3(x + 1.6, t, z1 + 0.35), new THREE.Vector3(x1 * 0.6, t, z1 - 0.1), new THREE.Vector3(x1, t, z1 + 0.3)]), 90, t, 10), std(col, 0, 0.6)));
   // 抬臂杆
   const cue = new THREE.Group(); cue.position.set(2.32, 1.24, -0.98); const lev = mesh(cyl(0.02, 0.02, 0.42), steel, 0, 0, 0.2); lev.rotation.x = Math.PI / 2; cue.add(lev, mesh(new THREE.SphereGeometry(0.045, 16, 12), black, 0, 0, 0.42), mesh(cyl(0.05, 0.05, 0.14), steel, 0, -0.04, 0)); const cz = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.7), new THREE.MeshBasicMaterial({ visible: false })); cz.position.z = 0.22; cue.add(cz); root.add(hit(cue, 'cue'));
   const lab2 = lab('CUE', 0.24, 0.1, 2.32, -0.42, 80, ink); void lab2;
@@ -104,8 +123,9 @@ export function buildTurntable(spec: TurntableSpec): TurntableRig {
   return {
     root, platter, stylus, hits, controls, light, armPlaneY: armTop,
     radiusFromPoint(p) { const a = Math.atan2(p.z - PIVOT.z, p.x - PIVOT.x); let t = BASE - a; if (t < -Math.PI) t += Math.PI * 2; const th = Math.min(armAngle(2.04), Math.max(armAngle(0.52), t)); return Math.sqrt(2.15 ** 2 + ARM_LEN ** 2 - 2 * 2.15 * ARM_LEN * Math.cos(th)); },
-    update(d, power, ad) {
-      platter.rotation.y = -d.angle; swing.rotation.y = -(BASE - armAngle(d.armR)); arm.rotation.z = d.lift * 0.042;
+    update(d, power, ad, ride = 0) {
+      platter.rotation.y = -d.angle; swing.rotation.y = -(BASE - armAngle(d.armR)); arm.rotation.z = d.lift * 0.042 + ride / ARM_LEN;
+      if (blur && still && stillMat) { const k = Math.min(1, Math.max(0, (d.rpm - 6) / 16)), a = strobeAngle(d.angle, d.rpm, d.time, d.speed); blur.opacity = k; stillMat.opacity = power ? k * 0.95 : 0; still.offset.x = (((LAMP - SPAN / 2 + a) / Math.PI / 2) % 1 + 1) % 1; }
       start.position.y = 1.16; cue.rotation.x = d.cueUp ? -0.35 : 0.12; pitch.position.z = 0.72 + d.pitch / 0.08 * 0.62; adaptor.visible = ad; plamp.emissiveIntensity = power && Math.abs(d.pitch) < 0.0015 ? 3 : 0;
       for (const r of spec.speeds) { lamps[r].emissiveIntensity = power && d.speed === r ? 3 : 0; speed[r].position.y = d.speed === r ? 1.147 : 1.155; }
       lamp.emissiveIntensity = power ? 3 : 0; glow.intensity = power && B === 'dj' ? 0.55 : 0;

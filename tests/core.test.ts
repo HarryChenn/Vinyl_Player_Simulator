@@ -147,3 +147,10 @@ describe('双语与直接操作', () => {
   it('提臂自动开转的机型，放回就停', () => { const d = new Deck(); d.groove = g; d.autoStart = true; d.grab(); run(d, 0.5); d.drag(1.5); expect(d.motor).toBe(true); d.drag(2); d.release(); expect(d.motor).toBe(false); });
   it('手按住唱片，唱盘停住，松开继续', () => { const d = new Deck(); d.motor = true; run(d, 2); d.touch(true); run(d, 1); expect(d.rpm).toBe(0); d.touch(false); run(d, 2); expect(d.rpm).toBeCloseTo(100 / 3, 3); });
 });
+
+import { strobeAngle } from '../src/audio/deck';
+it('频闪：转速准时 180 点那排不动，音高偏了就漂', () => {
+  const drift = (pitch: number, speed: 33 | 45) => { const d = new Deck(); d.speed = speed; d.pitch = pitch; d.motor = true; run2(d, 4); const pat = () => { const x = strobeAngle(d.angle, d.rpm, d.time, speed) * 180 / Math.PI / 2; return x - Math.floor(x); }; const a = pat(); run2(d, 0.35); const e = Math.abs(pat() - a); return Math.min(e, 1 - e); };
+  const run2 = (d: Deck, s: number) => { for (let i = 0; i < Math.round(s * 60); i++) d.step(1 / 60); };
+  expect(drift(0, 33)).toBeLessThan(0.02); expect(drift(0, 45)).toBeLessThan(0.02); expect(drift(0.01, 33)).toBeGreaterThan(0.1);
+});

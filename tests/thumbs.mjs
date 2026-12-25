@@ -6,7 +6,7 @@ await page.goto(srv.resolvedUrls.local[0] + '?debug#/play/demo/night-tram/night-
 for (const id of ['direct', 'walnut', 'glass', 'case', 'auto', 'horn']) {
   const u = await page.evaluate(id => {
     const s = window.stage; cancelAnimationFrame(s.raf); s.raf = 0; s.setTurntable(id); s.scene.background.set('#f5f5f3'); for (const o of s.scene.children) if (o.isMesh || o === s.sleeve || o === s.inner || o === s.record) o.visible = false;
-    s.rig.update(s.deck, true, false); const tall = id === 'horn' || id === 'case'; s.cam.fov = 24; s.cam.updateProjectionMatrix(); s.cam.position.set(-2.6, tall ? 7.2 : 7.4, 11.5); s.cam.lookAt(0.5, id === 'horn' ? 1.75 : id === 'case' ? 1.55 : 0.6, 0); if (tall) { s.cam.fov = id === 'horn' ? 32 : 30; s.cam.updateProjectionMatrix(); }
+    s.rig.root.getObjectByName('cables').visible = false; s.rig.update(s.deck, true, false); const tall = id === 'horn' || id === 'case'; s.cam.fov = 24; s.cam.updateProjectionMatrix(); s.cam.position.set(-2.6, tall ? 7.2 : 7.4, 11.5); s.cam.lookAt(0.5, id === 'horn' ? 1.75 : id === 'case' ? 1.55 : 0.6, 0); if (tall) { s.cam.fov = id === 'horn' ? 32 : 30; s.cam.updateProjectionMatrix(); }
     s.r.render(s.scene, s.cam); return s.r.domElement.toDataURL('image/webp', 0.86);
   }, id);
   (await import('node:fs')).writeFileSync(`src/ui/tt/${id}.webp`, Buffer.from(u.split(',')[1], 'base64'));

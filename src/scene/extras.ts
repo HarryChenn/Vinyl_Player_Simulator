@@ -28,3 +28,21 @@ export function scratchTexture(seed: string): THREE.Texture {
   for (let i = 0; i < 46; i++) { const a = R() * 7, r = 190 + R() * 300, b = a + (R() - 0.5) * 0.9, q = 190 + R() * 310, m = (a + b) / 2, k = (r + q) / 2 * (1.02 + R() * 0.12); g.strokeStyle = `rgba(235,235,235,${0.08 + R() * 0.3})`; g.lineWidth = 0.4 + R() ** 3 * 1.6; g.beginPath(); g.moveTo(Math.cos(a) * r, Math.sin(a) * r); g.quadraticCurveTo(Math.cos(m) * k, Math.sin(m) * k, Math.cos(b) * q, Math.sin(b) * q); g.stroke(); }
   return canvasTex(c);
 }
+
+/** 纸：纤维、边缘泛黄、唱片压出的圆痕。返回颜色和凹凸两张图 */
+export function paperMaps(color: string, seed: string, ringR: number): { map: THREE.Texture; bump: THREE.Texture } {
+  const N = 1024, [c, g] = canvas(N), [d, h] = canvas(N), R = rng('paper' + seed), dark = lum(color) < 0.3; g.fillStyle = color; g.fillRect(0, 0, N, N); h.fillStyle = '#808080'; h.fillRect(0, 0, N, N);
+  for (let i = 0; i < 5200; i++) { const x = R() * N, y = R() * N, a = R() * 7, l = 3 + R() * 13, w = R() < 0.5, k = (dark ? 0.05 : 0.07) * R(); g.strokeStyle = w ? `rgba(255,255,255,${k})` : `rgba(60,40,20,${k})`; g.lineWidth = 0.6 + R(); g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
+  for (let i = 0; i < 26; i++) { const x = R() * N, y = R() * N, r = 60 + R() * 190, q = h.createRadialGradient(x, y, 0, x, y, r), v = R() < 0.5 ? 255 : 0; q.addColorStop(0, `rgba(${v},${v},${v},.13)`); q.addColorStop(1, `rgba(${v},${v},${v},0)`); h.fillStyle = q; h.fillRect(0, 0, N, N); }
+  const e = g.createRadialGradient(N / 2, N / 2, N * 0.42, N / 2, N / 2, N * 0.72); e.addColorStop(0, 'rgba(120,80,30,0)'); e.addColorStop(1, dark ? 'rgba(0,0,0,.25)' : 'rgba(120,80,30,.2)'); g.fillStyle = e; g.fillRect(0, 0, N, N);
+  for (const [w, k] of [[16, 0.05], [7, 0.07], [2, 0.1]]) { g.strokeStyle = `rgba(70,45,20,${k * 0.55})`; g.lineWidth = w; g.beginPath(); g.arc(N / 2, N / 2, ringR * N, 0, 7); g.stroke(); h.strokeStyle = `rgba(255,255,255,${k * 5})`; h.lineWidth = w * 1.4; h.beginPath(); h.arc(N / 2, N / 2, ringR * N, 0, 7); h.stroke(); }
+  // 两侧的糊边
+  for (const y of [26, N - 26]) { g.fillStyle = 'rgba(60,40,20,.1)'; g.fillRect(0, y, N, 2); h.fillStyle = 'rgba(255,255,255,.5)'; h.fillRect(0, y < N / 2 ? 0 : y, N, 26); }
+  const bump = new THREE.CanvasTexture(d); return { map: canvasTex(c), bump };
+}
+/** 物体压在桌面上的一圈暗影 */
+export function contactShadow(w: number, d: number, strength: number): THREE.Mesh {
+  const [c, g] = canvas(256), im = g.createImageData(256, 256), s = (x: number, a: number) => { const t = Math.min(1, Math.max(0, x / a)); return t * t * (3 - 2 * t); };
+  for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) im.data[(y * 256 + x) * 4 + 3] = 255 * strength * s(Math.min(x, 255 - x), 62) * s(Math.min(y, 255 - y), 62);
+  g.putImageData(im, 0, 0); const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.y = 0.004; m.renderOrder = 1; return m;
+}

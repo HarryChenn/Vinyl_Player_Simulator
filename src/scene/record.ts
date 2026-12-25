@@ -26,7 +26,7 @@ export function buildRecord(a: Album, p: Pressing, discIndex: number, grooves: [
     const side = p.sides[discIndex * 2 + k], face = new THREE.Group(), prof = grooveProfile(grooves[k], p.id + k);
     const mat = new THREE.MeshPhysicalMaterial({ map: vinyl, roughness: 1, roughnessMap: data1D(prof.rough, prof.n), normalMap: data1D(prof.normal, prof.n), anisotropy: 0.92, anisotropyRotation: Math.PI / 2, clearcoat: 0.25, clearcoatRoughness: 0.18, transparent: see, depthWrite: !see || k === 0, envMapIntensity: 1.1 });
     if (L.style === 'glow') { mat.emissive.set('#8dff7a'); mat.emissiveMap = mat.roughnessMap; mat.emissiveIntensity = 0.12; glows.push(mat); }
-    const ring = new THREE.Mesh(polarRing(D.label, D.radius - 0.012, thick, thick, D.radius), mat), bead = new THREE.Mesh(polarRing(D.radius - 0.012, D.radius, thick, 0, D.radius), new THREE.MeshPhysicalMaterial({ map: vinyl, roughness: 0.2, clearcoat: 0.6, transparent: see, side: THREE.DoubleSide }));
+    const ring = new THREE.Mesh(polarRing(D.label, D.radius - 0.012, thick, thick, D.radius), mat), bead = new THREE.Mesh(polarRing(D.radius - 0.012, D.radius, thick, 0, D.radius), new THREE.MeshPhysicalMaterial({ map: vinyl, roughness: 0.2, clearcoat: 0.6, transparent: see, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2 }));
     ring.castShadow = !see || L.opacity > 0.5; ring.receiveShadow = true; ring.renderOrder = 2;
     const lab = new THREE.Mesh(polarRing(hole, D.label, thick + 0.0012, thick + 0.0012, D.label, 96), new THREE.MeshStandardMaterial({ roughness: 0.78 }));
     if (side) { const t = canvasTex(drawLabel(a, p, side, discIndex * 2 + k)); t.channel = 1; (lab.material as THREE.MeshStandardMaterial).map = t; }

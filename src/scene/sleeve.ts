@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Album, Pressing } from '../catalog/types';
 import { DIMS } from '../audio/groove';
 import { canvasTex } from './record';
-import { obiCanvas, wearTexture } from './extras';
+import { obiCanvas, paperMaps, wearTexture } from './extras';
 import { canvas, drawBack, drawCover, FONT, lum } from './art';
 
 const paper = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ roughness: 0.62, ...o });
@@ -52,8 +52,9 @@ export function buildInner(p: Pressing, a: Album) {
   const color = { white: '#f3f1ec', kraft: '#c6a77a', black: '#1b1b1d', printed: '#ffffff' }[p.inner], s = new THREE.Shape();
   const h = w / 2; s.moveTo(-h, -h); s.lineTo(h, -h); s.lineTo(h, h); s.lineTo(-h, h); s.closePath();
   if (hole) s.holes.push(new THREE.Path().absarc(0, 0, lr * 0.98, 0, Math.PI * 2, true));
-  const geo = new THREE.ShapeGeometry(s, 48); let map: THREE.Texture | undefined;
-  if (!hole) { const uv = geo.attributes.uv, ps = geo.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, ps.getX(i) / w + 0.5, ps.getY(i) / w + 0.5); const [c, g] = canvas(1024); drawCover(g, 1024, a, true); g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(0, 0, 1024, 1024); g.fillStyle = '#1b1b1b'; g.font = `700 40px ${FONT}`; p.sides.flatMap(x => x.tracks).slice(0, 14).forEach((t, i) => g.fillText(t.title, 80, 130 + i * 62)); map = canvasTex(c); }
-  for (const z of [-0.0145, 0.0145]) { const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, map, roughness: 0.86, side: THREE.DoubleSide })); m.position.z = z; m.castShadow = m.receiveShadow = true; root.add(m); }
+  const geo = new THREE.ShapeGeometry(s, 48), uv = geo.attributes.uv, ps = geo.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, ps.getX(i) / w + 0.5, ps.getY(i) / w + 0.5);
+  const pm = paperMaps(color, p.id, DIMS[p.size].radius / w); let map = pm.map;
+  if (!hole) { map.dispose(); const [c, g] = canvas(1024); drawCover(g, 1024, a, true); g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(0, 0, 1024, 1024); g.fillStyle = '#1b1b1b'; g.font = `700 40px ${FONT}`; p.sides.flatMap(x => x.tracks).slice(0, 14).forEach((t, i) => g.fillText(t.title, 80, 130 + i * 62)); map = canvasTex(c); }
+  for (const z of [-0.0145, 0.0145]) { const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map, bumpMap: pm.bump, bumpScale: 1.6, roughness: 0.86, side: THREE.DoubleSide })); m.position.z = z; m.castShadow = m.receiveShadow = true; root.add(m); }
   const sp = new THREE.Mesh(new THREE.PlaneGeometry(0.029, w), new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide })); sp.rotation.y = Math.PI / 2; sp.position.x = -h; root.add(sp); root.userData = { w }; return root;
 }

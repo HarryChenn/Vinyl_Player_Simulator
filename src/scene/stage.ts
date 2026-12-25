@@ -11,7 +11,7 @@ import { buildTurntable, Y0, type TurntableRig } from './turntable';
 import { L } from '../i18n';
 import { CARTRIDGES } from '../audio/cartridges';
 import { savedTurntable, saveTurntable, TURNTABLES, type TurntableSpec } from './turntables';
-import { WORN } from './extras';
+import { contactShadow, WORN } from './extras';
 import { HELD, ritualPose, WALL_Z } from './ritual';
 import { canvas, loadArtFont } from './art';
 
@@ -48,7 +48,7 @@ export class Stage {
   }
 
   private spec: TurntableSpec; private dark = 0; private darkGoal = 0; private lamps: [THREE.Light, number][] = []; 
-  private tune() { const s = this.spec, d = this.deck; d.up = s.up; d.brake = s.down; d.autoReturn = s.autoReturn; d.autoStart = s.autoStart; this.audio.cart = CARTRIDGES[s.cart]; if (!s.pitch) d.pitch = 0; if (!s.speeds.includes(d.speed)) d.speed = s.speeds[0]; this.audio.voice = { wow: s.wow, rumble: s.rumble, hi: s.hi, lo: s.lo }; }
+  private tune() { const s = this.spec, d = this.deck; d.up = s.up; d.brake = s.down; d.autoReturn = s.autoReturn; d.autoStart = s.autoStart; this.audio.cart = CARTRIDGES[s.cart]; this.audio.mains = s.body !== 'horn'; if (!s.pitch) d.pitch = 0; if (!s.speeds.includes(d.speed)) d.speed = s.speeds[0]; this.audio.voice = { wow: s.wow, rumble: s.rumble, hi: s.hi, lo: s.lo }; }
   setTurntable(id: string) {
     const s = TURNTABLES.find(t => t.id === id); if (!s || s === this.spec) return; if (!this.needleClear) { this.deck.park(); this.say(L('唱臂正在归位，再点一次换唱机', 'Returning the arm. Tap again to switch.')); return; }
     disposeTree(this.rig.root); this.spec = s; saveTurntable(id); this.rig = buildTurntable(s); this.scene.add(this.rig.root); this.deck.motor = false; this.deck.armR = REST_R; this.deck.cueUp = true; this.tune(); this.emit();
@@ -64,17 +64,23 @@ export class Stage {
     const s = this.scene; s.background = new THREE.Color('#dddbd5');
     // 反射环境：几条柔光箱，黑胶的高光全靠它
     const env = new THREE.Scene(); env.background = new THREE.Color('#2a2a29'); const box = (x: number, y: number, z: number, w: number, h: number, v: number, c = '#ffffff') => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(v), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); env.add(m); };
-    box(-7, 6, 3, 4, 7, 9, '#fff3e0'); box(6, 7, -4, 6, 2, 5, '#dfeaff'); box(0, 9, 0, 5, 5, 1.6); box(3, 3, 9, 8, 3, 0.9, '#ffe9cf'); box(0, -6, 0, 16, 16, 0.25, '#8a5b34');
+    box(-7, 6, 3, 4, 7, 9, '#fff3e0'); box(6, 7, -4, 6, 2, 5, '#dfeaff'); box(0, 9, 0, 5, 5, 0.75); box(3, 3, 9, 8, 3, 0.9, '#ffe9cf'); box(0, -6, 0, 16, 16, 0.25, '#8a5b34');
     const pm = new THREE.PMREMGenerator(this.r); s.environment = pm.fromScene(env, 0.02).texture; s.environmentIntensity = 0.62; pm.dispose();
     // 橡木桌面
     const [c, g] = canvas(2048, 1024), R = rng('oak'); g.fillStyle = '#bda78c'; g.fillRect(0, 0, 2048, 1024);
     for (let b = 0; b < 5; b++) { const y0 = b * 205; g.fillStyle = `rgba(${R() < 0.5 ? '120,84,52' : '214,198,176'},${0.05 + R() * 0.12})`; g.fillRect(0, y0, 2048, 205); for (let i = 0; i < 90; i++) { const y = y0 + R() * 205, amp = 2 + R() * 7, f = 0.002 + R() * 0.003, ph = R() * 9; g.strokeStyle = `rgba(104,82,60,${0.03 + R() * 0.12})`; g.lineWidth = 0.6 + R() * 2.2; g.beginPath(); for (let x = 0; x <= 2048; x += 32) g.lineTo(x, y + Math.sin(x * f + ph) * amp); g.stroke(); } g.fillStyle = 'rgba(80,52,30,.4)'; g.fillRect(0, y0, 2048, 2); }
     const wood = canvasTex(c); wood.wrapS = wood.wrapT = THREE.MirroredRepeatWrapping; wood.repeat.set(2.7, 2.4);
     const table = new THREE.Mesh(new THREE.PlaneGeometry(44, 26), new THREE.MeshPhysicalMaterial({ map: wood, roughness: 0.5, clearcoat: 0.12, clearcoatRoughness: 0.5 })); table.rotation.x = -Math.PI / 2; table.position.z = WALL_Z + 13; table.receiveShadow = true;
-    const wall = new THREE.Mesh(new THREE.PlaneGeometry(40, 18), new THREE.MeshStandardMaterial({ color: '#cfd1d2', roughness: 0.95 })); wall.position.set(0, 9, WALL_Z); wall.receiveShadow = true; s.add(table, wall);
-    const key = new THREE.DirectionalLight('#fff3e4', 2.3); key.position.set(-6, 8.5, 5); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -8, right: 8, top: 7, bottom: -5, near: 1, far: 24 }); key.shadow.radius = 5; key.shadow.bias = -0.0004; key.shadow.normalBias = 0.012; const hemi = new THREE.HemisphereLight('#dfe9e4', '#9a8f84', 0.6); s.add(key, hemi); this.lamps.push([key, 2.3], [hemi, 0.6]);
+    const wall = new THREE.Mesh(new THREE.PlaneGeometry(40, 18), new THREE.MeshStandardMaterial({ map: this.plaster(), roughness: 0.95 })); wall.position.set(0, 9, WALL_Z); wall.receiveShadow = true; s.add(table, wall);
+    const key = new THREE.DirectionalLight('#fff3e4', 2.3); key.position.set(-6, 8.5, 5); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -8, right: 8, top: 7, bottom: -5, near: 1, far: 24 }); key.shadow.radius = 5; key.shadow.bias = -0.0009; key.shadow.normalBias = 0.016; const hemi = new THREE.HemisphereLight('#dfe9e4', '#9a8f84', 0.6); s.add(key, hemi); this.lamps.push([key, 2.3], [hemi, 0.6]);
     const fill = new THREE.DirectionalLight('#eef3f0', 0.95); fill.position.set(1.5, 4, 10); s.add(fill); this.lamps.push([fill, 0.95]);
     const spot = new THREE.SpotLight('#ffeedb', 26, 16, 0.55, 0.9, 1.7); spot.position.set(3.5, 7, -1.5); spot.target.position.set(0.6, 1, 0); s.add(spot, spot.target); this.lamps.push([spot, 26]);
+  }
+
+  /** 墙：靠桌面处稍暗 */
+  private plaster() {
+    const [c, g] = canvas(16, 1024), q = g.createLinearGradient(0, 0, 0, 1024); q.addColorStop(0, '#c4c6c7'); q.addColorStop(0.7, '#d2d4d4'); q.addColorStop(0.93, '#cccdcc'); q.addColorStop(1, '#a9a7a2'); g.fillStyle = q; g.fillRect(0, 0, 1024, 1024);
+    return canvasTex(c);
   }
 
   // ---------- 装载 ----------
@@ -239,25 +245,43 @@ export class Stage {
   };
   /** 按小步推进，掉帧时动作仍走真实时间；测试也用它快进 */
   warp(sec: number) { for (let left = sec; left > 1e-6; left -= 1 / 30) this.step(Math.min(left, 1 / 30)); }
+  /** 手里东西的惯性：只影响画面，停手就回正，不参与位姿计算 */
+  private lean = new THREE.Vector2(); private lastP = new THREE.Vector3(); private blobs: THREE.Mesh[] = [];
+  private carry(o: THREE.Object3D, dt: number, on: boolean) {
+    const vx = on && dt > 0 ? (o.position.x - this.lastP.x) / dt : 0, vy = on && dt > 0 ? (o.position.y - this.lastP.y) / dt : 0; this.lastP.copy(o.position); if (this.calm) return;
+    const cl = (v: number) => Math.min(0.16, Math.max(-0.16, v)), e = 1 - Math.exp(-dt * 9); this.lean.x += (cl(-vy * 0.035) - this.lean.x) * e; this.lean.y += (cl(vx * 0.03) - this.lean.y) * e;
+    o.quaternion.premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(this.lean.x, this.lean.y, -this.lean.y * 0.35)));
+  }
+  /** 靠墙的封套和内袋脚下的暗影 */
+  private ground() { if (!this.blobs.length) { this.blobs = [contactShadow(3.5, 0.9, 0.5), contactShadow(3.5, 0.9, 0.4)]; this.scene.add(...this.blobs); } [this.sleeve!, this.inner!].forEach((o, i) => { const b = this.blobs[i], h = o.position.y - DIMS[this.pressing!.size].radius, k = Math.max(0, 1 - Math.abs(h) * 2.5); b.visible = k > 0.01 && o.position.z < 0; b.scale.x = (o.userData.w as number) / 3.05; b.position.set(o.position.x, 0.005, o.position.z + 0.12); (b.material as THREE.MeshBasicMaterial).opacity = k; }); }
   private step(dt: number) {
-    const was = this.T;
+    const was = this.T, wasRest = this.deck.atRest, wasCue = this.deck.cueUp;
     if (!this.drag || !['inner', 'disc'].includes(this.drag.id) || !this.drag.moved || this.deck.hand) { const d = this.Tgoal - this.T, v = dt / (this.calm ? 0.15 : this.T > 2 ? 1.9 : this.T > 1 ? 1.8 : 1.25); this.T = Math.abs(d) <= v ? this.Tgoal : this.T + Math.sign(d) * v; }
     const fd = this.flipGoal - this.flip; this.flip = Math.abs(fd) < 0.004 ? this.flipGoal : this.flip + Math.sign(fd) * Math.min(Math.abs(fd), Math.max(0.12, Math.min(3.4, Math.abs(fd) * 3.4)) * dt);
     this.gate += (this.gateGoal - this.gate) * (1 - Math.exp(-dt * 5)); if (this.drag?.id !== 'sleeve' || !this.drag.moved) { this.yaw += (this.yawGoal - this.yaw) * (1 - Math.exp(-dt * 7)); this.pitchA += (this.pitchGoal - this.pitchA) * (1 - Math.exp(-dt * 7)); }
     for (let left = dt; left > 0; left -= 1 / 60) this.deck.step(Math.min(left, 1 / 60));
-    const settled = this.T >= 3 && this.flip === this.flipGoal && !!this.record; if (settled && !this.deck.groove && this.pressing && this.Tgoal === 3) this.seat(); if (was < 3 && this.T >= 3) this.audio.click();
+    const settled = this.T >= 3 && this.flip === this.flipGoal && !!this.record; if (settled && !this.deck.groove && this.pressing && this.Tgoal === 3) this.seat(); if (was < 3 && this.T >= 3) this.audio.seat();
+    if (!wasRest && this.deck.atRest) this.audio.rest(); if (wasCue !== this.deck.cueUp && !this.deck.held && this.T >= 3) this.audio.lever();
+    // 内袋蹭着硬封套，唱片蹭着薄纸；抽出来以后就没声了
+    const v = Math.abs(this.T - was) / dt, t = this.T; this.audio.slide(t > 0.02 && t < 0.98 ? v : t > 1 && t < 1.62 ? v * 0.8 : 0, t < 1 ? 0.25 : 0.8);
     this.dark += (this.darkGoal - this.dark) * (1 - Math.exp(-dt * 3.5));
     this.audio.tick(this.deck);
-    const onP = this.T >= 3; this.rig.update(this.deck, this.power, !!this.pressing?.largeHole);
+    const onP = this.T >= 3;
     if (this.sleeve && this.inner && this.record && this.pressing) {
       const q = ritualPose({ T: Math.max(this.T, PEEK * (1 - this.gate) * Math.max(0, Math.cos(this.yaw))), flip: this.flip, gate: this.gate, yaw: this.yaw, pitch: this.pitchA, platter: this.deck.angle, size: this.pressing.size, aspect: this.cam.aspect });
       for (const [o, k] of [[this.sleeve, q.sleeve], [this.inner, q.inner], [this.record, q.disc]] as const) { o.position.copy(k.p); o.quaternion.copy(k.q); }
       if (onP) this.record.position.y = Y0 + (this.record.userData.half as number) + Math.abs(Math.sin(this.flip)) * DIMS[this.pressing.size].radius * 1.05;
       if (onP && this.flip === this.flipGoal) this.record.rotateX(WORN[this.audio.grade] * 0.007 + 0.0006);
+      const T = this.T; this.carry(this.record, dt, T >= 1.9 && T < 2.7); this.ground();
       this.sleeve.updateMatrixWorld(); this.mood();
       const f = this.sleeve.userData.flap as THREE.Object3D | null; if (f) f.rotation.y = -this.gate * (Math.PI - 0.12);
     }
-    this.camera(dt); this.msgT -= dt; if (this.msgT < 0) this.message = ''; this.emitT -= dt; if (this.emitT < 0) { this.emitT = 0.1; this.emit(); }
+    this.rig.update(this.deck, this.power, !!this.pressing?.largeHole, this.ride()); this.camera(dt); this.msgT -= dt; if (this.msgT < 0) this.message = ''; this.emitT -= dt; if (this.emitT < 0) { this.emitT = 0.1; this.emit(); }
+  }
+  /** 盘面不会绝对平：算出针尖处的高低，唱臂随它起伏 */
+  private ride() {
+    if (this.T < 3 || !this.record || this.flip !== this.flipGoal || this.deck.lift > 0.6) return 0; const n = new THREE.Vector3(0, 1, 0).applyQuaternion(this.record.quaternion), p = this.rig.stylus.getWorldPosition(new THREE.Vector3()), k = Math.sign(n.y) || 1; if (Math.abs(n.y) < 0.9) return 0;
+    return -(n.x * p.x + n.z * p.z) / n.y * (1 - this.deck.lift) * Math.abs(k);
   }
   private mood() {
     const d = this.dark; for (const [l, v] of this.lamps) l.intensity = v * (1 - d * 0.965); this.scene.environmentIntensity = 0.62 * (1 - d * 0.9); (this.scene.background as THREE.Color).set('#dddbd5').lerp(new THREE.Color('#0d0e10'), d);

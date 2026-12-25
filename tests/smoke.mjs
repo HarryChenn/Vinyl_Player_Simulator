@@ -11,6 +11,7 @@ const ctx = await b.newContext({ viewport: { width: 760, height: 480 }, locale: 
 const shot = n => page.screenshot({ path: `${out}/${part ?? ''}-${n}.png` }), ck = (c, m) => { if (!c) throw new Error('失败：' + m); console.log('✓', part, m); };
 const st = (f, a) => page.evaluate(f, a), until = (f, t = 25000) => page.waitForFunction(f, null, { timeout: t, polling: 150 });
 const at = n => st(n => window.stage.spotOf(n), n), drag = async ([x, y], dx, dy) => { await page.mouse.move(x, y); await page.mouse.down(); for (let i = 1; i <= 6; i++) await page.mouse.move(x + dx * i / 6, y + dy * i / 6); await page.waitForTimeout(150); await page.mouse.up(); };
+const loud = ms => page.evaluate(async ms => { const n = window.stage.audio.analyser; if (!n) return 0; const d = new Float32Array(n.fftSize); let m = 0; for (const end = performance.now() + ms; performance.now() < end;) { n.getFloatTimeDomainData(d); m = Math.max(m, Math.hypot(...d) / Math.sqrt(d.length)); await new Promise(r => setTimeout(r, 25)); } return m; }, ms);
 const settle = async () => { await until(() => window.stage.T === window.stage.Tgoal && window.stage.flip === window.stage.flipGoal); await st(() => window.stage.warp(2)); };
 const open = async h => { await page.goto(url + '?debug#' + h); page.setDefaultTimeout(25000); await until(() => !!window.stage?.sleeve && !!document.querySelector('.deck .go')); await settle(); };
 const PARTS = {
@@ -27,6 +28,7 @@ const PARTS = {
   await drag(await at('pull'), 260, 0); await settle(); ck(await st(() => window.stage.T) >= 1, '从封套口拖出内袋'); if (await st(() => window.stage.T) < 2) { await drag(await at('take'), 110, 0); await settle(); } ck(await st(() => window.stage.T) === 2, '抽出唱片');
   await drag(await at('seat'), 200, 0); await settle(); ck(await st(() => window.stage.side) === 1, '左右拖翻到 B 面'); await drag(await at('seat'), -200, 0); await settle(); ck(await st(() => window.stage.side) === 0, '翻回 A 面');
   await drag(await at('seat'), 0, 150); await until(() => window.stage.T >= 3); await settle(); ck(true, '往下拖放上唱盘');
+  await page.waitForTimeout(600); const quiet = await loud(500); await st(() => void window.stage.goto(2)); await until(() => window.stage.T === 2); await st(() => void window.stage.goto(0)); const slide = await loud(1800); await until(() => window.stage.T === 0); ck(slide > 0.002 && slide > quiet * 3, `装回时有纸的摩擦声，静止时没有（${slide.toFixed(4)} / ${quiet.toFixed(4)}）`);
   await st(() => void window.stage.putAway()); await until(() => window.stage.T === 0); ck(true, '收回封套');
  },
  async play() {
@@ -34,6 +36,7 @@ const PARTS = {
   await page.mouse.click(...await at('start')); await until(() => window.stage.deck.rpm > 33); ck(true, '点唱机上的启动键');
   const a = await at('arm'); await page.mouse.move(...a); await page.mouse.down(); await until(() => window.stage.deck.lift > 0.9); let n = 0; while (await st(() => window.stage.deck.armR) > 1.35 && n++ < 60) { await page.mouse.move(a[0] - n * 4, a[1]); await page.waitForTimeout(40); }
   await until(() => document.querySelector('.tag.show')?.textContent.includes('A1')); await shot('arm'); await page.mouse.up(); await until(() => window.stage.deck.down && window.stage.deck.spot.zone === 'track'); ck(true, '拖唱针到唱片上，松手落针');
+  const rides = await st(() => { const s = window.stage, v = []; for (let i = 0; i < 60; i++) { s.warp(1 / 30); v.push(s.ride()); } return [Math.min(...v), Math.max(...v)]; }); ck(rides[1] - rides[0] > 0.0005 && rides[1] - rides[0] < 0.03, `唱臂随盘面起伏（${((rides[1] - rides[0]) * 100).toFixed(2)} mm）`);
   const rms = await page.evaluate(async () => { const n = window.stage.audio.analyser, d = new Float32Array(n.fftSize); let m = 0; for (let i = 0; i < 25; i++) { n.getFloatTimeDomainData(d); m = Math.max(m, Math.hypot(...d) / Math.sqrt(d.length)); await new Promise(r => setTimeout(r, 100)); } return m; }); ck(rms > 0.01, `有声音输出（RMS ${rms.toFixed(3)}）`);
   await page.mouse.move(300, 200); await st(() => { const s = window.stage; const v = s.record.position.clone(); v.x -= 0.9; v.project(s.cam); window.P = [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }); const q = await st(() => window.P); await page.mouse.move(...q); await page.mouse.down(); await until(() => window.stage.deck.rpm < 1); await page.mouse.up(); await until(() => window.stage.deck.rpm > 33); ck(true, '手按住唱片停转，松开继续');
   await page.mouse.click(...await at('lever')); await until(() => window.stage.deck.lift > 0.9); ck(true, '点抬臂杆抬针');

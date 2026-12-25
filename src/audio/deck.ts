@@ -7,12 +7,16 @@ export const armAngle = (r: number) => Math.acos((PIVOT_DIST ** 2 + ARM_LEN ** 2
 export const armRadius = (a: number) => Math.sqrt(PIVOT_DIST ** 2 + ARM_LEN ** 2 - 2 * PIVOT_DIST * ARM_LEN * Math.cos(a));
 export const RPM_VALUE: Record<Rpm, number> = { 33: 100 / 3, 45: 45, 78: 78 };
 
+/** 频闪灯每闪一次照到的盘面角度：转速准时 180 点那一排看起来不动 */
+export const STROBE_DOTS = 180;
+export function strobeAngle(angle: number, rpm: number, time: number, speed: Rpm) { const hz = STROBE_DOTS * RPM_VALUE[speed] / 60; return angle - rpm / 60 * Math.PI * 2 * (time % (1 / hz)); }
+
 type ArmJob = { r: number; lower: boolean };
 
 /** 唱机状态与物理，不依赖 DOM 或 Three */
 export class Deck {
   motor = false; speed: Rpm = 33; pitch = 0;
-  rpm = 0; angle = 0;
+  rpm = 0; angle = 0; time = 0;
   /** 针尖到主轴的距离 */
   armR = REST_R;
   /** 0 = 针在槽里，1 = 完全抬起 */
@@ -56,7 +60,7 @@ export class Deck {
     // 直驱电机：约 0.7 秒到速，刹车略慢
     const acc = (this.hand ? 260 : this.motor ? this.up : this.brake) * dt, d = target - this.rpm;
     this.rpm = Math.abs(d) <= acc ? target : this.rpm + Math.sign(d) * acc;
-    this.angle = (this.angle + (this.rpm / 60) * Math.PI * 2 * dt) % (Math.PI * 2);
+    this.time += dt; this.angle = (this.angle + (this.rpm / 60) * Math.PI * 2 * dt) % (Math.PI * 2);
 
     const wasUp = this.lift >= 0.02;
     const up = this.cueUp || this.held || !this.overDisc;

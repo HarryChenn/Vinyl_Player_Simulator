@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { Album } from './types';
 import t2s from './t2s.json';
-import { folder, inYears, split } from './words';
+import { folder, inYears, split, tongues } from './words';
 import { own } from '../again';
 /** “全部唱片”的目录，由 tools/fetch-index.mjs 生成：只有名字、年份、流派和编号，按拥有的人数排。版本、曲目、封面在打开时才取。 */
 export type Row = [id: number, title: string, artist: string, year: number, genres: number, mb: string];
@@ -50,7 +50,7 @@ export function addCovers(l: [id: string, url: string][]) { let n = 0; for (cons
 export function adopt(l: Album[], list = state.list): Album[] {
   const byMb = new Map(list.flatMap(e => e.a.mb ? [[e.a.mb, e.a] as const] : [])), near = new Map<string, Entry[]>(), tight = (s: string) => fold(s).replace(/ /g, '');
   const rows = (a: Album) => { const k = `${a.artist}/${a.alias ?? ''}`; let r = near.get(k); if (!r) { const names = [a.artist, ...(a.alias ?? '').split(' / ')].map(fold).filter(Boolean); near.set(k, r = list.filter(e => !e.a.mb && names.some(n => (e.key ||= fold(`${e.a.artist} ${e.a.title}`)).includes(n)))); } return r; };
-  return [...new Set(l.map(a => { const same = byId.get(a.id) ?? byMb.get(a.mb ?? ''); if (same || a.source === 'discogs') return same ?? a; const t = tight(a.title), e = rows(a).find(e => e.a.title.split(' = ').some(x => tight(x) === t)); if (!e) return a; e.a.mb = a.mb; e.a.coverUrl = a.coverUrl; return e.a; }))];
+  return [...new Set(l.map(a => { const same = byId.get(a.id) ?? byMb.get(a.mb ?? ''); if (same || a.source === 'discogs') return same ?? a; const t = tight(a.title), e = rows(a).find(e => tongues(e.a.title).some(x => tight(x) === t)); if (!e) return a; e.a.mb = a.mb; e.a.coverUrl = a.coverUrl; return e.a; }))];
 }
 /** 从分片名单里搜到的，记下来，点开时马上有名字 */
 export const keep = (l: Entry[]) => { for (const e of l) { const a = byId.get(e.a.id); if (a) e.a = a; else byId.set(e.a.id, e.a); } return l; };

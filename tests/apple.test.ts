@@ -3,6 +3,7 @@ import type { Album, Pressing } from '../src/catalog/types';
 import { albumFromApple, loadPreviews, shopsOf, untitled } from '../src/catalog/apple';
 import { findMusicBrainz } from '../src/catalog/musicbrainz';
 import { blank } from '../src/catalog/guess';
+import { tongues } from '../src/catalog/words';
 // 用户报的那张：资料上写罗马字，Apple 只有日本区有，艺人名写日文
 const side = (name: string, ...t: string[]) => ({ name, tracks: t.map((title, i) => ({ id: name + i, title, duration: 200 })) });
 const pr = (country: string, ...sides: Pressing['sides']) => ({ id: '1', country, sides, year: '', assumed: [] }) as unknown as Pressing;
@@ -23,6 +24,19 @@ describe('试听找对店、认对人', () => {
   it('整张里没有的歌，去艺人别的专辑里找；别人的同名歌不要', async () => {
     serve((p, q) => p === '/lookup' ? [song('One', 'Album', 'Band')] : q.get('entity') === 'song' ? [song('Two', 'Album', 'Cover Band Two'.replace('Band', 'Group')), song('Two', 'Hits', 'Band'), song('Three', 'X', 'Nobody')] : [row('Album', 'Band')]);
     expect((await loadPreviews(al('Album', 'Band', pr('US')), pr('US', side('A', 'One', 'Two', 'Three')))).urls).toEqual(['u:One', 'u:Two', undefined]);
+  });
+  it('双语名的等号少一边空格也拆得开；有日文写法就按日文名找', async () => {
+    expect(['A = B', 'A =乙', '甲= B', 'X\u200b =\u200b Y', '4x4=12', '= (Equals)', '= 1', 'Plain'].map(tongues)).toEqual([['A', 'B'], ['A', '乙'], ['甲', 'B'], ['X', 'Y'], ['4x4=12'], ['= (Equals)'], ['= 1'], ['Plain']]);
+    const terms: string[] = []; serve((p, q) => { if (p === '/lookup') return [song('Candy')]; terms.push(q.get('term')!); return [row('ADVENTURE', '具島直子', 3), row('TROPIC of X', '具島直子')]; });
+    const r = await loadPreviews(al('Tropic Of X =トロピック', 'Gushima Naoko = 具島直子', pr('Japan')), pr('Japan', side('A', 'Candy'))); expect(r.urls).toEqual(['u:Candy']); expect(terms).toEqual(['具島直子']);
+  });
+  it('整张没上架的，用店里的日文名找他别的专辑里的同名歌；两面各一位艺人的，两位都找', async () => {
+    serve((p, q) => q.get('entity') === 'song' ? [song('Silver', 'Best', '具島直子'), song('Gold', 'Other', '別の人')] : q.get('attribute') ? [row('Best', '具島直子')] : []); expect((await loadPreviews(al('Lost', 'Naoko Gushima', pr('Japan')), pr('Japan', side('A', 'Silver', 'Gold')))).urls).toEqual(['u:Silver', undefined]);
+    serve((p, q) => q.get('entity') === 'song' ? [song('One', 'Hits', 'First Band'), song('Two', 'Hits', 'Second Band'), song('Two', 'Hits', 'Nobody')].filter(s => q.get('term') === s.artistName) : []); expect((await loadPreviews(al('One / Two', 'First Band / Second Band', pr('US')), pr('US', side('A', 'One'), side('B', 'Two')))).urls).toEqual(['u:One', 'u:Two']);
+  });
+  it('重名的不当成本人，短曲名不硬凑；同名专辑两种写法都认', async () => {
+    serve((p, q) => q.get('entity') === 'song' ? [song('Song for a Friend', 'Life', '甲'), song('Song for You', 'Life', 'Spectrum')] : q.get('attribute') ? ['甲', '乙', '丙', '丁'].map(x => row('Spectrum', x)) : []); expect((await loadPreviews(al('Optical Sunrise', 'Spectrum', pr('Japan')), pr('Japan', side('A', 'Song')))).urls).toEqual([undefined]);
+    serve(p => p === '/lookup' ? [song('Candy')] : [row('BEST', '具島直子', 3), row('NAOKO GUSHIMA', '具島直子')]); const a = al('具島直子', 'Naoko Gushima', pr('Japan')); expect((await loadPreviews(a, pr('Japan', side('A', 'Candy')))).urls).toEqual(['u:Candy']); expect(a.apple?.id).toBe(5);
   });
   it('没查到曲目的不去问；没有 Apple 店的国家跳过', async () => {
     serve(() => 400); const p = blank({ title: 'X', year: '' }); expect(untitled(p)).toBe(true); expect((await loadPreviews(al('X', 'Y'), p)).urls).toEqual([undefined, undefined]); expect(ask).toEqual([]); expect(await albumFromApple(al('X', 'Y'))).toBeUndefined(); expect(untitled(blank({ title: 'One / Two', year: '' }))).toBe(false);

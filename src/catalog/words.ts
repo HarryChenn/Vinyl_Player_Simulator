@@ -32,3 +32,6 @@ export function split(q: string): { name: string; years: Span[] } {
 }
 /** 名字里写着这个数，或者就是那几年出的 */
 export const inYears = (years: Span[], key: string, year: string) => years.every(y => key.includes(y.word) || +year >= y.from && +year <= y.to);
+
+/** “原名 = 译名”拆成两个写法。等号只要有一边空着就算，“4x4=12”“= (Equals)”不拆 */
+export const tongues = (s: string): string[] => { const l = s.split(/[\s\u200b]+=[\s\u200b]*|=[\s\u200b]+/); return l.length > 1 && l.every(x => /[\p{L}\p{N}]/u.test(x)) ? l.map(x => x.trim()) : [s]; };

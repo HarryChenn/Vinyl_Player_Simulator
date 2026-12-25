@@ -3,6 +3,7 @@ import { parsePackaging, parseRpm, parseSize, parseVinylLook, parseWeight } from
 import { parseHolo, parseShape } from './shape';
 import { caa, fold } from './all';
 import { standard } from './guess';
+import { tongues } from './words';
 
 const API = 'https://musicbrainz.org/ws/2', CAA = 'https://coverartarchive.org';
 /** 每家数据库排一条队，每秒不超过一次请求；MusicBrainz 忙的时候会随机回 502、503，隔一秒多再问就好。
@@ -55,7 +56,7 @@ export async function searchMusicBrainz(q: string, put: (l: Album[], who?: MbArt
 const signed = (c?: Credit[]) => [credit(c), ...(c ?? []).flatMap(x => [x.artist?.name ?? '', x.artist?.['sort-name']?.split(', ').reverse().join(' ') ?? ''])].filter(x => fold(x));
 /** 目录里没有对应编号的唱片，按专辑名和艺人找；名字对得上才算。艺人写成别国文字的搜不到，再只按专辑名找一遍 */
 export async function findMusicBrainz(a: Pick<Album, 'title' | 'artist'>): Promise<string | undefined> {
-  const ts = a.title.split(' = '), as = a.artist.split(/ = |, | & /), hit = (x: string, l: string[]) => l.some(y => fold(y) && (fold(x).includes(fold(y)) || fold(y).includes(fold(x))));
+  const ts = tongues(a.title), as = tongues(a.artist).flatMap(x => x.split(/, | & | \/ /)), hit = (x: string, l: string[]) => l.some(y => fold(y) && (fold(x).includes(fold(y)) || fold(y).includes(fold(x))));
   const name = `release:(${ts.map(t => `"${words(t)}"`).join(' OR ')})`; for (const q of [`${name} AND artist:(${as.map(t => `"${words(t)}"`).join(' OR ')})`, name]) for (const r of await releases(q)) if (r['release-group'] && hit(r.title, ts) && signed(r['artist-credit']).some(x => hit(x, as))) return r['release-group'].id;
 }
 export async function loadMusicBrainz(id: string): Promise<Album> {

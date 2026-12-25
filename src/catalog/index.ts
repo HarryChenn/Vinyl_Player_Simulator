@@ -8,6 +8,7 @@ import { albumFromApple, artistCovers, limited, storesOf } from './apple';
 import { blank, splitSides } from './guess';
 import { fillOld, oldRecords } from './old';
 import { readShelf } from './shelf';
+import { tongues } from './words';
 
 export type Source = Album['source'];
 /** Discogs 的接口都要登录。填了 token 就用它（版本和胶色最全），没填就用不用登录的 MusicBrainz。 */
@@ -21,9 +22,9 @@ export async function searchOnline(q: string, put: (l: Album[]) => boolean, know
 }
 /** 排在前面还没有备用封面的，按艺人归到一起去 Apple 问，一次搜索最多问三位；补上了返回 true */
 export async function spareCovers(l: Album[]): Promise<boolean> {
-  const by = new Map<string, Album[]>(); for (const a of l) if (!a.spareUrl && a.source !== 'picks' && a.source !== 'archive' && !/^(various|群星)/i.test(a.artist)) { const k = a.artist.split(/ = | \+ | feat(?:\.|uring)? | & |, /i)[0]; by.set(k, [...by.get(k) ?? [], a]); }
+  const by = new Map<string, Album[]>(); for (const a of l) if (!a.spareUrl && a.source !== 'picks' && a.source !== 'archive' && !/^(various|群星)/i.test(a.artist)) { const k = tongues(a.artist)[0].split(/ \+ | feat(?:\.|uring)? | & |, /i)[0]; by.set(k, [...by.get(k) ?? [], a]); }
   const top = [...by].sort((x, y) => y[1].length - x[1].length).slice(0, 3); let got = false;
-  await Promise.all(top.map(async ([who, as]) => { const names = [who, ...as[0].artist.split(' = ')].map(fold).filter(Boolean); (await artistCovers(who, names, storesOf(as)))(as); got ||= as.some(a => a.spareUrl); }));
+  await Promise.all(top.map(async ([who, as]) => { const names = [who, ...tongues(as[0].artist)].map(fold).filter(Boolean); (await artistCovers(who, names, storesOf(as)))(as); got ||= as.some(a => a.spareUrl); }));
   return got;
 }
 /** 列表里看得见、又没有封面的，排着队慢慢问：Apple 一分钟只让问二十来次，还要给试听留着。返回的函数用来退出排队 */

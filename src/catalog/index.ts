@@ -24,7 +24,7 @@ export async function searchOnline(q: string, put: (l: Album[]) => boolean, know
 export async function spareCovers(l: Album[]): Promise<boolean> {
   const by = new Map<string, Album[]>(); for (const a of l) if (!a.spareUrl && a.source !== 'picks' && a.source !== 'archive' && !/^(various|群星)/i.test(a.artist)) { const k = tongues(a.artist)[0].split(/ \+ | feat(?:\.|uring)? | & |, /i)[0]; by.set(k, [...by.get(k) ?? [], a]); }
   const top = [...by].sort((x, y) => y[1].length - x[1].length).slice(0, 3); let got = false;
-  await Promise.all(top.map(async ([who, as]) => { const names = [who, ...tongues(as[0].artist)].map(fold).filter(Boolean); (await artistCovers(who, names, storesOf(as)))(as); got ||= as.some(a => a.spareUrl); }));
+  await Promise.all(top.map(async ([who, as]) => { const names = [who, ...tongues(as[0].artist)].map(fold).filter(Boolean); (await artistCovers(who, names, storesOf(as)))(as); if (as.some(a => !a.spareUrl)) (await artistCovers(who, names, storesOf(as), true))(as); got ||= as.some(a => a.spareUrl); }));
   return got;
 }
 /** 列表里看得见、又没有封面的，排着队慢慢问：Apple 一分钟只让问二十来次，还要给试听留着。返回的函数用来退出排队 */

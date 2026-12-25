@@ -119,11 +119,12 @@ describe('机型', () => {
   it('全自动：放完一面自己归位停转', () => { const d = new Deck(); d.groove = g; d.autoReturn = true; d.motor = true; d.moveTo(0.85, true); run(d, 110); expect(d.atRest).toBe(true); expect(d.motor).toBe(false); });
 });
 
-import { countryName } from '../src/catalog/country';
+import { codeOf, countryName } from '../src/catalog/country';
 import { pickPreviews } from '../src/catalog/apple';
 import { paletteFrom } from '../src/scene/art';
 describe('国家与试听', () => {
   it('国家名', () => { setLang('zh'); expect(['XE', 'JP', 'US', 'Japan', 'UK, Europe & US', 'USA & Canada', '日本', ''].map(countryName)).toEqual(['欧洲', '日本', '美国', '日本', '英国、欧洲、美国', '美国、加拿大', '日本', '']); });
+  it('国名换代码：跳过停用的旧代码', () => expect(['Germany', 'UK', 'US', 'France', 'Russia', 'Vietnam', 'Yugoslavia', 'Europe', 'UK & Europe', 'Japan'].map(codeOf)).toEqual(['DE', 'GB', 'US', 'FR', 'RU', 'VN', undefined, undefined, 'GB', 'JP']));
   it('试听只收曲名对得上的，优先同名专辑', () => {
     const s = (trackName: string, collectionName: string, previewUrl?: string, artistName = 'X') => ({ trackName, collectionName, previewUrl, artistName, collectionViewUrl: 'L' + collectionName }), al = { title: 'Album', artist: 'X' };
     expect(pickPreviews([s('Alpha', 'Live', 'x'), s('Alpha (Remastered)', 'Album (Deluxe)', 'a'), s('Other', 'Album', 'o')], al, ['Alpha', 'Beta'])).toEqual({ urls: ['a', undefined], link: 'LAlbum (Deluxe)' });
@@ -134,7 +135,9 @@ describe('国家与试听', () => {
     expect(pickPreviews([s('プラスティック・ラヴ', 0), s('もう一度', 1)], al, ['もう一度 = Once Again', 'プラスティック・ラヴ = Plastic Love']).urls).toEqual(['1', '0']);
     expect(pickPreviews([s('Sometimes', 0), s('Time', 1)], al, ['Time']).urls).toEqual(['1']);
     const art = { ...s('Time', 1), artworkUrl100: 'https://x/100x100bb.jpg' }; expect([pickPreviews([{ ...art, collectionName: 'Best Of' }], al, ['Time']).cover, pickPreviews([{ ...art, collectionName: al.title, artistName: 'Someone Else' }], al, ['Time']).cover, pickPreviews([{ ...art, collectionName: al.title, artistName: al.artist }], al, ['Time']).cover]).toEqual([undefined, undefined, 'https://x/1200x1200bb.jpg']);
-    expect(pickPreviews([s('Uno', 0), s('Dos', 1)], al, ['One', 'Dos'], true).urls).toEqual(['0', '1']);
+    // 按顺序补：大半对上了的、两边文字不同的才补；两首的单曲换了 B 面，不能硬配
+    expect(pickPreviews([s('Uno', 0), s('Dos', 1), s('Tres', 2), s('Cuatro', 3)], al, ['One', 'Dos', 'Tres', 'Cuatro'], true).urls).toEqual(['0', '1', '2', '3']); expect(pickPreviews([s('Uno', 0), s('Dos', 1)], al, ['One', 'Dos'], true).urls).toEqual([undefined, '1']);
+    expect(pickPreviews([s('夏', 0), s('Winter', 1)], al, ['Natsu', 'Winter'], true).urls).toEqual(['0', '1']);
     expect(pickPreviews([s('Uno', 0), s('Dos', 1)], al, ['One', 'Dos']).urls).toEqual([undefined, '1']);
   });
   it('封面取色：最多的在前，留住少量的鲜艳色', () => { const px = [...Array(90).fill([10, 12, 40, 255]), ...Array(10).fill([230, 40, 30, 255])].flat(); const c = paletteFrom(px); expect(c.slice(0, 2)).toEqual(['#0a0c28', '#e6281e']); });

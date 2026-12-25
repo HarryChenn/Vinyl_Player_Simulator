@@ -1,7 +1,7 @@
 import type { Side } from '../catalog/types';
 import type { Deck } from './deck';
 import { rng } from '../rng';
-import { CARTRIDGES, innerDistortion, type Cartridge } from './cartridges';
+import { CARTRIDGES, crosstalk, innerDistortion, type Cartridge } from './cartridges';
 
 interface Voice { el: HTMLAudioElement; gain: GainNode; node: MediaElementAudioSourceNode }
 
@@ -15,7 +15,7 @@ export class DeckAudio {
   private rumbleGain!: GainNode; private hp!: BiquadFilterNode; private lp!: BiquadFilterNode;
   /** 机型的声音特征 */
   cart: Cartridge = CARTRIDGES.elliptical;
-  private drive!: GainNode; private makeup!: GainNode; private wet!: GainNode;
+  private cross!: ReturnType<typeof crosstalk>; private drive!: GainNode; private makeup!: GainNode; private wet!: GainNode;
   voice = { wow: 1, rumble: 0.25, hi: 16000, lo: 20 };
   volume = 0.8;
   /** 插电的机型才有电机的嗡声 */
@@ -41,7 +41,7 @@ export class DeckAudio {
     const d = c.createDelay(0.05); d.delayTime.value = 0.012;
     this.wow = c.createOscillator(); this.wow.frequency.value = 0.555; this.wowDepth = c.createGain(); this.wowDepth.gain.value = 0.0004; this.wow.connect(this.wowDepth).connect(d.delayTime); this.wow.start();
     this.drive = c.createGain(); this.makeup = c.createGain();
-    this.bus.connect(this.tone).connect(warm).connect(this.drive).connect(sat).connect(this.makeup).connect(d).connect(this.master);
+    this.bus.connect(this.tone).connect(warm).connect(this.drive).connect(sat).connect(this.makeup).connect(d); this.cross = crosstalk(c); this.cross.set(this.cart.sep); d.connect(this.cross.input); this.cross.output.connect(this.master);
     const loop = (sec: number, fill: (l: Float32Array, r: Float32Array, sr: number) => void) => {
       const b = c.createBuffer(2, sec * c.sampleRate, c.sampleRate); fill(b.getChannelData(0), b.getChannelData(1), c.sampleRate);
       const s = c.createBufferSource(); s.buffer = b; s.loop = true; const g = c.createGain(); g.gain.value = 0; s.connect(g).connect(this.master); s.start(); return [s, g] as const;
@@ -116,7 +116,7 @@ export class DeckAudio {
     this.wow.frequency.value = Math.max(0.05, deck.rpm / 60);
     this.wowDepth.gain.value = (0.00025 + wear * 0.0001) * this.voice.wow;
     // 越靠内圈线速度越低，高频越少
-    this.tone.frequency.setTargetAtTime(Math.min(20000, this.cart.hi * (0.5 + 0.5 * Math.min(1, deck.armR / 1.4)) * Math.max(0.2, rate)), t, 0.05);
+    this.cross.set(this.cart.sep); this.tone.frequency.setTargetAtTime(Math.min(20000, this.cart.hi * (0.5 + 0.5 * Math.min(1, deck.armR / 1.4)) * Math.max(0.2, rate)), t, 0.05);
     if (inGroove && s.zone === 'locked' && deck.angle < this.lastAngle) this.thump(0.16, 90, 0.07);
     this.lastAngle = deck.angle;
     for (const [i, v] of this.voices) {

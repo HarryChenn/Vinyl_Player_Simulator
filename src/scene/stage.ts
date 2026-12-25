@@ -36,7 +36,7 @@ export class Stage {
     r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1.3; el.appendChild(r.domElement);
     this.room(); r.localClippingEnabled = true; this.spec = savedTurntable(); this.rig = buildTurntable(this.spec); this.scene.add(this.rig.root, this.brush); this.brush.visible = false; this.tune();
     this.ctl = new OrbitControls(this.cam, r.domElement); this.ctl.enableDamping = true; this.ctl.enablePan = false; this.ctl.minDistance = 1.4; this.ctl.maxDistance = 11; this.ctl.maxPolarAngle = 1.5; this.ctl.enabled = false;
-    this.deck.onDrop = () => this.audio.needleDrop(); this.deck.onSkip = () => this.audio.skip();
+    this.deck.onDrop = () => this.audio.needleDrop(); this.deck.onSkip = () => this.audio.skip(); this.audio.onError = () => this.say('有音频没能加载');
     const d = r.domElement; d.style.touchAction = 'none'; d.addEventListener('pointerdown', this.onDown, { capture: true }); d.addEventListener('pointermove', this.onMove); addEventListener('pointerup', this.onUp);
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(el); this.resize(); this.raf = requestAnimationFrame(this.frame);
   }
@@ -114,6 +114,7 @@ export class Stage {
   toggleGate() { if (this.wrap > 0) { this.unwrap(); return; } if (this.T < 0.05) { this.gateGoal = this.gateGoal ? 0 : 1; this.yawGoal = 0; this.pitchGoal = 0; } }
   turnSleeve() { this.gateGoal = 0; this.yawGoal = Math.round(this.yawGoal / Math.PI) % 2 ? 0 : Math.PI; this.pitchGoal = 0; }
   flipDisc() {
+    if (this.T < 1.9 || this.brushT > 0 || this.flip !== this.flipGoal) return false;
     if (this.T > 2.5) { if (!this.needleClear) { this.deck.park(); this.say('先把唱臂归位再翻面'); return false; } if (this.deck.rpm > 0) this.deck.motor = false; this.deck.groove = null; }
     this.flipGoal += Math.PI; this.side = this.discIndex * 2 + (Math.round(this.flipGoal / Math.PI) % 2); return true;
   }

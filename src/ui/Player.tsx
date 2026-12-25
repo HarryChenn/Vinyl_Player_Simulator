@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { getAlbum, getPressing, type Source } from '../catalog';
 import type { Album, Grade, Pressing } from '../catalog/types';
+import { loadPreviews } from '../catalog/previews';
 import { matchFiles, restoreAudio, saveAudio } from '../catalog/localAudio';
 import { fmt } from '../audio/groove';
 import { Stage, type StageState, type View } from '../scene/stage';
@@ -10,7 +11,7 @@ import { errText, rpmText } from './bits';
 
 const GRADES: [Grade, string][] = [['M', '全新 M'], ['NM', '近新 NM'], ['VG+', '很好 VG+'], ['VG', '一般 VG'], ['G', '老旧 G']];
 export default function Player({ src, id, pid }: { src: Source; id: string; pid: string }) {
-  const host = useRef<HTMLDivElement>(null), stage = useRef<Stage | null>(null), [a, setA] = useState<Album>(), [p, setP] = useState<Pressing>(), [s, setS] = useState<StageState>(), [err, setErr] = useState(''), [panel, setPanel] = useState<'' | 'tracks' | 'table'>(''), [vol, setVol] = useState(0.8), [msg, setMsg] = useState('');
+  const host = useRef<HTMLDivElement>(null), stage = useRef<Stage | null>(null), [a, setA] = useState<Album>(), [p, setP] = useState<Pressing>(), [s, setS] = useState<StageState>(), [err, setErr] = useState(''), [panel, setPanel] = useState<'' | 'tracks' | 'table'>(''), [vol, setVol] = useState(0.8), [msg, setMsg] = useState(''), [store, setStore] = useState('');
   useEffect(() => {
     let on = true, st: Stage; try { st = new Stage(host.current!); } catch { setErr('这个浏览器打不开 3D（WebGL）。换一个浏览器，或打开硬件加速。'); return; }
     stage.current = st; if (import.meta.env.DEV || location.search.includes('debug')) (window as unknown as { stage: Stage }).stage = st; const un = st.subscribe(x => { if (on) setS(x); });
@@ -22,6 +23,14 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
     if (!files?.length || !p || !st) return; const all = p.sides.flatMap((x, i) => x.tracks.map((t, j) => ({ i, j, title: t.title }))), m = matchFiles([...files].map(f => f.name), all.map(x => x.title)); let n = 0;
     for (const [k, x] of all.entries()) { const f = files[m[k]]; if (!f) continue; st.setTrackAudio(x.i, x.j, URL.createObjectURL(f)); void saveAudio(`${src}/${id}`, x.i, x.j, f).catch(() => {}); n++; } setMsg(`已配上 ${n} 首`); setTimeout(() => setMsg(''), 3000);
   };
+  const previews = async () => {
+    if (!a || !p || !st) return; setMsg('正在找试听…');
+    try { const r = await loadPreviews(a.artist, a.title, p); let k = 0, n = 0; p.sides.forEach((sd, i) => sd.tracks.forEach((t, j) => { const u = r.urls[k++]; if (u && !t.audioUrl) { st.setTrackAudio(i, j, u); n++; } })); setStore(r.link ?? ''); setMsg(n ? `找到 ${n} 首，每首约 30 秒` : '没有找到对得上的试听'); } catch { setMsg('连不上 Apple 的试听服务，稍后再试。'); }
+  };
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => { const x = stage.current, el = e.target as HTMLElement; if (!x || e.metaKey || e.ctrlKey || e.altKey || /INPUT|SELECT|BUTTON|A/.test(el.tagName)) return; const d = x.state().T >= 3; if (e.key === ' ' && d) { e.preventDefault(); x.toggleCue(); } else if (e.key === 's' && d) x.toggleMotor(); else if (e.key === 'f') x.flipDisc(); else if (e.key === 'l') x.toggleDark(); else if (e.key === 'Escape') setPanel(''); else if (/^[1-9]$/.test(e.key) && d) { x.stopAuto(); x.cueTrack(+e.key - 1); } };
+    addEventListener('keydown', f); return () => removeEventListener('keydown', f);
+  }, []);
   const T = s?.T ?? 0, onDeck = T >= 3, side = p?.sides[s?.sideIndex ?? 0], sound = side?.tracks.some(t => t.audioUrl || t.synth);
   let hint = '', acts: [string, () => void, boolean?][] = [];
   if (st && s && p) {
@@ -50,8 +59,10 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
       <h2>{side?.name} 面</h2><ol>{side?.tracks.map((t, i) => { const now = onDeck && s.spot.track === i; return <li key={t.id} className={now ? 'now' : ''}><button disabled={!onDeck} onClick={() => { st!.stopAuto(); st!.cueTrack(i); }}><span>{t.title}</span><span>{now ? `${fmt(s.spot.time)} / ` : ''}{fmt(onDeck ? s.plays[i] ?? t.duration : t.duration)}</span></button></li>; })}</ol>
       {!onDeck && <p>唱片放上唱盘后，点曲目可以把针移过去。</p>}
       <label className="file">加入自己的音频文件<input type="file" accept="audio/*" multiple onChange={e => { void add(e.target.files); e.target.value = ''; }} /></label><p>{msg || '按曲名配对，配不上的按文件名顺序填。文件只留在这台设备上。'}</p>
+      {src !== 'demo' && <button onClick={() => void previews()}>载入 30 秒试听</button>}{store && <p><a href={store} target="_blank" rel="noreferrer">在 Apple Music 查看这张专辑</a>，试听由 Apple 提供。</p>}
       <label>音量<input type="range" min="0" max="1" step="0.01" value={vol} onChange={e => { const v = +e.target.value; setVol(v); st!.audio.volume = v; }} /></label>
       <label>唱片品相<select value={s.grade} onChange={e => st!.setGrade(e.target.value as Grade)}>{GRADES.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
+      <p>键盘：空格抬针或落针，S 启停，1–9 选曲，F 翻面，L 开关灯。</p>
     </aside>}
     {s && p && <div className="dock">
       <p className="hint" aria-live="polite">{s.message || hint}</p>

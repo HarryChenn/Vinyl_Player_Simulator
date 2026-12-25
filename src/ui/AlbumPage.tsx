@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { enrich, getAlbum, type Source } from '../catalog';
 import type { Album, Pressing } from '../catalog/types';
+import { countryName } from '../catalog/country';
 import { isSaved, toggleSaved } from '../catalog/shelf';
 import { DiscIcon, errText, Nav, Sleeve, PACK_NAME, rpmText, STYLE_NAME } from './bits';
 
 type Key = 'size' | 'style' | 'country' | 'weight';
-const val = (p: Pressing, k: Key) => k === 'size' ? `${p.size} 寸` : k === 'style' ? STYLE_NAME[p.look.style] : k === 'country' ? p.country || '未知' : p.weight >= 180 ? '180 克以上' : '普通克重';
+const val = (p: Pressing, k: Key) => k === 'size' ? `${p.size} 寸` : k === 'style' ? STYLE_NAME[p.look.style] : k === 'country' ? countryName(p.country) || '未知' : p.weight >= 180 ? '180 克以上' : '普通克重';
 const NAMES: Record<Key, string> = { size: '尺寸', style: '胶色', country: '国家', weight: '克重' };
 export function AlbumPage({ src, id }: { src: Source; id: string }) {
   const [a, setA] = useState<Album>(), [err, setErr] = useState(''), [f, setF] = useState<Partial<Record<Key, string>>>({}), [asc, setAsc] = useState(true), [tick, setTick] = useState(0), [sel, setSel] = useState(''), [hover, setHover] = useState('');
@@ -24,5 +25,5 @@ export function AlbumPage({ src, id }: { src: Source; id: string }) {
       {!rows.length && <p className="note">{a.pressings.length ? '没有符合条件的版本。' : '这张专辑没有登记黑胶版本。'}</p>}
       <ul className="versions">{rows.map(p => <li key={p.id}><button aria-pressed={cur?.id === p.id} onClick={() => setSel(p.id)} onPointerEnter={e => { if (e.pointerType === 'mouse') setHover(p.id); }} onPointerLeave={() => setHover('')}>
         <DiscIcon p={p} a={a} size={44} /><span className="what"><strong>{unread(p) ? '胶色读取中' : p.look.text}</strong><span>{p.size} 寸，{rpmText(p.rpm)} 转，{p.weight} 克，{PACK_NAME[p.packaging]}</span>{p.notes && <span>{p.notes}</span>}{!!p.assumed?.length && !unread(p) && <span>资料未注明{p.assumed.join('、')}，按常见规格显示</span>}</span>
-        <span className="where"><strong>{p.year || '年份不详'}</strong><span>{p.country}</span><span>{[p.label, p.catno].filter(Boolean).join(' ')}</span></span></button></li>)}</ul></section></div></main>;
+        <span className="where"><strong>{p.year || '年份不详'}</strong><span>{countryName(p.country)}</span><span>{[p.label, p.catno].filter(Boolean).join(' ')}</span></span></button></li>)}</ul></section></div></main>;
 }

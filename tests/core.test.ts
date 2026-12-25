@@ -116,3 +116,13 @@ describe('机型与划痕', () => {
   it('划痕会让针跳回一圈，次数用完后继续', () => {
     const d = new Deck(); d.groove = g; d.motor = true; const b = g.bands[0], r = (b.r0 + b.r1) / 2; d.scratches = [{ r, left: 3 }]; let n = 0; d.onSkip = () => { n++; }; d.moveTo(0.85, true); run(d, 60); expect(n).toBe(3); expect(d.armR).toBeLessThan(r); });
 });
+
+import { countryName } from '../src/catalog/country';
+import { pickPreviews } from '../src/catalog/previews';
+describe('国家与试听', () => {
+  it('国家名', () => { expect(['XE', 'JP', 'US', 'Japan', 'UK, Europe & US', 'USA & Canada', '日本', ''].map(countryName)).toEqual(['欧洲', '日本', '美国', '日本', '英国、欧洲、美国', '美国、加拿大', '日本', '']); });
+  it('试听只收曲名对得上的，优先同名专辑', () => {
+    const s = (trackName: string, collectionName: string, previewUrl?: string) => ({ trackName, collectionName, previewUrl, artistName: '', collectionViewUrl: 'L' + collectionName });
+    expect(pickPreviews([s('Alpha', 'Live', 'x'), s('Alpha (Remastered)', 'Album (Deluxe)', 'a'), s('Other', 'Album', 'o')], 'Album', ['Alpha', 'Beta'])).toEqual({ urls: ['a', undefined], link: 'LAlbum (Deluxe)' });
+  });
+});

@@ -77,6 +77,7 @@ export class DeckAudio {
       if (!url || !this.ctx) continue;
       const el = new Audio(); el.crossOrigin = 'anonymous'; el.preload = 'auto'; el.src = url; el.preservesPitch = false;
       el.addEventListener('loadedmetadata', () => { if (this.voices === mine && isFinite(el.duration) && !t.synth) onDuration(i, el.duration); });
+      el.addEventListener('error', () => { if (this.voices === mine) this.onError?.(); });
       const node = this.ctx.createMediaElementSource(el), gain = this.ctx.createGain(); gain.gain.value = 0; node.connect(gain).connect(this.bus);
       mine.set(i, { el, gain, node });
     }
@@ -107,5 +108,7 @@ export class DeckAudio {
       } else if (!v.el.paused) v.el.pause();
     }
   }
+  /** 音频加载失败（跨域、格式、断网） */
+  onError?: () => void;
   dispose() { void this.loadSide(null, () => {}); void this.ctx?.close(); this.ctx = undefined; }
 }

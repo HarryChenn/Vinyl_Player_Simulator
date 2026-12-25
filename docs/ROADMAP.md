@@ -58,7 +58,7 @@
 - [ ] 读屏检查
 - [x] PWA 离线安装
 - [x] 正式服务 `npm start`（`server/`，静态文件 + 图片转发）
-- [ ] 部署到公网：用 GitHub Pages（用户 2026-12-25 同意公开）。自动部署已写好，等仓库里打开 Pages
+- [x] 部署到公网：https://harrychenn.github.io/Vinyl_Player_Simulator/ （GitHub Pages，推送后自动测试、构建、更新；2026-12-25 上线，封面、3D 贴图、试听在真实网址上测过）
 
 ## 第二部分：唱机
 - [x] 唱机规格模型（`TurntableSpec`）驱动外形、惯性、抖晃、噪声、操作方式
@@ -69,7 +69,6 @@
 - [x] 选择与切换界面
 
 ## 等用户决定（不阻塞）
-- 在仓库 Settings → Pages → Source 选 “GitHub Actions”，网站才会上线。
 
 ## 已知问题与待验证
 - Discogs 图床不带跨域头，3D 贴图必须经本站转发；转发不可用时改用 Apple 的同名专辑封面，再没有才用占位封面。

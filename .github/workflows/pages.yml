@@ -21,6 +21,13 @@ jobs:
       - run: npm run build
       - uses: actions/upload-pages-artifact@v4
         with: { path: dist }
+  # 普通访客不带 token 能取到什么；数据库那边出问题不影响发布
+  live:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+      - run: node tools/check-live.mjs
   deploy:
     needs: build
     if: github.ref_name == github.event.repository.default_branch

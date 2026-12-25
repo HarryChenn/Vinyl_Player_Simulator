@@ -5,12 +5,15 @@ import type { Album, Packaging, Pressing, VinylStyle } from '../catalog/types';
 import { DIMS, dimsOf } from '../audio/groove';
 import { drawCover, drawDiscIcon, loadArtFont } from '../scene/art';
 import { getLang, L, setLang, tr } from '../i18n';
+import { spareCovers } from '../catalog';
 import { discogsToken } from '../catalog/discogs';
 
 /** 首页滚到了哪里：从专辑页退回来还在原处，点左上角的标志才回到顶上 */
 export const place = { y: 0 };
-export function Cover({ a, size = 480, url }: { a: Album; size?: number; url?: string }) {
-  const ref = useRef<HTMLCanvasElement>(null), [bad, setBad] = useState<string[]>([]), src = [url, a.coverUrl, a.spareUrl].find(u => u && !bad.includes(u)), alt = L(`${a.title} 封面`, `${a.title} cover`);
+/** seek：封面库里没有图时，自己去 Apple 找一张；列表里几百张的地方不开 */
+export function Cover({ a, size = 480, url, seek }: { a: Album; size?: number; url?: string; seek?: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null), [bad, setBad] = useState<string[]>([]), src = [url, a.coverUrl, a.spareUrl].find(u => u && !bad.includes(u)), alt = L(`${a.title} 封面`, `${a.title} cover`), [, redraw] = useState(0);
+  useEffect(() => { let on = true; if (seek && !src) void spareCovers([a]).then(ok => { if (on && ok) redraw(n => n + 1); }, () => {}); return () => { on = false; }; }, [seek, !src, a]);
   useEffect(() => { const c = ref.current; if (!c) return; const go = () => { c.width = c.height = size; drawCover(c.getContext('2d')!, size, a); }; go(); void loadArtFont(a.title + a.artist).then(go); }, [a, size, src]);
   return src ? <img className="cover" src={src} alt={alt} loading="lazy" onError={() => setBad(l => [...l, src])} /> : <canvas ref={ref} className="cover" role="img" aria-label={alt} />;
 }
@@ -30,8 +33,8 @@ export function errText(e: unknown) {
 export function IconBtn({ label, on, children, ...x }: { label: string; on?: boolean } & React.ButtonHTMLAttributes<HTMLButtonElement>) { return <button className="ic" aria-label={label} title={label} aria-pressed={on} {...x}>{children}</button>; }
 
 /** 封套里露出半张唱片；胶色跟着版本走 */
-export function Sleeve({ a, p, out = 0, size = 480 }: { a: Album; p?: Pressing; out?: number; size?: number }) {
-  return <div className="sleeve" style={{ '--out': out } as React.CSSProperties}>{p && <DiscIcon p={p} a={a} size={size / 2} />}<Cover a={a} size={size} url={p?.coverUrl} /></div>;
+export function Sleeve({ a, p, out = 0, size = 480, seek }: { a: Album; p?: Pressing; out?: number; size?: number; seek?: boolean }) {
+  return <div className="sleeve" style={{ '--out': out } as React.CSSProperties}>{p && <DiscIcon p={p} a={a} size={size / 2} />}<Cover a={a} size={size} url={p?.coverUrl} seek={seek} /></div>;
 }
 export function Nav({ on }: { on?: 'find' | 'shelf' }) {
   const zh = getLang() === 'zh', find = L('找唱片', 'Find records'), shelf = L('收藏', 'Collection');

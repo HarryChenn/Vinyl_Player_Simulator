@@ -1,4 +1,4 @@
-// 真实浏览器走一遍，全部用鼠标在 3D 里拖。用法：npm run build && npm run smoke（分 pages / ritual / play / views / hifi 五段，同时跑）
+// 真实浏览器走一遍，全部用鼠标在 3D 里拖。用法：npm run build && npm run smoke（分 pages / ritual / play / views / hifi / day 六段，同时跑）
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -58,10 +58,21 @@ const PARTS = {
   // 手持半透明绿胶，看它在桌面上的影子：比旁边的桌面更绿，换算时把唱片本身和唱机藏起来
   const hue = await st(() => { const s = window.stage, V = s.record.position.constructor, gl = s.r.getContext(), px = new Uint8Array(4); s.T = s.Tgoal = 2; s.warp(2); const hide = [s.rig.root, s.hifi.root, s.sleeve, s.inner]; hide.forEach(o => { o.visible = false; });
     const key = s.scene.children.find(o => o.isDirectionalLight && o.castShadow), L = key.position.clone().sub(key.target.position).normalize(), p = s.record.localToWorld(new V(0, 0, 1.1)); p.addScaledVector(L, -p.y / L.y); s.record.updateMatrixWorld(); const cam = s.cam.clone(); cam.position.set(p.x + 1, 6, p.z + 5); cam.lookAt(p); cam.updateMatrixWorld();
-    const look = q => { const v = q.clone().project(cam), c = s.r.domElement; s.stain.follow(s.record, cam); s.r.render(s.scene, cam); gl.readPixels((v.x + 1) / 2 * c.width, (v.y + 1) / 2 * c.height, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return [...px]; }; const a = look(p), b = look(p.clone().add(new V(2.4, 0, 0.6))); hide.forEach(o => { o.visible = true; }); return { a, b }; });
+    const look = q => { const v = q.clone().project(cam), c = s.r.domElement; s.stain.follow(s.record, cam, s.light); s.r.render(s.scene, cam); gl.readPixels((v.x + 1) / 2 * c.width, (v.y + 1) / 2 * c.height, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return [...px]; }; const a = look(p), b = look(p.clone().add(new V(2.4, 0, 0.6))); hide.forEach(o => { o.visible = true; }); return { a, b }; });
   ck(hue.a[1] / hue.a[0] > hue.b[1] / hue.b[0] * 1.15, `半透明绿胶的影子是绿的（影子 ${hue.a.slice(0, 3)}，桌面 ${hue.b.slice(0, 3)}）`);
   const b = await st(() => window.stage.state().volume); await drag(await at('vol'), -60, 40); const c = await st(() => window.stage.state().volume); ck(c < b - 0.05, `拖功放旋钮调小音量（${b} → ${c.toFixed(2)}）`); await shot('hifi');
   ck(await st(() => ['case', 'horn'].map(id => { window.stage.setTurntable(id); return window.stage.hifi; }).every(h => !h)), '手提箱和留声机自己出声，不配音箱'); await st(() => window.stage.setTurntable('direct')); ck(await st(() => window.stage.r.getContext().getError()) === 0, '没有图形错误');
+ },
+ async day() {
+  await page.setViewportSize({ width: 900, height: 520 }); await open(DISC); await st(() => { const s = window.stage; s.T = s.Tgoal = 3; s.warp(3); }); const hour = () => st(() => window.stage.state().hour), near = (a, b, d = 0.2) => Math.abs(a - b) < d;
+  // 整幅画面的平均颜色
+  const mean = () => st(() => { const s = window.stage; s.warp(4); s.reflect(true); s.stain.follow(s.record, s.cam, s.light); s.r.render(s.scene, s.cam); const gl = s.r.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, p = new Uint8Array(w * h * 4), m = [0, 0, 0]; gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, p); for (let i = 0; i < p.length; i += 4) for (const k of [0, 1, 2]) m[k] += p[i + k]; return m.map(v => Math.round(v / w / h)); });
+  ck(near(await hour(), 10.5), '默认是现在的时间'); const noon = await mean();
+  const c = await at('clock'); await page.mouse.move(c[0], c[1] - 24); await page.mouse.down(); for (let i = 1; i <= 14; i++) { const a = i / 14 * Math.PI * 7 / 6; await page.mouse.move(c[0] + Math.sin(a) * 24, c[1] - Math.cos(a) * 24); } await until(() => document.querySelector('.tag.show')?.textContent.startsWith('17:')); ck(near(await hour(), 17.5), '拖座钟指针到傍晚'); await page.mouse.up(); const dusk = await mean(); await shot('dusk');
+  ck(dusk[0] / dusk[2] > noon[0] / noon[2] * 1.2, `傍晚的光更暖（${noon} → ${dusk}）`);
+  await page.mouse.click(...c); await st(() => window.stage.warp(4)); ck(near(await hour(), 10.5), '点一下座钟回到现在');
+  await ctx.clock.setFixedTime(new Date(2026, 5, 1, 22, 0)); await until(() => window.stage.light.lamp === 1); const night = await mean(); ck(night[1] < noon[1] * 0.7, `到了晚上自己变暗、开灯（${night}）`); await shot('night');
+  await page.click('.cluster .ic:last-child'); await page.locator('.vol.day input').fill('7'); ck(near(await hour(), 7), '面板里的时间滑杆'); ck(await st(() => window.stage.r.getContext().getError()) === 0, '没有图形错误');
  },
 };
 const part = process.argv[2];

@@ -1,6 +1,6 @@
 # 黑胶模拟器
 - 进度与规划：`docs/ROADMAP.md`（先读它，做完一项就更新）。
-- `npm run dev` 开发；`npm test` 单元测试；`npm run build` 类型检查+构建；`npm run smoke` 浏览器冒烟（先 build，五段并行，截图写到 `$SMOKE_OUT`）；改了唱机造型要重跑 `node tests/thumbs.mjs`。
+- `npm run dev` 开发；`npm test` 单元测试；`npm run build` 类型检查+构建；`npm run smoke` 浏览器冒烟（先 build，六段并行，截图写到 `$SMOKE_OUT`）；改了唱机造型要重跑 `node tests/thumbs.mjs`。
 - 与用户用中文沟通；界面中英双语，文案直白，不说空话。文案写成 `L('中文', 'English')`；数据里的中文在 `src/i18n.ts` 的词典里配英文。
 - 不引入有版权的录音、封面或真实品牌唱机商标到仓库。首页精选用真实唱片：`src/catalog/picks.json` 只存 Discogs 的目录资料，由 `tools/fetch-picks.mjs` 生成；封面和试听运行时向 Apple 取。资料没写的（时长、胶色）留空或标明，不编。
 - 3D 单位 1 = 10 cm。位姿保持为进度的纯函数，不要在动画里累积状态。

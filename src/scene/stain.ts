@@ -1,10 +1,16 @@
 import * as THREE from 'three';
+import type { Light } from './day';
 
-/** 半透明唱片投下的彩色影子。阴影贴图只有明暗，所以这里直接算：从物体表面朝主光看，光路穿过唱片就乘上那一处的胶色。 */
+/**
+ * 主光一路上碰到的东西，都在着色器里直接算，不靠阴影贴图：
+ * 半透明唱片——光路穿过它就乘上那一处的胶色（阴影贴图只有明暗，没有颜色）；
+ * 窗格和灯罩——白天的窗影、晚上灯下的光圈，边缘是柔的。
+ */
 export class Stain {
-  private u = { stainMap: { value: null as THREE.Texture | null }, stainC: { value: new THREE.Vector3() }, stainN: { value: new THREE.Vector3() }, stainX: { value: new THREE.Vector3() }, stainZ: { value: new THREE.Vector3() }, stainR: { value: new THREE.Vector2() } };
+  private u = { stainMap: { value: null as THREE.Texture | null }, stainC: { value: new THREE.Vector3() }, stainN: { value: new THREE.Vector3() }, stainX: { value: new THREE.Vector3() }, stainZ: { value: new THREE.Vector3() }, stainR: { value: new THREE.Vector2() },
+    paneO: { value: new THREE.Vector3() }, paneU: { value: new THREE.Vector3() }, paneV: { value: new THREE.Vector3() }, paneK: { value: new THREE.Vector3() } };
   private static HEAD = `#include <common>
-    uniform sampler2D stainMap; uniform vec3 stainC, stainN, stainX, stainZ; uniform vec2 stainR;
+    uniform sampler2D stainMap; uniform vec3 stainC, stainN, stainX, stainZ; uniform vec2 stainR; uniform vec3 paneO, paneU, paneV, paneK;
     vec3 stain(vec3 P, vec3 L) {
       float R = stainR.x, nl = dot(L, stainN); if (stainR.y < .5 || abs(nl) < .02) return vec3(1.);
       float t = dot(stainC - P, stainN) / nl; if (t < .004) return vec3(1.);
@@ -14,19 +20,26 @@ export class Stain {
       // 直射光比环境光强得多，胶的本色几乎全透过来；烟黑色的胶照旧暗
       d = pow(d, vec3(2.2)); d *= mix(1., .92 / max(max(d.r, max(d.g, d.b)), .01), .8 * smoothstep(.1, .4, m));
       return mix(vec3(1.), d * (1. - smoothstep(.85, 1., c.a)) * (1. - .55 * smoothstep(R - .05 - soft, R - .01, r)), k);
+    }
+    // paneK：窗影浓度、横移、灯圈浓度
+    float pane(vec3 P) {
+      vec2 q = vec2(dot(P - paneO, paneU), dot(P - paneO, paneV)), s = vec2(3.1, 2.7), d = abs(mod(q + vec2(paneK.y, 1.5) + s * .5, s) - s * .5), b = smoothstep(vec2(.02), vec2(.2), d), w = 1. - smoothstep(vec2(6.4, 3.9), vec2(7., 4.4), abs(q));
+      return (1. - paneK.x * (1. - b.x * b.y * w.x * w.y)) * mix(1., .07 + .93 * exp(-dot(q, q) / 15.), paneK.z);
     }`;
-  /** 让这组物体能接住彩色影子 */
-  on(root: THREE.Object3D) {
+  /** 让这组物体接住窗影和彩色影子。唱片自己（film）不算自己的影子 */
+  on(root: THREE.Object3D, film = false) {
     root.traverse(o => { for (const m of [(o as THREE.Mesh).material].flat()) {
-      if (!(m instanceof THREE.MeshStandardMaterial) || m.userData.stain) continue; m.userData.stain = true;
-      m.onBeforeCompile = s => { Object.assign(s.uniforms, this.u); s.fragmentShader = s.fragmentShader.replace('#include <common>', Stain.HEAD).replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(/(directLight\.color \*= [^;]*getShadow\( directionalShadowMap[^;]*;)/, '$1\n\t\tdirectLight.color *= stain( geometryPosition, directLight.direction );')); };
-      m.customProgramCacheKey = () => 'stain';
+      if (!(m instanceof THREE.MeshStandardMaterial) || m.userData.stain) continue; m.userData.stain = true; const was = m.onBeforeCompile, key = m.customProgramCacheKey();
+      m.onBeforeCompile = (s, r) => { was.call(m, s, r); Object.assign(s.uniforms, this.u); s.fragmentShader = s.fragmentShader.replace('#include <common>', Stain.HEAD).replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(/(directLight\.color \*= [^;]*getShadow\( directionalShadowMap[^;]*;)/, `$1\n\t\tdirectLight.color *= pane( geometryPosition )${film ? '' : ' * stain( geometryPosition, directLight.direction )'};`)); };
+      m.customProgramCacheKey = () => key + 'stain' + film;
     } });
   }
-  /** 画之前调用：唱片此刻的位置换算到镜头坐标 */
-  follow(record: THREE.Object3D | undefined, cam: THREE.Camera) {
-    const d = (record?.visible ? record.userData.film : undefined) as { map: THREE.Texture; R: number } | undefined, u = this.u; u.stainR.value.set(d?.R ?? 1, d ? 1 : 0); if (!d || !record) return;
-    record.updateMatrixWorld(); cam.updateMatrixWorld(); const v = cam.matrixWorldInverse; u.stainMap.value = d.map; u.stainC.value.setFromMatrixPosition(record.matrixWorld).applyMatrix4(v);
+  /** 画之前调用：唱片和窗此刻的位置换算到镜头坐标 */
+  follow(record: THREE.Object3D | undefined, cam: THREE.Camera, l: Light) {
+    const u = this.u; cam.updateMatrixWorld(); const v = cam.matrixWorldInverse; u.paneO.value.set(0.3, 1, 0).applyMatrix4(v); u.paneK.value.set(l.pane, l.drift, l.lamp);
+    u.paneU.value.set(0, 1, 0).cross(l.dir).normalize(); u.paneV.value.copy(l.dir).cross(u.paneU.value).transformDirection(v); u.paneU.value.transformDirection(v);
+    const d = (record?.visible ? record.userData.film : undefined) as { map: THREE.Texture; R: number } | undefined; u.stainR.value.set(d?.R ?? 1, d ? 1 : 0); if (!d || !record) return;
+    record.updateMatrixWorld(); u.stainMap.value = d.map; u.stainC.value.setFromMatrixPosition(record.matrixWorld).applyMatrix4(v);
     [u.stainX, u.stainN, u.stainZ].forEach((a, i) => a.value.setFromMatrixColumn(record.matrixWorld, i).transformDirection(v));
   }
 }

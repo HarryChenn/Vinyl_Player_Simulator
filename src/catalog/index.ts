@@ -4,7 +4,7 @@ import { fillMusicBrainz, findMusicBrainz, loadMusicBrainz, searchMusicBrainz } 
 import { discogsToken, fillDiscogs, fitSides, fromRow, loadDiscogs, searchDiscogs } from './discogs';
 import { adopt, type Entry, fold, loadAll, peekRow, state } from './all';
 import { deepPressings, deepRow } from './deep';
-import { albumFromApple, artistCovers } from './apple';
+import { albumFromApple, artistCovers, limited, storesOf } from './apple';
 import { blank, splitSides } from './guess';
 import { readShelf } from './shelf';
 
@@ -22,8 +22,20 @@ export async function searchOnline(q: string, put: (l: Album[]) => boolean, know
 export async function spareCovers(l: Album[]): Promise<boolean> {
   const by = new Map<string, Album[]>(); for (const a of l) if (!a.spareUrl && a.source !== 'picks' && !/^(various|群星)/i.test(a.artist)) { const k = a.artist.split(/ = | \+ | feat(?:\.|uring)? | & |, /i)[0]; by.set(k, [...by.get(k) ?? [], a]); }
   const top = [...by].sort((x, y) => y[1].length - x[1].length).slice(0, 3); let got = false;
-  await Promise.all(top.map(async ([who, as]) => { const names = [who, ...as[0].artist.split(' = ')].map(fold).filter(Boolean); (await artistCovers(who, names, [...new Set([/[\u3040-\u30ff]/.test(as.map(a => a.title + a.artist).join('')) ? 'jp' : 'us', 'us'])]))(as); got ||= as.some(a => a.spareUrl); }));
+  await Promise.all(top.map(async ([who, as]) => { const names = [who, ...as[0].artist.split(' = ')].map(fold).filter(Boolean); (await artistCovers(who, names, storesOf(as)))(as); got ||= as.some(a => a.spareUrl); }));
   return got;
+}
+/** 列表里看得见、又没有封面的，排着队慢慢问：Apple 一分钟只让问二十来次，还要给试听留着。返回的函数用来退出排队 */
+const queue = new Map<Album, () => void>(); let asking = false;
+export function queueCover(a: Album, done: () => void): () => void { queue.set(a, done); void ask(); return () => { queue.delete(a); }; }
+async function ask() {
+  if (asking) return; asking = true;
+  while (queue.size) {
+    const [a, done] = [...queue].at(-1)!, t = performance.now(), wait = (ms: number) => new Promise(r => setTimeout(r, ms)); await spareCovers([a]).catch(() => {}); if (a.spareUrl) done();
+    // 问得太勤就歇一会儿再问同一位；手上已经有答案的不用等
+    if (limited > t) { await wait(12000); continue; } if (queue.get(a) === done) queue.delete(a); if (performance.now() - t > 30) await wait(3500);
+  }
+  asking = false;
 }
 /** 版本还没读到时，先拿手上有的名字、封面和收藏过的那一版显示 */
 export function peekAlbum(src: Source, id: string, pid?: string): Album | undefined {

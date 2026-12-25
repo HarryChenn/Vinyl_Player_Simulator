@@ -1,32 +1,51 @@
-import { useEffect, useRef, useState } from 'react';
-import { search, type Source } from '../catalog';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { matchPick, searchOnline } from '../catalog';
+import { find, GENRES, loadAll, useAll } from '../catalog/all';
 import { loadCovers } from '../catalog/apple';
 import { discogsToken } from '../catalog/discogs';
+import { picks } from '../catalog/picks';
 import type { Album } from '../catalog/types';
-import { L, useLang } from '../i18n';
-import { errText, Nav, Sleeve } from './bits';
+import { getLang, L, tr, useLang } from '../i18n';
+import { errText, Nav, place, Sleeve, Token } from './bits';
 
-const tabs = (): [Source, string][] => [['picks', L('精选', 'Picks')], ['musicbrainz', 'MusicBrainz'], ['discogs', 'Discogs']];
-const memo = { src: 'picks' as Source, q: '', list: [] as Album[] };
+/** 分类：全部、精选，其余是流派在 GENRES 里的位置 */
+const TABS: ('all' | 'picks' | number)[] = ['all', 'picks', 15, 16, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+/** 分类栏里用短一点的名字，一行放得下 */
+const SHORT: Partial<Record<number, [string, string]>> = { 15: ['华语', 'Chinese pop'], 16: ['日本', 'Japanese pop'], 4: ['灵魂乐', 'Soul'], 7: ['民谣', 'Folk'], 11: ['影视', 'Screen'] };
+const DECADES = [2020, 2010, 2000, 1990, 1980, 1970, 1960, 1950], STEP = 48;
+/** 看完一张退回来，还是原来的列表 */
+const memo = { tab: 'all' as typeof TABS[number], q: '', dec: '', n: STEP, pk: [] as Album[], more: [] as Album[] };
 export function Browse() {
   useLang();
-  const [src, setSrc] = useState<Source>(memo.src), [q, setQ] = useState(memo.q), [list, setList] = useState<Album[]>(memo.list), [state, setState] = useState<'idle' | 'busy' | 'done' | string>(memo.list.length ? 'done' : 'idle'), [tok, setTok] = useState(discogsToken.get()), [saved, setSaved] = useState(!!discogsToken.get()), [edit, setEdit] = useState(false), [, setCov] = useState(0), run = useRef(0);
-  const go = async (s: Source, text: string) => { const id = ++run.current; Object.assign(memo, { src: s, q: text }); if (s === 'discogs' && !discogsToken.get()) { setList([]); setState('idle'); return; } setState('busy'); try { const r = await search(s, text); if (id !== run.current) return; memo.list = r; setList(r); setState(s !== 'picks' && !text.trim() ? 'idle' : 'done'); } catch (e) { if (id === run.current) { setList([]); setState(errText(e)); } } };
-  useEffect(() => { if (src === 'picks') void go('picks', q); }, [q, src]);
-  useEffect(() => { void search('picks', '').then(loadCovers).then(() => setCov(n => n + 1)); }, []);
-  const pick = (s: Source) => { setSrc(s); setList([]); setState('idle'); if (s !== 'picks') void go(s, q); };
+  const all = useAll(), [tab, setTab] = useState(memo.tab), [q, setQ] = useState(memo.q), [dec, setDec] = useState(memo.dec), [n, setN] = useState(memo.n), [pk, setPk] = useState(memo.pk), [more, setMore] = useState(memo.more), [net, setNet] = useState(''), [tok, setTok] = useState(!!discogsToken.get()), run = useRef(0), end = useRef<HTMLDivElement>(null);
+  Object.assign(memo, { tab, q, dec, n, pk, more });
+  useEffect(() => { void loadAll(); let on = true; void picks().then(l => { if (on) setPk(l); void loadCovers(l).then(() => { if (on) setPk([...l]); }); }); return () => { on = false; }; }, []);
+  useLayoutEffect(() => { if (place.y) scrollTo(0, place.y); }, []);
+  const text = q.trim();
+  // 目录里有的马上出来；停下来不打字了，再到数据库里找目录以外的
+  const online = async () => { const id = ++run.current; if (text.length < 2 && !/[^\x00-\x7f]/.test(text)) return; setNet('busy'); try { const r = await searchOnline(text); if (id === run.current) { setMore(r); setNet(''); } } catch (e) { if (id === run.current) setNet(errText(e)); } };
+  const first = useRef(true);
+  useEffect(() => { if (first.current) { first.current = false; if (!text || memo.more.length) return; } run.current++; setMore([]); setNet(''); if (!text) return; const t = setTimeout(() => void online(), 800); return () => clearTimeout(t); }, [text, tok]);
+  const list = useMemo(() => {
+    const mine = new Map(pk.map(a => [a.id, a])), rest = (l: Album[]) => l.filter(a => !mine.has(a.id)); let l: Album[];
+    if (text) { const a = pk.filter(x => matchPick(x, text)), b = rest(find(all.list, text)), ids = new Set([...a, ...b].flatMap(x => [x.id, x.mb])); l = [...a, ...b, ...more.filter(x => !ids.has(x.id) && !ids.has(x.mb) && !mine.has(x.id))]; }
+    else if (tab === 'picks') l = pk; else if (tab === 'all') l = [...pk, ...rest(all.list.map(e => e.a))]; else l = all.list.filter(e => e.bits >> tab & 1).map(e => mine.get(e.a.id) ?? e.a);
+    return dec ? l.filter(a => dec === '1950' ? a.year && +a.year < 1960 : +a.year >= +dec && +a.year < +dec + 10) : l;
+  }, [text, tab, dec, pk, all, more]);
+  useEffect(() => { const el = end.current; if (!el || n >= list.length) return; const o = new IntersectionObserver(e => { if (e.some(x => x.isIntersecting)) setN(k => k + STEP); }, { rootMargin: '1400px' }); o.observe(el); return () => o.disconnect(); }, [list, n]);
+  const name = (t: typeof tab) => t === 'all' ? L('全部', 'All') : t === 'picks' ? L('精选', 'Picks') : SHORT[t] ? L(...SHORT[t]) : tr(GENRES[t]), count = list.length.toLocaleString(getLang() === 'zh' ? 'zh-CN' : 'en'), waiting = !all.done && tab !== 'picks';
   return <main><Nav on="find" />
-    <form className="search" onSubmit={e => { e.preventDefault(); void go(src, q); }}>
-      <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder={src === 'picks' ? L('想听哪张唱片', 'What shall we play?') : L('专辑或艺人', 'Album or artist')} aria-label={L('搜索唱片', 'Search records')} />
-      <div className="tabs" role="tablist" aria-label={L('数据来源', 'Source')}>{tabs().map(([k, n]) => <button type="button" role="tab" key={k} aria-selected={src === k} onClick={() => pick(k)}>{n}</button>)}</div>
+    <form className="search" role="search" onSubmit={e => { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); void online(); }}>
+      <input type="search" value={q} onChange={e => { setQ(e.target.value); setTab('all'); setN(STEP); }} placeholder={L('想听哪张唱片', 'What shall we play?')} aria-label={L('搜索专辑或艺人', 'Search albums or artists')} />
+      <div className="tabs" role="tablist" aria-label={L('分类', 'Categories')}>{TABS.map(t => <button type="button" role="tab" key={t} aria-selected={!text && tab === t} onClick={() => { setTab(t); setQ(''); setN(STEP); }}>{name(t)}</button>)}</div>
     </form>
-    {src === 'discogs' && (!saved || edit) && <form className="token" onSubmit={e => { e.preventDefault(); discogsToken.set(tok); setSaved(!!tok.trim()); setEdit(false); void go(src, q); }}><label htmlFor="tok">{L('Discogs 个人 token', 'Discogs personal token')}</label><div><input id="tok" type="password" value={tok} onChange={e => setTok(e.target.value)} autoComplete="off" /><button className="primary">{L('保存', 'Save')}</button></div><p>{L('在 Discogs 的 Settings → Developers 里生成，只存在这台设备上。', 'Create one in Discogs under Settings → Developers. It stays on this device.')}</p></form>}
-    {src === 'discogs' && saved && !edit && <button className="text" onClick={() => setEdit(true)}>{L('更换 token', 'Change token')}</button>}
-    {state === 'busy' && <p className="note" role="status">{L('正在找…', 'Searching…')}</p>}
-    {state === 'idle' && src !== 'picks' && (src !== 'discogs' || saved) && <p className="note">{L('输入专辑或艺人名，按回车搜索。', 'Type an album or artist and press Enter.')}</p>}
-    {state === 'done' && !list.length && <p className="note">{L('没有找到。换个写法，或试试另一个来源。', 'Nothing found. Try another spelling or source.')}</p>}
-    {!['busy', 'idle', 'done'].includes(state) && <p className="note bad" role="alert">{state}</p>}
-    <ul className="crate">{list.map(a => <li key={a.id}><a href={`#/album/${a.source}/${encodeURIComponent(a.id)}`}><Sleeve a={a} p={a.pressings.find(p => p.id === a.star) ?? a.pressings.find(p => p.look.style !== 'black') ?? a.pressings[0]} /><strong>{a.title}</strong><span>{a.artist}</span></a></li>)}</ul>
-    {src === 'picks' && <p className="fine">{import.meta.env.MODE === 'artifact' ? L('版本资料来自 Discogs。这个试玩页不能连外网，所以没有真封面和试听；播放页的“曲目”里可以放自己的音频。', 'Pressing data from Discogs. This preview page cannot reach other sites, so real covers and song previews are missing. You can add your own audio under Tracks in the player.') : L('版本资料来自 Discogs，封面和 30 秒试听来自 Apple Music。', 'Pressing data from Discogs. Covers and 30-second previews from Apple Music.')}</p>}
+    <div className="bar"><h2 role="status">{waiting && !list.length ? L('正在取目录…', 'Loading the catalog…') : waiting ? L('正在取其余的唱片…', 'Loading the rest…') : L(`${count} 张`, `${count} ${list.length === 1 ? 'album' : 'albums'}`)}</h2><select aria-label={L('年代', 'Decade')} value={dec} onChange={e => { setDec(e.target.value); setN(STEP); }}><option value="">{L('年代', 'Decade')}</option>{DECADES.map(d => <option key={d} value={d}>{d === 1950 ? L('1950 年代及更早', '1950s and earlier') : L(`${d} 年代`, `${d}s`)}</option>)}</select></div>
+    <ul className="crate" onClick={() => { place.y = scrollY; }}>{list.slice(0, n).map(a => <li key={a.source + a.id}><a href={`#/album/${a.source}/${encodeURIComponent(a.id)}`}><Sleeve a={a} p={a.pressings.find(p => p.id === a.star) ?? a.pressings.find(p => p.look.style !== 'black') ?? a.pressings[0]} /><strong>{a.title}</strong><span>{a.artist}</span></a></li>)}</ul>
+    <div ref={end} />
+    {all.bad && tab !== 'picks' && <p className="note bad" role="alert">{L('目录没有取到。', 'The catalog did not load.')}<button className="text" onClick={() => void loadAll()}>{L('再试一次', 'Try again')}</button></p>}
+    {text && net === 'busy' && <p className="note" role="status">{L(`正在 ${tok ? 'Discogs' : 'MusicBrainz'} 里找更多…`, `Searching ${tok ? 'Discogs' : 'MusicBrainz'} for more…`)}</p>}
+    {text && net && net !== 'busy' && <p className="note bad" role="alert">{net}</p>}
+    {text && !net && !list.length && <p className="note">{L('没有找到。换个写法，或只搜艺人。', 'Nothing found. Try another spelling, or just the artist.')}</p>}
+    {n >= list.length && !waiting && <div className="fine foot"><p>{L('目录按 Discogs 上拥有的人数排列。目录里没有的，在上面搜名字，会到数据库里找。封面来自 Cover Art Archive 和 Apple Music，30 秒试听来自 Apple Music。', 'Sorted by how many Discogs members own each album. If something is missing, search for it above and we will look it up online. Covers from Cover Art Archive and Apple Music; 30-second previews from Apple Music.')}</p><Token onChange={() => setTok(!!discogsToken.get())} /></div>}
   </main>;
 }

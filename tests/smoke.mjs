@@ -1,9 +1,9 @@
-// 真实浏览器走一遍，全部用鼠标在 3D 里拖。用法：npm run build && npm run smoke（分 pages / ritual / play / views / hifi / day / shape 七段，同时跑）
+// 真实浏览器走一遍，全部用鼠标在 3D 里拖。用法：npm run build && npm run smoke（分 pages / catalog / ritual / play / views / hifi / day / shape 八段，同时跑）
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { preview } from 'vite';
-import { fakeApple, PICKS, play } from './fake-apple.mjs';
+import { fakeApple, PICKS, play, ROWS } from './fake-apple.mjs';
 const req = createRequire(import.meta.url); let pw; try { pw = req('playwright'); } catch { pw = req(execSync('npm root -g').toString().trim() + '/playwright'); }
 const out = process.env.SMOKE_OUT ?? '.smoke'; mkdirSync(out, { recursive: true });
 const srv = await preview({ preview: { port: 4200 + process.pid % 700 } }), url = srv.resolvedUrls.local[0];
@@ -20,14 +20,31 @@ const open = async h => { await page.goto(url + '?debug#' + h); page.setDefaultT
 const DISC = play(4805, p => p.q === 1 && /\bred\b/i.test(p.t));
 const PARTS = {
  async pages() {
-  await page.goto(url + '?debug'); page.setDefaultTimeout(25000); await page.waitForSelector('.crate li'); await page.waitForTimeout(500); ck(await page.locator('.crate li').count() === PICKS.length, `首页精选 ${PICKS.length} 张`);
+  await page.goto(url + '?debug'); page.setDefaultTimeout(25000); await page.waitForSelector('.crate li'); await page.click('.tabs button:nth-child(2)'); await page.waitForTimeout(500); ck(await page.locator('.crate li').count() === PICKS.length, `精选 ${PICKS.length} 张`);
   await page.waitForFunction(n => { const l = [...document.querySelectorAll('.crate img.cover')]; l.forEach(i => { i.loading = 'eager'; }); return l.length === n && l.every(i => i.naturalWidth > 0); }, PICKS.filter(a => !a.plain).length); ck(true, '封面从 Apple 取到，纸套唱片除外');
-  await page.fill('input[type=search]', '张国荣'); await page.waitForTimeout(300); ck(await page.locator('.crate li').count() === 1, '用简体别名搜到'); await page.fill('input[type=search]', 'Factory'); await page.waitForTimeout(300); ck((await page.locator('.crate li').allInnerTexts()).join().includes('Unknown Pleasures'), '按厂牌搜索'); await page.fill('input[type=search]', '');
+  await page.fill('input[type=search]', '张国荣'); await page.waitForTimeout(300); ck((await page.locator('.crate li').first().innerText()).includes('張國榮'), '用简体别名搜到'); await page.fill('input[type=search]', 'Factory'); await page.waitForTimeout(300); ck((await page.locator('.crate li').allInnerTexts()).join().includes('Unknown Pleasures'), '按厂牌搜索'); await page.fill('input[type=search]', ''); await page.click('.tabs button:nth-child(2)');
   await page.click('.lang'); ck(await page.getAttribute('input[type=search]', 'placeholder') === 'What shall we play?' && await page.title() === 'Vinyl Simulator', '切到英文');
   await page.click('.crate li:nth-child(2) a'); await page.waitForSelector('.versions li'); await page.click('.versions li:nth-child(3) button'); ck(!/[\u4e00-\u9fff]/.test((await page.locator('.spec, .bar, .meta').allInnerTexts()).join('')), '英文界面的版本说明没有漏翻'); await page.click('.lang');
   await page.click('.pick .ic'); await page.click('.pick .go'); await until(() => !!window.stage?.sleeve && !!document.querySelector('.deck .go'));
   await page.goto(url + '?debug#/shelf'); await page.waitForSelector('.crate li'); ck(await page.locator('.crate li').count() === 2, '收藏和最近播放');
-  await ctx.route(/apple\.com|mzstatic/, r => r.abort()); await page.evaluate(() => { location.hash = '#/'; location.reload(); }); await page.waitForSelector('.crate canvas.cover'); ck(await page.locator('.crate canvas.cover').count() === PICKS.length, '连不上 Apple 时用占位封面'); for (let i = errs.length; i--;) if (/ERR_FAILED/.test(errs[i])) errs.splice(i, 1);
+  await ctx.route(/apple\.com|mzstatic/, r => r.abort()); await page.evaluate(() => { location.hash = '#/'; location.reload(); }); await page.click('.tabs button:nth-child(2)'); await page.waitForFunction(n => document.querySelectorAll('.crate canvas.cover').length === n, PICKS.length); ck(true, '连不上 Apple 时用占位封面'); for (let i = errs.length; i--;) if (/ERR_FAILED/.test(errs[i])) errs.splice(i, 1);
+ },
+ async catalog() {
+  await page.setViewportSize({ width: 1100, height: 760 }); await page.goto(url + '?debug'); page.setDefaultTimeout(25000); const li = page.locator('.crate li'), n = () => li.count(), h2 = () => page.locator('.search + .bar h2').innerText(), tab = t => page.locator('.tabs button', { hasText: t }).click();
+  await until(() => /^[\d,]+ 张$/.test(document.querySelector('.search + .bar h2')?.textContent)); const total = +(await h2()).replace(/\D/g, ''); ck(total > 15000, `首页列出全部唱片（${total} 张）`); await shot('all');
+  const a = await n(); for (let i = 0; i < 6; i++) { await page.mouse.wheel(0, 2500); await page.waitForTimeout(80); } await page.waitForFunction(x => document.querySelectorAll('.crate li').length > x, a); ck(await n() < 1000, `往下滚接着出（${a} → ${await n()} 张），不会一次全铺开`);
+  const y = await page.evaluate(() => scrollY), one = li.nth(60); await one.scrollIntoViewIfNeeded(); const at0 = await page.evaluate(() => scrollY), href = await one.locator('a').getAttribute('href'), name = await one.locator('strong').innerText(); ck(y > 1000 && href.startsWith('#/album/discogs/'), '点目录里的唱片先到专辑页'); await one.locator('a').click();
+  ck((await page.locator('h1').innerText()).length > 0, `专辑页马上有名字（${name}）`); await page.waitForSelector('.versions li'); ck(await page.locator('.versions li').count() === 3, '没有 token 也读到黑胶版本，CD 不算'); await page.waitForSelector('.songs li'); ck((await page.locator('.songs').innerText()).includes('First Song'), '列出这一版的曲目');
+  await page.click('.versions li:nth-child(2) button'); ck((await page.locator('.spec h2').innerText()).toLowerCase().includes('red'), '版本带胶色'); await shot('album');
+  await page.goBack(); await page.waitForSelector('.crate li'); ck(Math.abs(await page.evaluate(() => scrollY) - at0) < 60, '退回来还在原来的位置');
+  await tab('爵士'); await page.waitForTimeout(200); const jazz = +(await h2()).replace(/\D/g, ''); ck(jazz > 1000 && jazz < total && /kind of blue/i.test(await li.first().innerText()), `按流派看（爵士 ${jazz} 张）`); await page.selectOption('.search + .bar select', '1960'); await page.waitForTimeout(200); ck(+(await h2()).replace(/\D/g, '') < jazz && !/kind of blue/i.test((await li.allInnerTexts()).join()), '按年代筛'); await page.selectOption('.search + .bar select', ''); await tab('华语'); await page.waitForTimeout(200); ck(/[\u4e00-\u9fff]/.test((await li.allInnerTexts()).join('')), '华语唱片');
+  await page.fill('input[type=search]', 'beatles help'); await page.waitForTimeout(250); ck((await li.first().innerText()).includes('Help!'), '搜索马上出目录里的'); await page.waitForFunction(() => document.querySelector('.crate')?.textContent.includes('Found Online')); ck(true, '目录以外的接着从数据库里找来'); await page.fill('input[type=search]', '邓丽君'); await page.waitForTimeout(250); ck((await li.allInnerTexts()).some(t => /鄧麗君/.test(t)), '用简体搜到繁体');
+  // 收藏 → 专辑页 → 唱机 → 退回同一版
+  await page.goto(url + '?debug' + href); await page.waitForSelector('.songs li'); await page.click('.versions li:nth-child(3) button'); await page.click('.pick .ic'); await page.click('.nav a[href="#/shelf"]'); await li.first().locator('a').click(); await page.waitForSelector('.versions li'); ck(page.url().includes('#/album/') && await page.locator('.versions li:nth-child(3) button').getAttribute('aria-pressed') === 'true', '收藏里点开是专辑页，停在收藏的那一版'); await shot('kept');
+  await page.waitForSelector('.songs li'); await page.click('.pick .go'); await until(() => !!window.stage?.sleeve && !!document.querySelector('.deck .go')); ck(await st(() => !!window.stage.cover && window.stage.pressing.look.style === 'translucent'), '选好才上唱机，封面贴在 3D 封套上'); await page.click('.top > .ic'); await page.waitForSelector('.versions li'); ck(await page.locator('.versions li:nth-child(3) button').getAttribute('aria-pressed') === 'true', '从唱机退回同一版');
+  // 两边都没有编号的：曲目取 Apple 的同名专辑，并写明是估的
+  await page.goto(url + '?debug#/album/discogs/' + ROWS.find(x => !x[5] && x[4] >> 15 & 1)[0]); await page.waitForSelector('.songs li'); ck(await page.locator('.songs ol').count() === 4 && (await page.locator('.spec').innerText()).includes('先按普通黑胶显示'), '查不到黑胶资料时用同名专辑的曲目，写明分面是估的'); await shot('guess');
+  await page.goto(url + '?debug' + href); await page.waitForSelector('.all .fine'); await page.click('.all .fine .text'); await page.fill('#tok', 'abc'); await page.click('.token .primary'); await page.waitForFunction(() => document.querySelector('h1')?.textContent === 'Discogs Album' && document.querySelectorAll('.versions li').length === 4); ck(true, '填了 token 改从 Discogs 取版本'); await page.waitForFunction(() => document.querySelector('.songs')?.textContent.includes('Discogs Song')); ck(true, 'Discogs 的曲目');
  },
  async ritual() {
   await open(DISC);

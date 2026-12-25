@@ -4,3 +4,5 @@ dist
 *.log
 .smoke
 .picks-cache
+.index-cache
+.look

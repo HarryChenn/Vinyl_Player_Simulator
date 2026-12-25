@@ -5,7 +5,10 @@ import type { Album, Packaging, Pressing, VinylStyle } from '../catalog/types';
 import { DIMS, dimsOf } from '../audio/groove';
 import { drawCover, drawDiscIcon, loadArtFont } from '../scene/art';
 import { getLang, L, setLang, tr } from '../i18n';
+import { discogsToken } from '../catalog/discogs';
 
+/** 首页滚到了哪里：从专辑页退回来还在原处，点左上角的标志才回到顶上 */
+export const place = { y: 0 };
 export function Cover({ a, size = 480, url }: { a: Album; size?: number; url?: string }) {
   const ref = useRef<HTMLCanvasElement>(null), src = url ?? a.coverUrl, [bad, setBad] = useState(false), alt = L(`${a.title} 封面`, `${a.title} cover`);
   useEffect(() => { const c = ref.current; if (!c) return; const go = () => { c.width = c.height = size; drawCover(c.getContext('2d')!, size, a); }; go(); void loadArtFont(a.title + a.artist).then(go); }, [a, size, bad, src]);
@@ -22,7 +25,7 @@ export const styleName = (s: VinylStyle) => L(...STYLE[s]), packName = (s: Packa
 export const rpmText = (r: number) => r === 33 ? '33⅓' : String(r);
 export function errText(e: unknown) {
   const m = e instanceof Error ? e.message : '';
-  return m === 'HTTP 401' ? L('Discogs 没有接受这个 token，请检查后重新填写。', 'Discogs did not accept this token. Check it and try again.') : m === 'HTTP 503' || m === 'HTTP 429' ? L('数据库那边请求太多，等几秒再试。', 'The database is busy. Wait a few seconds and try again.') : m.startsWith('HTTP') ? L(`数据库返回了错误（${m}），稍后再试。`, `The database returned an error (${m}). Try again later.`) : m === 'Failed to fetch' ? L('连不上数据库。检查网络，或先看“精选”里的唱片。', 'Could not reach the database. Check your connection, or stay with Picks for now.') : tr(m) || L('出错了', 'Something went wrong');
+  return m === '要 token' ? L('免登录的数据库里没有这张唱片的资料。它在 Discogs 上有，连接后就能看版本和播放。', 'The open databases have no data for this record. Discogs does; connect it to see pressings and play it.') : m === 'HTTP 401' ? L('Discogs 没有接受这个 token，请检查后重新填写。', 'Discogs did not accept this token. Check it and try again.') : m === 'HTTP 503' || m === 'HTTP 429' ? L('数据库那边请求太多，等几秒再试。', 'The database is busy. Wait a few seconds and try again.') : m.startsWith('HTTP') ? L(`数据库返回了错误（${m}），稍后再试。`, `The database returned an error (${m}). Try again later.`) : m === 'Failed to fetch' ? L('连不上数据库。检查网络，或先放“精选”里的唱片。', 'Could not reach the database. Check your connection, or stay with Picks for now.') : tr(m) || L('出错了', 'Something went wrong');
 }
 export function IconBtn({ label, on, children, ...x }: { label: string; on?: boolean } & React.ButtonHTMLAttributes<HTMLButtonElement>) { return <button className="ic" aria-label={label} title={label} aria-pressed={on} {...x}>{children}</button>; }
 
@@ -32,6 +35,12 @@ export function Sleeve({ a, p, out = 0, size = 480 }: { a: Album; p?: Pressing; 
 }
 export function Nav({ on }: { on?: 'find' | 'shelf' }) {
   const zh = getLang() === 'zh', find = L('找唱片', 'Find records'), shelf = L('收藏', 'Collection');
-  return <nav className="nav"><a className="mark" href="#/" aria-label={L('黑胶模拟器', 'Vinyl Simulator')}><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#111" /><circle cx="16" cy="16" r="11.5" fill="none" stroke="#fff" strokeOpacity=".22" /><circle cx="16" cy="16" r="8.5" fill="none" stroke="#fff" strokeOpacity=".22" /><circle cx="16" cy="16" r="5" fill="#fff" /><circle cx="16" cy="16" r="1.2" fill="#111" /></svg></a>
+  return <nav className="nav"><a className="mark" href="#/" onClick={() => { place.y = 0; }} aria-label={L('黑胶模拟器', 'Vinyl Simulator')}><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#111" /><circle cx="16" cy="16" r="11.5" fill="none" stroke="#fff" strokeOpacity=".22" /><circle cx="16" cy="16" r="8.5" fill="none" stroke="#fff" strokeOpacity=".22" /><circle cx="16" cy="16" r="5" fill="#fff" /><circle cx="16" cy="16" r="1.2" fill="#111" /></svg></a>
     <div><a className="ic" href="#/" aria-label={find} title={find} aria-current={on === 'find' ? 'page' : undefined}><Search /></a><a className="ic" href="#/shelf" aria-label={shelf} title={shelf} aria-current={on === 'shelf' ? 'page' : undefined}><Heart /></a><button className="ic lang" lang={zh ? 'en' : 'zh-CN'} aria-label={zh ? 'Switch to English' : '切换到中文'} onClick={() => setLang(zh ? 'en' : 'zh')}>{zh ? 'EN' : '中'}</button></div></nav>;
+}
+/** Discogs 的 token 是可选的：不填也能找、能放，填了版本更全、有胶色 */
+export function Token({ onChange }: { onChange: () => void }) {
+  const [open, setOpen] = useState(false), [v, setV] = useState(''), has = !!discogsToken.get(), save = (t: string) => { discogsToken.set(t); setV(''); setOpen(false); onChange(); };
+  if (!open) return <p>{has ? L('已连接 Discogs，版本和胶色从那里取。', 'Connected to Discogs for pressings and colors.') : L('没连接 Discogs 时，版本从 MusicBrainz 取。连接后版本更全，胶色也更准。', 'Without Discogs, pressings come from MusicBrainz. Connect it for more pressings and better color data.')} <button className="text" onClick={() => setOpen(true)}>{has ? L('更换 token', 'Change token') : L('连接 Discogs', 'Connect Discogs')}</button>{has && <> <button className="text" onClick={() => save('')}>{L('断开', 'Disconnect')}</button></>}</p>;
+  return <form className="token" onSubmit={e => { e.preventDefault(); if (v.trim()) save(v); }}><label htmlFor="tok">{L('Discogs 个人 token', 'Discogs personal token')}</label><div><input id="tok" type="password" value={v} onChange={e => setV(e.target.value)} autoComplete="off" autoFocus /><button className="primary">{L('保存', 'Save')}</button></div><p>{L('在 ', 'Create one at ')}<a href="https://www.discogs.com/settings/developers" target="_blank" rel="noreferrer">discogs.com/settings/developers</a>{L(' 里生成，要有 Discogs 账号。只存在这台设备上。', '. You need a Discogs account. It stays on this device.')}</p></form>;
 }

@@ -10,6 +10,7 @@ import { fmt } from '../audio/groove';
 import { Stage, type Cue, type StageState, type View } from '../scene/stage';
 import { clockText } from '../scene/day';
 import { TURNTABLES } from '../scene/turntables';
+import { caa } from '../catalog/all';
 import { L, tr, useLang } from '../i18n';
 import { errText, IconBtn, rpmText } from './bits';
 
@@ -24,7 +25,7 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
     let on = true, x: Stage; try { x = new Stage(host.current!); } catch { setErr(L('这个浏览器打不开 3D（WebGL）。换一个浏览器，或打开硬件加速。', 'This browser cannot show 3D (WebGL). Try another browser or turn on hardware acceleration.')); return; }
     setSt(x); if (import.meta.env.DEV || location.search.includes('debug')) (window as unknown as { stage: Stage }).stage = x; const un = x.subscribe(v => { if (on) setS(v); });
     (async () => {
-      const al = await getAlbum(src, id), pr = await getPressing(al, pid), art = al.source === 'picks' ? Promise.race([picks().then(loadCovers), new Promise(r => setTimeout(r, 3500))]) : null; await restoreAudio(`${src}/${id}`, pr).catch(() => {}); await art; if (!on) return; setA(al); setP(pr); setReady(false); addRecent(al, pr); const clips = loadPreviews(al, pr).catch(() => null); await x.load(al, pr, al.source === 'picks' ? undefined : Promise.race([clips.then(r => r?.cover), new Promise<undefined>(r => setTimeout(r, 3500))])); if (!on) return; setS(x.state()); setReady(true); const r = await clips; if (on && r) apply(x, pr, r);
+      const al = await getAlbum(src, id), pr = await getPressing(al, pid), art = al.source === 'picks' ? Promise.race([picks().then(loadCovers), new Promise(r => setTimeout(r, 3500))]) : null; await restoreAudio(`${src}/${id}`, pr).catch(() => {}); await art; if (!on) return; setA(al); setP(pr); setReady(false); addRecent(al, pr); const clips = loadPreviews(al, pr).catch(() => null); await x.load(al, pr, al.source === 'picks' ? undefined : Promise.race([clips.then(r => r?.cover ?? (al.mb && caa(al.mb))), new Promise<string | undefined>(r => setTimeout(() => r(al.mb && caa(al.mb)), 3500))])); if (!on) return; setS(x.state()); setReady(true); const r = await clips; if (on && r) apply(x, pr, r);
     })().catch(e => { if (on) setErr(errText(e)); });
     return () => { on = false; un(); x.dispose(); setSt(null); };
   }, [src, id, pid]);
@@ -48,7 +49,7 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
   const view = s?.view ?? 'auto', toggle = (k: 'tracks' | 'table') => setPanel(panel === k ? '' : k);
   return <div className={s?.dark ? 'player dark' : 'player'} data-t={T.toFixed(2)} data-zone={s?.spot.zone}><div className="gl" ref={host} />
     {st && ready && <Overlay st={st} p={p!} />}
-    <header className="top"><a className="ic" href={`#/album/${src}/${encodeURIComponent(id)}`} aria-label={L('返回', 'Back')} title={L('返回', 'Back')}><ChevronLeft /></a>
+    <header className="top"><a className="ic" href={`#/album/${src}/${encodeURIComponent(id)}/${encodeURIComponent(pid)}`} aria-label={L('返回', 'Back')} title={L('返回', 'Back')}><ChevronLeft /></a>
       <div className="cluster">
         {s?.glow && <IconBtn label={L('开关灯', 'Lights')} on={s.dark} onClick={() => st!.toggleDark()}><Lightbulb /></IconBtn>}
         <IconBtn label={L('换视角', 'Change view')} onClick={() => st?.setView(view === 'free' ? 'auto' : VIEWS[(VIEWS.indexOf(view) + 1) % 3])}><SwitchCamera /></IconBtn>

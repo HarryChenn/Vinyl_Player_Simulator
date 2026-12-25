@@ -1,19 +1,37 @@
 import type { Album, Pressing } from './types';
 import { picks } from './picks';
-import { fillMusicBrainz, loadMusicBrainz, searchMusicBrainz } from './musicbrainz';
-import { fillDiscogs, loadDiscogs, searchDiscogs } from './discogs';
+import { fillMusicBrainz, findMusicBrainz, loadMusicBrainz, searchMusicBrainz } from './musicbrainz';
+import { discogsToken, fillDiscogs, loadDiscogs, searchDiscogs } from './discogs';
+import { peekRow, rowOf } from './all';
+import { albumFromApple } from './apple';
+import { readShelf } from './shelf';
 
 export type Source = Album['source'];
+/** Discogs 的接口都要登录。填了 token 就用它（版本和胶色最全），没填就用不用登录的 MusicBrainz。 */
+const key = (src: Source, id: string) => `${src}/${id}/${src === 'discogs' && discogsToken.get() ? 't' : ''}`;
 const cache = new Map<string, Album>();
-export async function search(src: Source, q: string): Promise<Album[]> {
-  if (src === 'picks') { const k = q.trim().toLowerCase(); return (await picks()).filter(a => !k || [a.title, a.artist, a.alias, a.genre, a.year, ...a.pressings.flatMap(p => [p.label, p.catno, p.look.text])].join(' ').toLowerCase().includes(k)); }
-  return q.trim() ? (src === 'discogs' ? searchDiscogs(q) : searchMusicBrainz(q)) : [];
+/** 目录以外的唱片，到数据库里搜 */
+export const searchOnline = (q: string): Promise<Album[]> => discogsToken.get() ? searchDiscogs(q) : searchMusicBrainz(q);
+/** 版本还没读到时，先拿手上有的名字、封面和收藏过的那一版显示 */
+export function peekAlbum(src: Source, id: string, pid?: string): Album | undefined {
+  const c = cache.get(key(src, id)); if (c) return c; const s = [...readShelf('saved'), ...readShelf('recent')].find(x => x.src === src && x.id === id && (!pid || x.pid === pid));
+  return (src === 'discogs' ? peekRow(id) : undefined) ?? (s && { id, source: src, title: s.title, artist: s.artist, year: '', genre: '', coverUrl: s.coverUrl, palette: s.palette, plain: s.plain, pressings: [s.pressing] });
 }
+/** 从目录里点开的唱片，没有 token 时返回的是 MusicBrainz 上的同一张（source 和 id 跟着变） */
 export async function getAlbum(src: Source, id: string): Promise<Album> {
   if (src !== 'discogs' && src !== 'musicbrainz') { const a = (await picks()).find(x => x.id === id); if (!a) throw new Error('没有这张专辑'); return a; }
-  const k = `${src}/${id}`, c = cache.get(k); if (c) return c; const a = await (src === 'discogs' ? loadDiscogs(id) : loadMusicBrainz(id)); cache.set(k, a); return a;
+  const k = key(src, id), c = cache.get(k); if (c) return c; let a: Album;
+  if (src === 'musicbrainz') a = await loadMusicBrainz(id);
+  else { const row = await rowOf(id) ?? (await picks()).find(x => x.id === id); if (discogsToken.get()) a = { ...await loadDiscogs(id), mb: row?.mb }; else { const x = row && await fromMusicBrainz(row) || row && await albumFromApple(row).catch(() => undefined); if (!x) throw new Error('要 token'); a = x; } }
+  cache.set(k, a); return a;
+}
+async function fromMusicBrainz(row: Album): Promise<Album | undefined> {
+  const mb = row.mb ?? await findMusicBrainz(row); if (!mb) return; const a = await loadMusicBrainz(mb); if (!a.pressings.length) return;
+  const x = { ...a, year: a.year || row.year, genre: row.genre }; cache.set(key('musicbrainz', a.id), x); return x;
 }
 export async function getPressing(a: Album, id: string): Promise<Pressing> {
   const p = a.pressings.find(x => x.id === id); if (!p) throw new Error('没有这个版本'); if (p.sides.length) return p;
-  const f = await (a.source === 'discogs' ? fillDiscogs(p) : fillMusicBrainz(p)); a.pressings[a.pressings.indexOf(p)] = f; return f;
+  const f = await (a.source === 'discogs' ? fillDiscogs(p) : fillMusicBrainz(p)), i = a.pressings.findIndex(x => x.id === id); a.pressings[i] = f; return f;
 }
+/** 精选连厂牌、编号、胶色一起搜 */
+export const matchPick = (a: Album, q: string) => [a.title, a.artist, a.alias, a.genre, a.year, ...a.pressings.flatMap(p => [p.label, p.catno, p.look.text])].join(' ').toLowerCase().includes(q.trim().toLowerCase());

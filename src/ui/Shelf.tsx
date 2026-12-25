@@ -3,7 +3,8 @@ import { readShelf, type ShelfItem } from '../catalog/shelf';
 import type { Album } from '../catalog/types';
 import { L } from '../i18n';
 import { Nav, Sleeve } from './bits';
-const Row = ({ list }: { list: ShelfItem[] }) => <ul className="crate">{list.map(x => { const a = { ...x, source: x.src, year: '', genre: '', pressings: [] } as Album; return <li key={x.src + x.id + x.pid}><a href={`#/play/${x.src}/${encodeURIComponent(x.id)}/${encodeURIComponent(x.pid)}`}><Sleeve a={a} p={x.pressing} /><strong>{x.title}</strong><span>{x.artist}</span></a></li>; })}</ul>;
+/** 点开先到专辑页，停在收藏的那个版本上 */
+const Row = ({ list }: { list: ShelfItem[] }) => <ul className="crate">{list.map(x => { const a = { ...x, source: x.src, year: '', genre: '', pressings: [] } as Album; return <li key={x.src + x.id + x.pid}><a href={`#/album/${x.src}/${encodeURIComponent(x.id)}/${encodeURIComponent(x.pid)}`}><Sleeve a={a} p={x.pressing} /><strong>{x.title}</strong><span>{x.artist}</span></a></li>; })}</ul>;
 export function Shelf() {
   const saved = readShelf('saved'), recent = readShelf('recent');
   return <main><Nav on="shelf" /><h1 className="title">{L('收藏', 'Collection')}</h1>

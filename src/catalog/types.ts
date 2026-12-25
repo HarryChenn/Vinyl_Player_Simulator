@@ -85,7 +85,11 @@ export interface Album {
   /** 当年没有画封面，只有纸套 */
   plain?: boolean;
   apple?: { id: number; store: string };
+  /** 同一张专辑在 MusicBrainz 上的编号，用来取封面和版本 */
+  mb?: string;
   link?: string;
+  /** 没有黑胶资料，曲目来自 Apple Music 上的同名专辑，分面和规格是估的 */
+  guess?: boolean;
   /** 先展示哪个版本 */
   star?: string;
   pressings: Pressing[];

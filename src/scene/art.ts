@@ -122,17 +122,17 @@ export function drawVinyl(S: number, look: VinylLook, seed: string, a?: Album, c
 }
 
 /** 几张碟颜色不同：第二张从后面露出来 */
-export function drawDiscPair(S: number, p: Pressing, a?: Album): HTMLCanvasElement {
-  const o = p.looks?.find(l => l.colors.join() + l.style !== p.looks![0].colors.join() + p.looks![0].style); if (!o || p.shape) return drawDiscIcon(S, p, a);
-  const [c, g] = canvas(S), s = Math.round(S * 0.8), d = S - s; g.drawImage(drawDiscIcon(s, { ...p, look: o }, a), d, d); g.globalCompositeOperation = 'destination-out'; disc(g, s / 2, s / 2, s / 2 + S * 0.022, '#000'); g.globalCompositeOperation = 'source-over'; g.drawImage(drawDiscIcon(s, p, a), 0, 0); return c;
+export function drawDiscPair(S: number, p: Pressing, a?: Album, cover?: HTMLImageElement): HTMLCanvasElement {
+  const o = p.looks?.find(l => l.colors.join() + l.style !== p.looks![0].colors.join() + p.looks![0].style); if (!o || p.shape) return drawDiscIcon(S, p, a, cover);
+  const [c, g] = canvas(S), s = Math.round(S * 0.8), d = S - s; g.drawImage(drawDiscIcon(s, { ...p, look: o }, a, cover), d, d); g.globalCompositeOperation = 'destination-out'; disc(g, s / 2, s / 2, s / 2 + S * 0.022, '#000'); g.globalCompositeOperation = 'source-over'; g.drawImage(drawDiscIcon(s, p, a, cover), 0, 0); return c;
 }
 /** 数据库里用的平面小图：唱片俯视 */
-export function drawDiscIcon(S: number, p: Pressing, a?: Album): HTMLCanvasElement {
-  const D = dimsOf(p), [c, g] = canvas(S), h = S / 2, k = (h - 1) / D.far, o = p.shape && outline(p.shape), q = D.radius * k; g.beginPath(); if (o) { for (const e of o.rim) g.lineTo(h + Math.cos(e.a) * e.r * (h - 1), h - Math.sin(e.a) * e.r * (h - 1)); g.closePath(); } else g.arc(h, h, h - 1, 0, 7); g.clip(); g.drawImage(drawVinyl(S, p.look.style === 'sides' ? { ...p.look, style: 'half' } : p.look, p.id, a), 0, 0);
+export function drawDiscIcon(S: number, p: Pressing, a?: Album, cover?: HTMLImageElement): HTMLCanvasElement {
+  const D = dimsOf(p), [c, g] = canvas(S), h = S / 2, k = (h - 1) / D.far, o = p.shape && outline(p.shape), q = D.radius * k; g.beginPath(); if (o) { for (const e of o.rim) g.lineTo(h + Math.cos(e.a) * e.r * (h - 1), h - Math.sin(e.a) * e.r * (h - 1)); g.closePath(); } else g.arc(h, h, h - 1, 0, 7); g.clip(); g.drawImage(drawVinyl(S, p.look.style === 'sides' ? { ...p.look, style: 'half' } : p.look, p.id, a, cover), 0, 0);
   g.strokeStyle = lum(p.look.colors[0]) > 0.4 ? 'rgba(0,0,0,.13)' : 'rgba(255,255,255,.10)'; g.lineWidth = Math.max(0.6, S / 220); for (let r = 0.42; r < 0.96; r += 0.09) { g.beginPath(); g.arc(h, h, q * r, 0, 7); g.stroke(); } if (o) { g.beginPath(); g.arc(h, h, q, 0, 7); g.stroke(); }
   g.globalAlpha = 0.28; g.globalCompositeOperation = 'screen'; for (const t of [-0.9, 2.24]) { const q = g.createConicGradient(t - 0.3, h, h); q.addColorStop(0, 'transparent'); q.addColorStop(0.05, '#fff'); q.addColorStop(0.1, 'transparent'); g.fillStyle = q; g.fillRect(0, 0, S, S); } if (p.holo && p.holo.kind !== 'etched') { const w = p.holo.kind === 'hologram' ? Math.min(q, D.label * k + h * 0.13) : q, z = g.createConicGradient(0.4, h, h); for (let i = 0; i <= 18; i++) z.addColorStop(i / 18, `hsl(${i * 100 % 360} 90% 60% / ${i % 3 ? 0.95 : 0.1})`); g.globalAlpha = 0.75; g.fillStyle = z; g.beginPath(); g.arc(h, h, w, 0, 7); g.fill(); }
   g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
-  const pal = paletteOf(a), R = rng(p.label); disc(g, h, h, D.label * k, pal[Math.floor(R() * pal.length)]); disc(g, h, h, p.largeHole ? 0.2 * h : D.hole * 1.5 * k, '#e6e8e1'); return c;
+  const pal = paletteOf(a), R = rng(p.label); if (p.look.style !== 'picture') disc(g, h, h, D.label * k, pal[Math.floor(R() * pal.length)]); disc(g, h, h, p.largeHole ? 0.2 * h : D.hole * 1.5 * k, '#e6e8e1'); return c;
 }
 
 /** 沿半径的一维法线 + 粗糙度（透明通道是声槽疏密；外缘略微隆起），竖向为半径（0 = 标芯边缘，1 = 外缘） */

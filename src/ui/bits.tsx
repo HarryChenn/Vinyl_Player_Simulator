@@ -10,6 +10,8 @@ import { discogsToken } from '../catalog/discogs';
 
 /** 首页滚到了哪里：从专辑页退回来还在原处，点左上角的标志才回到顶上 */
 export const place = { y: 0 };
+/** 已经显示出来的封面：画胶的盘面就是这张图 */
+const faces = new WeakMap<Album, HTMLImageElement>(), waiting = new Set<(a: Album) => void>();
 /** seek：封面库里没有图时去 Apple 找一张；slow 用在长列表里，看得见的才排队慢慢问 */
 export function Cover({ a, size = 480, url, seek }: { a: Album; size?: number; url?: string; seek?: boolean | 'slow' }) {
   const ref = useRef<HTMLCanvasElement>(null), [bad, setBad] = useState<string[]>([]), src = [url, a.coverUrl, a.spareUrl].find(u => u && !bad.includes(u)), alt = L(`${a.title} 封面`, `${a.title} cover`), [, redraw] = useState(0);
@@ -18,11 +20,12 @@ export function Cover({ a, size = 480, url, seek }: { a: Album; size?: number; u
     const o = new IntersectionObserver(e => { leave(); if (e.some(x => x.isIntersecting)) leave = queueCover(a, done); }); if (ref.current) o.observe(ref.current); return () => { on = false; leave(); o.disconnect(); };
   }, [seek, !src, a]);
   useEffect(() => { const c = ref.current; if (!c) return; const go = () => { c.width = c.height = size; drawCover(c.getContext('2d')!, size, a); }; go(); void loadArtFont(a.title + a.artist).then(go); }, [a, size, src]);
-  return src ? <img className="cover" src={src} alt={alt} loading="lazy" onError={() => setBad(l => [...l, src])} /> : <canvas ref={ref} className="cover" role="img" aria-label={alt} />;
+  return src ? <img className="cover" src={src} alt={alt} loading="lazy" onLoad={e => { if (!faces.has(a)) { faces.set(a, e.currentTarget); waiting.forEach(f => f(a)); } }} onError={() => setBad(l => [...l, src])} /> : <canvas ref={ref} className="cover" role="img" aria-label={alt} />;
 }
 export function DiscIcon({ p, a, size = 56, pair }: { p: Pressing; a: Album; size?: number; pair?: boolean }) {
-  const ref = useRef<HTMLCanvasElement>(null), look = p.look;
-  useEffect(() => { const c = ref.current!, s = size * 2; c.width = c.height = s; c.getContext('2d')!.drawImage((pair ? drawDiscPair : drawDiscIcon)(s, p, a), 0, 0); }, [p, look, a, size, pair]);
+  const ref = useRef<HTMLCanvasElement>(null), look = p.look, pic = [look, ...p.looks ?? []].some(l => l.style === 'picture'), [face, setFace] = useState<HTMLImageElement>();
+  useEffect(() => { if (!pic) return; const f = (x: Album) => { if (x === a) setFace(faces.get(a)); }; f(a); waiting.add(f); return () => { waiting.delete(f); }; }, [a, pic]);
+  useEffect(() => { const c = ref.current!, s = size * 2; c.width = c.height = s; c.getContext('2d')!.drawImage((pair ? drawDiscPair : drawDiscIcon)(s, p, a, pic ? face : undefined), 0, 0); }, [p, look, a, size, pair, pic, face]);
   const k = Math.max(0.64, dimsOf(p).far / DIMS[12].radius); return <span className={p.shape ? 'disc-icon cut' : 'disc-icon'} style={{ width: size, height: size }}><canvas ref={ref} style={{ width: size * k, height: size * k }} /></span>;
 }
 const STYLE: Record<VinylStyle, [string, string]> = { black: ['黑胶', 'Black'], solid: ['纯色', 'Solid'], translucent: ['半透明', 'Translucent'], clear: ['透明', 'Clear'], marble: ['大理石纹', 'Marble'], splatter: ['泼溅', 'Splatter'], swirl: ['漩涡', 'Swirl'], half: ['双拼', 'Split'], tri: ['三色', 'Tri-color'], colorInColor: ['套色', 'Color in color'], smoke: ['烟雾', 'Smoke'], picture: ['画胶', 'Picture disc'], glow: ['夜光', 'Glow'], galaxy: ['星云', 'Galaxy'], merge: ['交融', 'Merge'], pinwheel: ['风车', 'Pinwheel'], burst: ['放射', 'Burst'], quad: ['四拼', 'Quad'], sides: ['两面异色', 'A-side/B-side'] };

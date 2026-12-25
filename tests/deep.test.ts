@@ -62,6 +62,10 @@ describe('格式说明的中文', () => {
     expect(['Blue Back', 'Red Title', 'White Barcode', 'Silver Injection', 'Red Stereo', 'Red'].map(t => fromRow(['1', '', '', '', '', `1|${t}|LP`]).look.style)).toEqual(['black', 'black', 'black', 'black', 'black', 'solid']);
     expect(['UK, Europe & US', 'Germany, Austria, & Switzerland', 'German Democratic Republic (GDR)', 'Scandinavia', 'Singapore, Malaysia & Hong Kong', 'Czech Republic', 'Unknown', 'Netherlands'].map(countryName)).toEqual(['英国、欧洲、美国', '德国、奥地利、瑞士', '东德', '北欧', '新加坡、马来西亚、香港', '捷克', '未知', '荷兰']);
   });
+  it('类型里标了 Picture Disc 的是画胶，一套里只有一张时只算那一张', async () => {
+    const { fromRow } = await import('../src/catalog/discogs'), f = (t: string) => fromRow(['1', '', '', '', '', t]);
+    expect(f('1||LP,Album,Picture Disc')).toMatchObject({ look: { style: 'picture', text: 'Picture Disc' }, assumed: ['克重'] }); expect(f('2|Red|LP,Picture Disc').look.style).toBe('picture'); expect(f('1||LP;1||7",Picture Disc').looks!.map(l => l.style)).toEqual(['black', 'picture']); expect(f('1||LP,Album').look.style).toBe('black');
+  });
   it('两种颜色、各种花纹、花纹上的点子都认得', async () => {
     const { parseVinylLook } = await import('../src/catalog/parseVinyl'), { fromRow } = await import('../src/catalog/discogs'), { lookText } = await import('../src/catalog/terms'), { setLang } = await import('../src/i18n'); setLang('zh');
     const y = (t: string) => parseVinylLook(t).style, row = (q: number, t: string) => fromRow(['1', '', '', '', '', `${q}|${t}|LP`]);
@@ -73,6 +77,7 @@ describe('格式说明的中文', () => {
     expect(parseVinylLook('Blue Royal Transparent / Opaque Bone Quad with Black Splatter')).toMatchObject({ style: 'quad', colors: ['#2350d8', '#e8dcc0'], drops: ['#0c0c0d'] });
     // 双碟一张一色；单碟没写花纹的写明是猜的
     expect(row(2, 'Red & Blue').looks!.map(l => l.colors[0])).toEqual(['#b9151f', '#1d57ab']); expect(row(1, 'Red & Blue')).toMatchObject({ look: { style: 'merge' }, assumed: ['花纹', '克重'] }); expect(row(2, 'Red & Blue Splatter').looks).toBeUndefined(); expect(row(1, 'Random Color').assumed).toContain('胶色');
+    expect(['Green [Forest Green]', 'Green [Cola Bottle Clear]', 'White [Bone]', 'Brown [White Russian]', 'Red [Blood]'].map(t => lookText(t))).toEqual(['森林绿胶', '可乐瓶色', '骨白胶', '棕胶（White Russian）', '血红胶']);
     expect(['Glow In The Dark', 'Red / White Pinwheel [Peppermint Candy]', 'Blue / White / Clear Tri-color', 'Black Inside Clear', 'Half Blue Half White', 'Grape - Spotify Exclusive', 'Blue & Red A-Side/B-Side'].map(t => lookText(t))).toEqual(['夜光', '红 + 白风车纹（Peppermint Candy）', '蓝 + 白 + 透明三色', '黑 + 透明套色', '蓝 + 白双拼', '葡萄紫胶（Spotify Exclusive）', '蓝 + 红两面异色']);
   });
   it('胶色按词翻，有不认识的词就留原文', async () => {

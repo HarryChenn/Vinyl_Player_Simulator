@@ -27,6 +27,9 @@
 - [x] 托管偶尔回 503：目录、名单、模型、贴图、播放页代码都会自动再取（`src/again.ts`，最多四次）
 - [x] 曲目没问到和没有分开：MusicBrainz 忙时的 502/503 在浏览器里是“网络错误”，现在会多问几次，5 秒没回就同时问 Apple；都没回时写“暂时没有取到”，到了自动补上（`catalog/index.ts` 的 borrow）
 - [x] 胶色和花纹重做：两种颜色不再画成一种；新增交融、风车（含 cornetto）、放射、四拼、两面异色、彩色烟雾，花纹上能再溅点子；蜜桃、古铜、靛蓝等颜色补进词表；双碟写“Red & Blue”按一张一色；只写了两种颜色没写花纹的，注明花纹是按样子画的（`catalog/parseVinyl.ts`、`scene/art.ts`、`catalog/terms.ts`）
+- [x] 专辑页换版本时格子不再跳：曲目换好之前留着上一版的（变淡），说明变长变短、版本变少都由 `AlbumPage.tsx` 的 useSteady 稳住（Safari 没有自动补偿）；方括号里的细叫法直接翻（Green [Forest Green] → 森林绿胶）
+- [x] 画胶认全：Discogs 把 Picture Disc 写在类型里，原来只看说明文字，7,300 张里有 7,268 张当成了黑胶（`discogs.ts` 的 readFormats / fromFormat）；一套里只有一张是画胶时只画那一张；画胶整面印图、没有纸标芯，小图也用真封面
+- [x] 专辑页的播放键滑出去后，右下角跟一个小的（带选中那张碟的样子）
 - [ ] 版本表：没有 token 也能选到真实的胶色和压片。`tools/fetch-all.mjs` 按发行取（一次请求 100 个版本，带胶色说明），`data/press.tsv.br` 存版本，曲目借 MusicBrainz 上同一张专辑的。先取 50 人以上收藏的，再到 20 人。12-25 已有 75.4 万个版本、43 万张专辑（Abbey Road 201 个、Rumours 144 个 9 种颜色）
 
 ## 产品目标

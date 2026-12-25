@@ -1,10 +1,10 @@
 import type React from 'react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ExternalLink, Heart, Play } from 'lucide-react';
 import { getAlbum, getPressing, peekAlbum, type Source } from '../catalog';
 import { loadCovers } from '../catalog/apple';
 import { picks } from '../catalog/picks';
-import type { Pressing, Holo } from '../catalog/types';
+import type { Album, Pressing, Holo } from '../catalog/types';
 import { SHAPE } from '../catalog/shape';
 import { countryName } from '../catalog/country';
 import { detail, lookText } from '../catalog/terms';
@@ -22,7 +22,26 @@ function holoText(p: Pressing, h: Holo) {
   return L(n ? `${n} 面有${zh}，图案是示意，不是原图` : h.kind === 'foil' ? `盘面是${zh}，花纹是示意` : `有${zh}，资料未注明在哪一面；图案是示意，不是原图`, n ? `${en} on side ${n}. The image is a stand-in, not the original artwork.` : h.kind === 'foil' ? `${en} surface. The pattern is a stand-in.` : `${en}; the database does not say which side. The image is a stand-in, not the original artwork.`);
 }
 /** 选中这一版的曲目，一面一列 */
-const Songs = ({ p }: { p: Pressing }) => <div className="songs">{p.sides.filter(s => s.tracks.length).map(s => <ol key={s.name} aria-label={L(`${s.name} 面`, `Side ${s.name}`)}>{s.tracks.map((t, i) => <li key={t.id}><i>{s.name}{i + 1}</i><span>{t.title}</span><i>{t.assumed ? '' : fmt(t.duration)}</i></li>)}</ol>)}</div>;
+const Songs = ({ p, old }: { p: Pressing; old?: boolean }) => <div className={old ? 'songs old' : 'songs'} aria-busy={old}>{p.sides.filter(s => s.tracks.length).map(s => <ol key={s.name} aria-label={L(`${s.name} 面`, `Side ${s.name}`)}>{s.tracks.map((t, i) => <li key={t.id}><i>{s.name}{i + 1}</i><span>{t.title}</span><i>{t.assumed ? '' : fmt(t.duration)}</i></li>)}</ol>)}</div>;
+/** 换版本时上面的说明和曲目会变长变短，这里让下面的版本格子留在原处：手机上补滚动（Safari 不会自己补），电脑上说明那块只增高不缩回；版本少了页面变短，也不让浏览器往上顶 */
+function useSteady() {
+  const grid = useRef<HTMLUListElement>(null), spec = useRef<HTMLDivElement>(null), was = useRef<{ top: number; w: number; tall: number } | null>(null), y = useRef(0);
+  useEffect(() => { const f = () => { y.current = scrollY; }; f(); addEventListener('scroll', f, { passive: true }); return () => removeEventListener('scroll', f); }, []);
+  useLayoutEffect(() => {
+    const g = grid.current, s = spec.current, w = innerWidth; if (!g) { was.current = null; return; }
+    // 这时还没重新排版，先按原来的滚动位置把页面撑住，再量
+    const page = g.closest<HTMLElement>('.album')!; const need = y.current > 0 ? y.current + innerHeight : 0; page.style.minHeight = need ? need + 'px' : ''; if (need) page.style.minHeight = need - (document.documentElement.scrollHeight - page.offsetHeight) + 'px';
+    const o = was.current?.w === w ? was.current : null; let tall = 0; if (s) { s.style.minHeight = ''; if (w > 820) { tall = Math.max(o?.tall ?? 0, s.offsetHeight); s.style.minHeight = tall + 'px'; } }
+    const top = g.getBoundingClientRect().top + scrollY; if (o && Math.abs(top - o.top) > 0.5 && scrollY > 0 && o.top - scrollY < innerHeight / 2) scrollBy({ top: top - o.top, behavior: 'instant' }); was.current = { top, w, tall };
+  });
+  return { grid, spec };
+}
+/** 上面的播放键滑出去以后，右下角跟着一个，选完颜色不用滑回去 */
+function Follow({ href, p, a }: { href: string; p: Pressing; a: Album }) {
+  const mark = useRef<HTMLSpanElement>(null), [on, set] = useState(false);
+  useEffect(() => { const o = new IntersectionObserver(([e]) => set(!e.isIntersecting && e.boundingClientRect.top < 0)); o.observe(mark.current!); return () => o.disconnect(); }, []);
+  return <><span ref={mark} />{on && <a className="follow" href={href} tabIndex={-1} aria-hidden="true"><DiscIcon pair p={p} a={a} size={44} /><Play /></a>}</>;
+}
 export function AlbumPage({ src, id, pid = '' }: { src: Source; id: string; pid?: string }) {
   useLang();
   const [a, setA] = useState(() => peekAlbum(src, id, pid)), [busy, setBusy] = useState(true), [err, setErr] = useState(''), [land, setLand] = useState(''), [full, setFull] = useState(false), [tick, setTick] = useState(0), [sel, setSel] = useState(pid), [hover, setHover] = useState(''), [again, setAgain] = useState(0), [bad, setBad] = useState('');
@@ -32,6 +51,7 @@ export function AlbumPage({ src, id, pid = '' }: { src: Source; id: string; pid?
   useEffect(() => { let on = true; setBusy(true); setErr(''); getAlbum(src, id, true).then(x => { if (on) { setA(x); setBusy(false); } }, e => { if (on) { setErr(errText(e)); setBusy(false); } }); return () => { on = false; }; }, [src, id, again]);
   const rows = useMemo(() => (a?.pressings ?? []).filter(p => !land || p.country === land).sort((x, y) => (x.year || '9999').localeCompare(y.year || '9999')), [a, land, tick]);
   const picked = a?.pressings.find(p => p.id === sel) ?? rows.find(p => p.id === a?.star) ?? rows[0], want = !busy && picked && !picked.sides.length ? picked.id : '';
+  const { grid, spec } = useSteady(), songs = useRef<Pressing | undefined>(undefined); if (picked?.sides.length) songs.current = picked; else if (songs.current && !a?.pressings.includes(songs.current)) songs.current = undefined;
   // 停在哪一版，就去读那一版的曲目和详情
   useEffect(() => {
     setBad(''); if (!a || !want) return; let on = true, t = 0, left = 4;
@@ -50,17 +70,17 @@ export function AlbumPage({ src, id, pid = '' }: { src: Source; id: string; pid?
   const peek = (id: string) => ({ onPointerEnter: (e: React.PointerEvent) => { if (e.pointerType === 'mouse') setHover(id); }, onPointerLeave: () => setHover('') });
   return <main><Nav />
     <div className="album"><section className="stand">{href ? <a href={href} tabIndex={-1} aria-hidden="true"><Sleeve seek a={a} p={cur} out={1} size={800} /></a> : <Sleeve seek a={a} size={800} />}
-        {picked && (picked.sides.length ? <Songs p={picked} /> : <p className={bad ? 'note bad' : 'note'} role={bad ? 'alert' : undefined}>{bad || L('正在读取曲目…', 'Loading tracks…')}{bad && <button className="text" onClick={() => setAgain(n => n + 1)}>{L('再试一次', 'Try again')}</button>}</p>)}</section>
+        {picked && (picked.sides.length ? <Songs p={picked} /> : songs.current && !bad ? <Songs old p={songs.current} /> : <p className={bad ? 'note bad' : 'note'} role={bad ? 'alert' : undefined}>{bad || L('正在读取曲目…', 'Loading tracks…')}{bad && <button className="text" onClick={() => setAgain(n => n + 1)}>{L('再试一次', 'Try again')}</button>}</p>)}</section>
       <section className="about"><div className="head-info"><h1 className="title">{a.title}</h1><p className="by">{a.artist}</p><p className="meta">{[a.year, tr(a.genre)].filter(Boolean).join(' · ')}{a.link && <a href={a.link} target="_blank" rel="noreferrer">{a.source === 'musicbrainz' ? 'MusicBrainz' : 'Discogs'}<ExternalLink /></a>}{a.source === 'picks' && <a href={`#/album/discogs/${id}`}>{L('全部版本', 'All pressings')}</a>}</p>
-        {picked && <div className="pick"><a className="go" href={href} aria-label={play} title={play}><Play /></a><IconBtn label={kept ? L('取消收藏', 'Remove from collection') : L('收藏', 'Save')} on={kept} onClick={() => { toggleSaved(a, picked); setTick(n => n + 1); }}><Heart /></IconBtn></div>}
-        {cur && <div className="spec"><h2>{lookText(cur.look.text)}</h2>
+        {picked && <div className="pick"><a className="go" href={href} aria-label={play} title={play}><Play /></a><IconBtn label={kept ? L('取消收藏', 'Remove from collection') : L('收藏', 'Save')} on={kept} onClick={() => { toggleSaved(a, picked); setTick(n => n + 1); }}><Heart /></IconBtn><Follow href={href!} p={picked} a={a} /></div>}
+        {cur && <div className="spec" ref={spec}><h2>{lookText(cur.look.text)}</h2>
           <p>{[cur.year, countryName(cur.country), [cur.label, cur.catno].filter(Boolean).join(' ')].filter(Boolean).join(' · ')}</p>
           <p>{[discs > 1 && L(`${discs} 张`, `${discs} discs`), `${cur.inch ?? cur.size}″`, cur.shape && L(...SHAPE[cur.shape]), L(`${rpmText(cur.rpm)} 转`, `${rpmText(cur.rpm)} rpm`), `${cur.weight} g`, packName(cur.packaging)].filter(Boolean).join(' · ')}</p>
           {a.guess === 'missed' && <p>{L('版本和曲目暂时没有取到，对方的数据库正忙。先按普通黑胶显示，每面当一整段。', 'Pressings and tracks did not load; the databases are busy. This shows a standard black record with one long track per side.')}<button className="text" onClick={() => setAgain(n => n + 1)}>{L('再试一次', 'Try again')}</button></p>}{a.guess && a.guess !== 'missed' && <p>{a.guess === 'none' ? L('免登录的数据库里没有这张唱片的曲目和版本，先按普通黑胶显示，每面当一整段。连接 Discogs 后能看到全部版本和曲目。', 'The open databases have no tracks or pressings for this record, so this shows a standard black record with one long track per side. Connect Discogs to see every pressing and track.') : L('没有查到这张黑胶的版本资料，先按普通黑胶显示。曲目来自 ' + a.guess + '，哪首在哪一面是估的。', 'No pressing data was found, so this shows a standard black record. Tracks come from ' + a.guess + '; the split between sides is a guess.')}</p>}{cur.borrowed && <p>{cur.borrowed === 'none' ? L('没有查到曲目，每面当一整段。', 'No track list was found, so each side plays as one long track.') : L(`曲目来自 ${cur.borrowed} 上的同一张专辑，这一版可能略有不同。`, `Tracks come from the same album on ${cur.borrowed}; this pressing may differ slightly.`)}</p>}{cur.holo && <p>{holoText(cur, cur.holo)}</p>}{more && <p>{getLang() === 'zh' ? more : more.replaceAll('，', ', ')}</p>}{!!cur.assumed?.length && <p>{L(`资料未注明${cur.assumed.join('、')}，按常见规格显示`, `Not listed in the database: ${cur.assumed.map(tr).join(', ')}. Showing a typical value.`)}</p>}</div>}</div>
         <div className="all"><div className="bar"><h2 role="status">{busy ? L('正在读取版本…', 'Loading pressings…') : a.guess === 'none' || a.guess === 'missed' ? '' : many(rows.length)}</h2>{!busy && lands.length > 1 && <select aria-label={L('国家', 'Country')} value={land} onChange={e => { setLand(e.target.value); setFull(false); }}><option value="">{L('国家', 'Country')}</option>{lands.map(v => <option key={v} value={v}>{countryName(v) || L('未知', 'Unknown')}</option>)}</select>}</div>
         {err && <p className="note bad" role="alert">{err}<button className="text" onClick={() => setAgain(n => n + 1)}>{L('再试一次', 'Try again')}</button></p>}
         {!busy && !err && !rows.length && <p className="note">{a.pressings.length ? L('没有符合条件的版本。', 'No pressings match.') : a.source === 'musicbrainz' ? L('MusicBrainz 上还没有登记这张专辑的黑胶版本。', 'MusicBrainz lists no vinyl pressings for this album.') : L('这张专辑没有登记黑胶版本。', 'No vinyl pressings are listed for this album.')}</p>}
-        <ul className="versions">{a.guess !== 'none' && a.guess !== 'missed' && [...groups].map(([k, l]) => { const p = l.find(x => x.id === picked?.id) ?? l[0], on = same === l, name = called(l, p); return <li key={k} data-id={p.id}><button aria-pressed={on} aria-label={[name, l.length > 1 ? many(l.length) : p.year].filter(Boolean).join(', ')} onClick={() => { setSel(p.id); setFull(false); }} {...peek(p.id)}><DiscIcon pair p={p} a={a} size={72} /><span>{name}</span><small>{l.length > 1 ? many(l.length) : p.year || '—'}</small></button></li>; })}</ul>
+        <ul className="versions" ref={grid}>{a.guess !== 'none' && a.guess !== 'missed' && [...groups].map(([k, l]) => { const p = l.find(x => x.id === picked?.id) ?? l[0], on = same === l, name = called(l, p); return <li key={k} data-id={p.id}><button aria-pressed={on} aria-label={[name, l.length > 1 ? many(l.length) : p.year].filter(Boolean).join(', ')} onClick={() => { setSel(p.id); setFull(false); }} {...peek(p.id)}><DiscIcon pair p={p} a={a} size={72} /><span>{name}</span><small>{l.length > 1 ? many(l.length) : p.year || '—'}</small></button></li>; })}</ul>
         {same.length > 1 && <ul className="prints" aria-label={L('这种胶色的各个版本', 'Pressings in this color')}>{same.filter((p, i) => full || i < MORE || p.id === picked?.id).map(p => <li key={p.id}><button aria-pressed={picked?.id === p.id} onClick={() => setSel(p.id)} {...peek(p.id)}><b>{p.year || '—'}</b><span>{countryName(p.country)}</span><span>{p.label} <em>{p.catno}</em></span><i>{detail(p).slice(0, 3).join(L('，', ', '))}</i></button></li>)}</ul>}
         {same.length > MORE && !full && <button className="text rest" onClick={() => setFull(true)}>{L(`全部 ${same.length} 个`, `Show all ${same.length}`)}</button>}
         {!busy && src === 'discogs' && <div className="fine"><Token onChange={() => setAgain(n => n + 1)} /></div>}</div>

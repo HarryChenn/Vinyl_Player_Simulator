@@ -13,7 +13,7 @@ const COLORS: [RegExp, string][] = [
   [/\b(teal|turquoise|turqoise|aqua|cyan|cura[cç]ao)\b/, '#1c9aa0'], [/\b((baby|light|sky|powder|pale|pastel|ice)[ -]blue|blue (ice|sky)|sky)\b/, '#8fc1e3'], [/\b(navy|(midnight|dark|deep) blue)\b/, '#17254f'], [/\b((electric|neon|royal) blue|blue (electric|royal))\b/, '#2350d8'],
   [/\b(blue|cobalt|sapphire|azure|cerulean|lapis)\b/, '#1d57ab'], [/\bindigo\b/, '#33297a'], [/\b(neon|fluorescent) (violet|purple)\b/, '#8a3ff0'], [/\b(lavender|lilac|violet|orchid|mauve|hyacinth|light purple)\b/, '#a68fd0'], [/\b(purple|grape|plum|grimace|amethyst)\b/, '#5d2c88'],
   [/\b(brown|mahogany|chocolate|coffee|root ?beer|cola)\b/, '#54301b'], [/\b(tan|beige|sand|sandstone|cream|creamy|ivory|bone|eggshell|vanilla|natural|buttercream)\b/, '#e8dcc0'],
-  [/\b(silver|platinum)\b/, '#a9adb0'], [/\b(charcoal|graphite|gunmetal)\b/, '#3a3d41'], [/\b(gr[ea]y|ash|smog)\b/, '#7d8182'], [/\b(white|milky|milk|pearl|snow|alabaster)\b/, '#f1efe9'], [/\bblack\b/, '#0c0c0d'], [/\b(clear|crystal|ultra clear|transparent|transparant|ultraclear)\b/, '#dfe6e4'],
+  [/\b(silver|platinum)\b/, '#a9adb0'], [/\b(charcoal|graphite|gunmetal)\b/, '#3a3d41'], [/\b(gr[ea]y|ash|smog)\b/, '#7d8182'], [/\b(white|milky|milk|pearl|snow|alabaster)\b/, '#f1efe9'], [/\bblack\b/, '#0c0c0d'], [/\b(clear|crystal|ultra clear|transparent|transparant|ultraclear|clarity vinyl)\b/, '#dfe6e4'],
 ];
 const CLEAR = '#dfe6e4', COKE = '#a9cfc0', PALE = [CLEAR, COKE, '#e4e8e3'], BLACK = '#0c0c0d', BASIC = /^(red|orange|gold|yellow|green|blue|purple|pink|brown|silver|gr[ea]y|white|black)$/;
 type Tone = { i: number; end: number; rank: number; hex: string; word: string };
@@ -68,7 +68,7 @@ export function parseVinylLook(raw: string | undefined): VinylLook {
   else if (two && has(/\ba[- ]?side.{0,4}\bb[- ]?side\b|\ba ?\/ ?b[ -]side/) && !has(/merge/)) style = 'sides';
   else if (two && has(/merge|smash|smush|\bblend|\bmelt|fusion/)) style = 'merge';
   // “Quad Mix”“New Mix” 说的是混音，不是胶色
-  else if (has(/swirl|twister|\btwist\b|ripple|\beco[- ]?mix|mixed color|color mix|(random|multi|mystery|recycled|various)[- ]?color|\brecycled\b/) || colors.length && has(/(?<!\b(?:quad|quadraphonic|new|stereo|mono|surround|original|dj|radio) )\bmix(ed)?\b(?! (on|by)\b)/)) style = 'swirl';
+  else if (has(/swirl|twister|\btwist\b|ripple|\beco[- ]?mix|mixed color|color mix|(random(?:ly)?|multi|mystery|recycled|various)[- ]?color|\brecycled\b/) || colors.length && has(/(?<!\b(?:quad|quadraphonic|new|stereo|mono|surround|original|dj|radio) )\bmix(ed)?\b(?! (on|by)\b)/)) style = 'swirl';
   else if (has(/smoke|smoky|ghostly/)) style = 'smoke';
   else if (colors.length && has(/\bhalf(?![- ]?speed)|split|side[- ]by[- ]side|bi-?color|two[- ]tone/)) style = 'half';
   else if (has(/tri[- ]?color|stripe/)) style = 'tri';

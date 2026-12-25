@@ -1,5 +1,6 @@
 import type { Album, Pressing } from './types';
 import { caa } from './all';
+import { again } from '../again';
 import { fitSides, fromFormat, withNotes, withQty } from './discogs';
 /** 首页精选：真实专辑的版本资料，由 tools/fetch-picks.mjs 从 Discogs 的公开目录生成。封面和试听不在里面，打开时向 Apple 取。 */
 interface Raw { id: string; artist: string; title: string; alias?: string; genre: string; year: string; apple: number; store?: string; plain?: boolean; bag?: boolean; mb?: string; star?: number; palette?: string[]; sets: [string, number][][][]; ps: { id: string; y: string; c: string; l: string; n: string; f: string; t: string; q: number; d?: string[]; b?: string; s: number; h?: Pressing['holo']; v?: string }[] }
@@ -10,4 +11,4 @@ const press = (a: Raw, p: Raw['ps'][number]): Pressing => {
 };
 export const toAlbum = (a: Raw): Album => ({ id: a.id, source: 'picks', title: a.title, artist: a.artist, alias: a.alias, year: a.year, genre: a.genre, palette: a.palette, plain: a.plain, mb: a.mb, coverUrl: a.mb && caa(a.mb), star: a.star ? String(a.star) : undefined, apple: { id: a.apple, store: a.store ?? 'us' }, link: `https://www.discogs.com/master/${a.id}`, pressings: a.ps.map(p => press(a, p)) });
 let all: Promise<Album[]> | undefined;
-export const picks = () => all ??= import('./picks.json').then(m => (m.default as unknown as Raw[]).map(toAlbum));
+export const picks = () => all ??= again(() => import('./picks.json')).then(m => (m.default as unknown as Raw[]).map(toAlbum));

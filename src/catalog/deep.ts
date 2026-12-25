@@ -1,4 +1,5 @@
 import type { Album } from './types';
+import { own } from '../again';
 import { type Entry, fold, toEntry, type Row } from './all';
 import { binOf, Bytes, inYears, keyOf, loose, split, wordsOf } from './words';
 // 目录以外的唱片：名单切成小块放在 find/ 里（tools/pack-find.mjs 生成），搜到哪个词才取哪一块，不用登录。
@@ -8,7 +9,7 @@ interface Hits { at: Map<number, number>; part: boolean }
 const kept = new Map<string, Promise<unknown>>();
 /** 取过的留着；没取到的下次再取 */
 function once<T>(k: string, f: () => Promise<T>): Promise<T> { let p = kept.get(k) as Promise<T> | undefined; if (!p) { kept.set(k, p = f()); p.catch(() => kept.delete(k)); } return p; }
-const file = async (n: string) => { const r = await fetch('find/' + n); if (r.status === 404 || r.headers.get('content-type')?.startsWith('text/html')) return; if (!r.ok) throw new Error(`HTTP ${r.status}`); return r; };
+const file = async (n: string) => { const r = await own('find/' + n); if (r.status === 404 || r.headers.get('content-type')?.startsWith('text/html')) return; if (!r.ok) throw new Error(`HTTP ${r.status}`); return r; };
 const bin = (n: string) => once(n, async () => { const r = await file(n); return r && new Uint8Array(await r.arrayBuffer()); });
 export const deepMeta = () => once('meta', async () => { const r = await file('meta.json'); return r && await r.json() as Meta; });
 const rows = (m: Meta, n: number) => once('r' + n, async () => { let who = ''; return ((await (await file(`r/${n}.txt`))?.text()) ?? '').split('\n').map(l => { const [id, title, a, y, bits, mb, kind] = l.split('\t'); who = a || who; const e = toEntry([+id || 0, title, who, +y || 0, parseInt(bits, 36), mb] as Row); if (id[0] === 'r') { e.a.id = id; e.a.link = `https://www.discogs.com/release/${id.slice(1)}`; } if (kind === 's' || kind === 'e') e.a.kind = kind; return e; }); });

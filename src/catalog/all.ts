@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type { Album } from './types';
 import t2s from './t2s.json';
 import { folder, inYears, split } from './words';
+import { own } from '../again';
 /** “全部唱片”的目录，由 tools/fetch-index.mjs 生成：只有名字、年份、流派和编号，按拥有的人数排。版本、曲目、封面在打开时才取。 */
 export type Row = [id: number, title: string, artist: string, year: number, genres: number, mb: string];
 /** 流派位的顺序，和 tools/fetch-index.mjs 一致 */
@@ -33,7 +34,7 @@ export function find(list: Entry[], q: string, extra: Entry[] = []): Album[] {
 interface State { list: Entry[]; done: boolean; bad?: boolean; part?: boolean }
 export let state: State = { list: [], done: false }, job: Promise<void> | undefined; const subs = new Set<() => void>(), byId = new Map<string, Album>();
 const set = (s: State) => { state = s; subs.forEach(f => f()); };
-const load = async (n: string) => { const r = await fetch(`catalog/${n}.json`); if (!r.ok) throw new Error(`HTTP ${r.status}`); const l = (await r.json() as Row[]).map(toEntry); l.forEach(e => byId.set(e.a.id, e.a)); return l; };
+const load = async (n: string) => { const r = await own(`catalog/${n}.json`); if (!r.ok) throw new Error(`HTTP ${r.status}`); const l = (await r.json() as Row[]).map(toEntry); l.forEach(e => byId.set(e.a.id, e.a)); return l; };
 /** 先取最热门的几百张，再取两万多张。lazy：名单可以分片搜时，剩下的五万张先不取 */
 export const loadAll = (lazy: Promise<unknown> = Promise.resolve()) => job ??= (async () => { const rest = load('rest'); rest.catch(() => {}); const top = await load('top'); set({ list: top, done: false }); const all = [...top, ...await rest]; if (await lazy.catch(() => {})) return set({ list: all, done: true, part: true }); set({ list: all, done: false }); set({ list: [...all, ...await load('more')], done: true }); })().catch(() => { job = undefined; set({ ...state, done: true, bad: true }); });
 export function loadMore() {

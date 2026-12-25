@@ -1,10 +1,11 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import type { Source } from '../catalog';
 import { L, useLang } from '../i18n';
+import { again } from '../again';
 import { Browse } from './Browse';
 import { Shelf } from './Shelf';
 import { AlbumPage } from './AlbumPage';
-const Player = lazy(() => import('./Player'));
+const Player = lazy(() => again(() => import('./Player')));
 
 const read = () => location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
 export function App() {

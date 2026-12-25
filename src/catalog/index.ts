@@ -2,7 +2,8 @@ import type { Album, Pressing } from './types';
 import { picks } from './picks';
 import { fillMusicBrainz, findMusicBrainz, loadMusicBrainz, searchMusicBrainz } from './musicbrainz';
 import { discogsToken, fillDiscogs, loadDiscogs, searchDiscogs } from './discogs';
-import { adopt, peekRow, rowOf } from './all';
+import { adopt, type Entry, loadAll, peekRow, state } from './all';
+import { deepRow } from './deep';
 import { albumFromApple, artistCovers } from './apple';
 import { readShelf } from './shelf';
 
@@ -11,15 +12,18 @@ export type Source = Album['source'];
 const key = (src: Source, id: string) => `${src}/${id}/${src === 'discogs' && discogsToken.get() ? 't' : ''}`;
 const cache = new Map<string, Album>();
 /** 到数据库里搜目录以外的唱片，每找到一批交给 put 一次；put 返回 false 就停 */
-export async function searchOnline(q: string, put: (l: Album[]) => boolean): Promise<void> {
-  if (discogsToken.get()) return void await searchDiscogs(q, l => put(adopt(l))); let fill: ((l: Album[]) => void) | undefined, asked = false, last: Album[] = [];
-  await searchMusicBrainz(q, (l, who, names) => { last = adopt(l); fill?.(last); if (who && !asked) { asked = true; const home = /^[A-W][A-Z]$/.test(who.country ?? '') ? who.country!.toLowerCase() : 'us'; void artistCovers(who.name, names ?? [], [...new Set([home, 'us'])]).then(f => { fill = f; f(last); put([...last]); }, () => {}); } return put(last); });
+export async function searchOnline(q: string, put: (l: Album[]) => boolean, known: Entry[] = []): Promise<void> {
+  const adopted = (l: Album[]) => adopt(l, [...state.list, ...known]);
+  if (discogsToken.get()) return void await searchDiscogs(q, l => put(adopted(l))); let fill: ((l: Album[]) => void) | undefined, asked = false, last: Album[] = [];
+  await searchMusicBrainz(q, (l, who, names) => { last = adopted(l); fill?.(last); if (who && !asked) { asked = true; const home = /^[A-W][A-Z]$/.test(who.country ?? '') ? who.country!.toLowerCase() : 'us'; void artistCovers(who.name, names ?? [], [...new Set([home, 'us'])]).then(f => { fill = f; f(last); put([...last]); }, () => {}); } return put(last); });
 }
 /** 版本还没读到时，先拿手上有的名字、封面和收藏过的那一版显示 */
 export function peekAlbum(src: Source, id: string, pid?: string): Album | undefined {
   const c = cache.get(key(src, id)); if (c) return c; const s = [...readShelf('saved'), ...readShelf('recent')].find(x => x.src === src && x.id === id && (!pid || x.pid === pid));
   return (src === 'discogs' ? peekRow(id) : undefined) ?? (s && { id, source: src, title: s.title, artist: s.artist, year: '', genre: '', coverUrl: s.coverUrl, palette: s.palette, plain: s.plain, pressings: [s.pressing] });
 }
+/** 目录里的名字和编号；不在目录里的去分片名单里找 */
+const rowOf = async (id: string) => peekRow(id) ?? await deepRow(id).catch(() => undefined) ?? (await loadAll(), peekRow(id));
 /** 从目录里点开的唱片，没有 token 时返回的是 MusicBrainz 上的同一张（source 和 id 跟着变） */
 export async function getAlbum(src: Source, id: string): Promise<Album> {
   if (src !== 'discogs' && src !== 'musicbrainz') { const a = (await picks()).find(x => x.id === id); if (!a) throw new Error('没有这张专辑'); return a; }

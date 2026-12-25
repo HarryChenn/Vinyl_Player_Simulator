@@ -85,6 +85,8 @@ export interface Album {
   palette?: string[];
   /** 当年没有画封面，只有纸套。列表里用唱片本身的照片或所在专辑的封面，3D 里不贴 */
   plain?: boolean;
+  /** 单曲或 EP；专辑不写 */
+  kind?: 's' | 'e';
   apple?: { id: number; store: string };
   /** 同一张专辑在 MusicBrainz 上的编号，用来取封面和版本 */
   mb?: string;

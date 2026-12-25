@@ -25,6 +25,8 @@ const Songs = ({ p }: { p: Pressing }) => <div className="songs">{p.sides.filter
 export function AlbumPage({ src, id, pid = '' }: { src: Source; id: string; pid?: string }) {
   useLang();
   const [a, setA] = useState(() => peekAlbum(src, id, pid)), [busy, setBusy] = useState(true), [err, setErr] = useState(''), [f, setF] = useState<Partial<Record<Key, string>>>({}), [tick, setTick] = useState(0), [sel, setSel] = useState(pid), [hover, setHover] = useState(''), [again, setAgain] = useState(0), [bad, setBad] = useState('');
+  // 看版本的工夫，把唱机和房间的模型取好。省流量模式下不取
+  useEffect(() => { if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return; const t = setTimeout(() => void import('./Player').then(m => m.warm()).catch(() => {}), 1200); return () => clearTimeout(t); }, []);
   useEffect(() => { let on = true; if (a?.source === 'picks') void picks().then(loadCovers).then(() => { if (on) setTick(n => n + 1); }); return () => { on = false; }; }, [a]);
   useEffect(() => { let on = true; setBusy(true); setErr(''); getAlbum(src, id).then(x => { if (on) { setA(x); setBusy(false); } }, e => { if (on) { setErr(errText(e)); setBusy(false); } }); return () => { on = false; }; }, [src, id, again]);
   const rows = useMemo(() => (a?.pressings ?? []).filter(p => (Object.keys(f) as Key[]).every(k => !f[k] || raw(p, k) === f[k])).sort((x, y) => (x.year || '9999').localeCompare(y.year || '9999')), [a, f, tick]);

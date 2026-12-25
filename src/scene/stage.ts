@@ -332,8 +332,16 @@ export class Stage {
   /** 自由视角：想去的位置记在 roam 里，真去到的位置沿视线往回收，不穿墙也不进桌子 */
   private roam: THREE.Vector3 | null = null;
   private indoors() { const t = this.ctl.target, p = this.cam.position, d = p.clone().sub(t); let k = 1; for (const a of ['x', 'y', 'z'] as const) { if (d[a] > 0) k = Math.min(k, (INSIDE.max[a] - t[a]) / d[a]); else if (d[a] < 0) k = Math.min(k, (INSIDE.min[a] - t[a]) / d[a]); } if (k < 1) p.copy(t).addScaledVector(d, Math.max(0.05, k)); }
+  /** 面板占掉右边或下边多少像素。画面挪到剩下的地方中间 */
+  private pad = new THREE.Vector2(); private padGoal = new THREE.Vector2();
+  inset(right: number, bottom: number) { this.padGoal.set(right / 2, bottom / 2); }
+  private yieldTo(dt: number) {
+    const p = this.pad, g = this.padGoal; if (p.equals(g)) return; p.lerp(g, this.calm ? 1 : 1 - Math.exp(-dt * 9)); if (p.distanceTo(g) < 0.5) p.copy(g);
+    const w = this.el.clientWidth || 1, h = this.el.clientHeight || 1; if (p.x || p.y) this.cam.setViewOffset(w, h, p.x, p.y, w, h); else this.cam.clearViewOffset();
+  }
   /** 屏幕够宽时让一点位置给功放和左边的音箱 */
   private camera(dt: number) {
+    this.yieldTo(dt);
     const asp = this.cam.aspect, g = this.camGoal, k = Math.min(1, Math.max(0, (this.T - 2.1) / 0.8)), wide = Math.max(1, (asp < 1 ? 1.2 : 1.45) / asp), sm = THREE.MathUtils.smoothstep, pair = Math.max(this.gate, sm(this.T, 0, 0.6) * (1 - sm(this.T, 1.5, 2)));
     if (this.view === 'free') { if (this.roam) this.cam.position.copy(this.roam); this.ctl.update(); this.roam = this.cam.position.clone(); this.indoors(); return; } this.roam = null;
     if (this.view === 'top') { g.t.set(0.45, 1.2, 0.02); g.p.set(0.45, 1.2 + 7.6 * wide, 0.12); }
@@ -341,7 +349,7 @@ export class Stage {
     else { const held = new THREE.Vector3(0, HELD.y + 0.05, HELD.z), hp = new THREE.Vector3(0, 3.7, HELD.z + 7.6 * Math.max(1, 1.55 / asp * (0.6 + 0.4 * pair))), hi = this.hifi ? sm(asp, 1.35, 2) : 0, dt0 = new THREE.Vector3(0.5 - 1.15 * hi, 0.95 - 0.05 * hi, 0.1), far = wide * (1 + 0.16 * hi), dp = new THREE.Vector3(0.1 - 0.75 * hi, 1 + 4.5 * far, 0.1 + 6.1 * far); g.t.lerpVectors(held, dt0, k); g.p.lerpVectors(hp, dp, k); }
     const e = this.camInit && !this.calm ? 1 - Math.exp(-dt * 3.2) : 1; this.camInit = true; this.cam.position.lerp(g.p, e); this.ctl.target.lerp(g.t, e); this.cam.lookAt(this.ctl.target);
   }
-  private resize() { const w = this.el.clientWidth || 1, h = this.el.clientHeight || 1; this.r.setSize(w, h); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
+  private resize() { const w = this.el.clientWidth || 1, h = this.el.clientHeight || 1; this.r.setSize(w, h); this.cam.aspect = w / h; if (this.cam.view?.enabled) this.cam.setViewOffset(w, h, this.pad.x, this.pad.y, w, h); this.cam.updateProjectionMatrix(); }
 
   // ---------- 状态 ----------
   subscribe(f: (s: StageState) => void) { this.subs.add(f); f(this.state()); return () => { this.subs.delete(f); }; }

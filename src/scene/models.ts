@@ -14,6 +14,9 @@ export async function model(n: string, withAo = true): Promise<{ scene: THREE.Gr
   const [g, ao] = await Promise.all([loader.loadAsync(url(GLB, n + '.glb')), withAo ? picture(n, false) : null]); if (ao) ao.channel = 1; return { scene: g.scene as THREE.Group, ao };
 }
 
+/** 趁空闲先下载：房间、音响和选好的那台唱机，进唱机页时就在缓存里了 */
+export const fetchModels = (tt: string) => Promise.all([...['room', 'hifi', 'clock', 'tt-' + tt].map(n => url(GLB, n + '.glb')), ...['room-day', 'room-lamp', 'room-floor', 'hifi', 'clock', 'tt-' + tt].map(n => url(IMG, n + '.webp'))].map(u => fetch(u, { priority: 'low' } as RequestInit).then(r => r.blob()).catch(() => null)));
+
 export type Look = THREE.MeshPhysicalMaterialParameters & { /** 拉丝 */ brush?: boolean };
 /** 材质按名字配。同一种材质，会亮的键各用各的一份 */
 export function surface(LOOKS: Record<string, Look>) {

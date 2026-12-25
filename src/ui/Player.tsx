@@ -8,7 +8,8 @@ import { matchFiles, restoreAudio, saveAudio } from '../catalog/localAudio';
 import { addRecent } from '../catalog/shelf';
 import { fmt } from '../audio/groove';
 import { Stage, type Cue, type StageState, type View } from '../scene/stage';
-import { TURNTABLES } from '../scene/turntables';
+import { fetchModels } from '../scene/models';
+import { savedTurntable, TURNTABLES } from '../scene/turntables';
 import { caa } from '../catalog/all';
 import { L, tr, useLang } from '../i18n';
 import { errText, IconBtn, rpmText } from './bits';
@@ -16,6 +17,9 @@ import { errText, IconBtn, rpmText } from './bits';
 const VIEWS: View[] = ['auto', 'top', 'needle'];
 const THUMB = import.meta.glob<string>('./tt/*.webp', { eager: true, query: '?url', import: 'default' });
 const spinText = (r: number) => L(`${rpmText(r)} 转`, `${rpmText(r)} rpm`);
+
+/** 还没进唱机页就先把模型取下来 */
+export const warm = () => fetchModels(savedTurntable().id);
 
 export default function Player({ src, id, pid }: { src: Source; id: string; pid: string }) {
   useLang();
@@ -33,6 +37,12 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
     const f = (e: KeyboardEvent) => { const el = e.target as HTMLElement; if (e.key === 'Escape') setPanel(''); if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|SELECT|BUTTON|A/.test(el.tagName)) return; const d = st.state().T >= 3; if (e.key === ' ') { e.preventDefault(); if (d && !st.deck.atRest) st.toggleCue(); else st.doNext(); } else if (e.key === 's' && d) st.toggleMotor(); else if (e.key === 'f') st.flipDisc(); else if (/^[1-9]$/.test(e.key) && d) { st.stopAuto(); st.cueTrack(+e.key - 1); } };
     addEventListener('keydown', f); return () => removeEventListener('keydown', f);
   }, [st]);
+  // 面板打开时，画面让到没被挡住的那一边
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!st) return; const el = box.current; if (!el) { st.inset(0, 0); return; }
+    const f = () => { const r = el.getBoundingClientRect(), sheet = r.width > innerWidth * 0.9; st.inset(sheet ? 0 : innerWidth - r.left, sheet ? innerHeight - r.top : 0); }, o = new ResizeObserver(f); o.observe(el); f(); return () => o.disconnect();
+  }, [st, panel, p, ready]);
   const apply = (x: Stage, pr: Pressing, r: { urls: (string | undefined)[]; link?: string }) => { let k = 0, n = 0; pr.sides.forEach((sd, i) => sd.tracks.forEach((t, j) => { const u = r.urls[k++]; if (u && !t.audioUrl) { x.setTrackAudio(i, j, u); n++; } })); if (r.link) setStore(r.link); return n; };
   const flash = (m: string) => { setMsg(m); setTimeout(() => setMsg(''), 4000); };
   const add = async (files: FileList | null) => {
@@ -56,7 +66,7 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
         <IconBtn label={L('曲目', 'Tracks')} on={panel === 'tracks'} onClick={() => toggle('tracks')}><ListMusic /></IconBtn>
       </div></header>
     {err && <p className="sheet bad" role="alert">{err}</p>}
-    {panel && p && s && <aside className="panel" aria-label={panel === 'table' ? L('换唱机', 'Turntables') : L('曲目', 'Tracks')}>
+    {panel && p && s && <aside ref={box} className="panel" aria-label={panel === 'table' ? L('换唱机', 'Turntables') : L('曲目', 'Tracks')}>
       <div className="head"><h2>{panel === 'table' ? L('唱机', 'Turntable') : L(`${side?.name} 面`, `Side ${side?.name}`)}</h2><IconBtn label={L('关闭', 'Close')} onClick={() => setPanel('')}><X /></IconBtn></div>
       {panel === 'table' ? <ul className="decks">{TURNTABLES.map(t => <li key={t.id}><button aria-pressed={s.table.id === t.id} onClick={() => st!.setTurntable(t.id)}><img src={THUMB[`./tt/${t.id}.webp`]} alt="" width="320" height="220" /><span>{tr(t.name)}</span></button></li>)}</ul> : <>
         <ol className="tracks">{side?.tracks.map((t, i) => { const now = onDeck && s.spot.track === i && s.down; return <li key={t.id} className={now ? 'now' : ''}><button disabled={!onDeck} onClick={() => { st!.stopAuto(); st!.cueTrack(i); }}><i>{i + 1}</i><span>{t.title}</span><span className="num">{now ? fmt(s.spot.time) : t.assumed && !(onDeck && s.plays[i]) ? '' : fmt(onDeck ? s.plays[i] ?? t.duration : t.duration)}</span></button></li>; })}</ol>

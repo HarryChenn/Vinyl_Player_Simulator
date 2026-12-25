@@ -3,8 +3,8 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { Album, Grade, Pressing, Rpm } from '../catalog/types';
 import { buildGroove, DIMS, radiusFor, type GrooveMap, type NeedleSpot } from '../audio/groove';
 import { Deck, REST_R } from '../audio/deck';
-import { DeckAudio, synthUrl } from '../audio/engine';
-import { rng } from '../audio/synth';
+import { DeckAudio } from '../audio/engine';
+import { rng } from '../rng';
 import { buildInner, buildSleeve } from './sleeve';
 import { buildRecord, canvasTex, disposeTree } from './record';
 import { buildTurntable, Y0, type TurntableRig } from './turntable';
@@ -13,7 +13,7 @@ import { CARTRIDGES } from '../audio/cartridges';
 import { savedTurntable, saveTurntable, TURNTABLES, type TurntableSpec } from './turntables';
 import { contactShadow, WORN } from './extras';
 import { HELD, ritualPose, WALL_Z } from './ritual';
-import { canvas, loadArtFont } from './art';
+import { canvas, loadArtFont, paletteFrom } from './art';
 
 export type View = 'auto' | 'top' | 'needle' | 'free';
 export interface StageState {
@@ -86,13 +86,12 @@ export class Stage {
   // ---------- 装载 ----------
   async load(a: Album, p: Pressing) {
     const id = ++this.loadId; this.stopAuto(); this.album = a; this.pressing = p; this.T = this.Tgoal = 0; this.flip = this.flipGoal = 0; this.gate = this.gateGoal = 0; this.yaw = this.yawGoal = 0; this.discIndex = this.side = 0; this.deck.groove = null; this.deck.motor = false; this.deck.armR = REST_R; this.deck.cueUp = true; this.deck.job = null; this.deck.pitch = 0; this.camInit = false;
-    const [cover, back] = await Promise.all([loadImg(p.coverUrl ?? a.coverUrl), loadImg(p.backUrl)]); if (id !== this.loadId || this.dead) return; this.cover = cover;
+    const [cover, back] = await Promise.all([loadImg(p.coverUrl ?? (a.plain ? undefined : a.coverUrl?.replace('600x600bb', '1200x1200bb'))), loadImg(p.backUrl)]); if (id !== this.loadId || this.dead) return; this.cover = cover;
+    if (cover && !a.palette) { const [, g] = canvas(48); g.drawImage(cover, 0, 0, 48, 48); try { a.palette = paletteFrom(g.getImageData(0, 0, 48, 48).data); } catch { /* 跨域图片读不了像素 */ } }
     await loadArtFont([a.title, a.artist, p.label, p.catno, p.country, p.look.text, ...p.sides.flatMap(s => s.tracks.map(t => t.title))].join('')); if (id !== this.loadId || this.dead) return;
     for (const o of [this.sleeve, this.inner]) if (o) disposeTree(o);
     this.sleeve = buildSleeve(a, p, cover, back); this.inner = buildInner(p, a); this.tag(this.sleeve, 'sleeve'); this.tag(this.inner, 'inner'); this.scene.add(this.sleeve, this.inner); this.makeRecord();
     this.setGrade(this.audio.grade);
-    // 看封套的时候就在后台把示例乐曲算好
-    for (const sd of p.sides) for (const t of sd.tracks) if (t.synth && !t.audioUrl) void synthUrl(t.synth);
   }
   private cover?: HTMLImageElement;
   private tag(o: THREE.Object3D, id: string) { o.traverse(n => { n.userData.hit = id; }); }
@@ -103,18 +102,19 @@ export class Stage {
   }
   private seat() {
     const p = this.pressing!, s = p.sides[this.side]; this.deck.groove = this.grooves[this.side] ?? null; this.setGrade(this.audio.grade);
-    void this.audio.loadSide(s ?? null, (i, d) => { s.tracks[i].audioDuration = d; const g = this.grooves[this.side] = buildGroove(s, p.size); if (this.T > 2.98 && p === this.pressing) this.deck.groove = g; });
+    this.audio.loadSide(s ?? null, (i, d) => { s.tracks[i].audioDuration = d; const g = this.grooves[this.side] = buildGroove(s, p.size); if (this.T > 2.98 && p === this.pressing) this.deck.groove = g; });
   }
   setTrackAudio(side: number, track: number, url: string) { const t = this.pressing?.sides[side]?.tracks[track]; if (!t) return; t.audioUrl = url; if (this.T > 2.98 && side === this.side) this.seat(); }
 
   // ---------- 操作 ----------
   say(m: string) { this.message = m; this.msgT = 3.2; this.emit(); }
-  unlock() { this.audio.unlock(); }
+  /** 声音要等第一次点击才能启动；那时唱片已经在盘上的话，补装这一面的音频 */
+  unlock() { if (this.audio.unlock() && this.T > 2.98) this.seat(); }
   private get needleClear() { return this.deck.atRest || !this.deck.overDisc; }
   goto(T: number) {
     if (this.T > 2.5 && T < 2.98 && !this.needleClear) { this.deck.park(); this.say(L('先等唱臂归位', 'Wait for the arm to return')); return false; }
     if (this.view === 'free') this.setView('auto');
-    if (this.Tgoal === 3 && T < 3) { this.deck.motor = false; this.deck.groove = null; void this.audio.loadSide(null, () => {}); }
+    if (this.Tgoal === 3 && T < 3) { this.deck.motor = false; this.deck.groove = null; this.audio.loadSide(null, () => {}); }
     if (T > 0) { this.gateGoal = 0; this.yawGoal = 0; this.pitchGoal = 0; }
     this.Tgoal = T; return true;
   }
@@ -127,20 +127,20 @@ export class Stage {
   }
   private faceUp() { this.side = this.discIndex * 2 + Math.abs(Math.round(this.flipGoal / Math.PI) % 2); }
   pickDisc(i: number) { if (this.T > 0.02 || i === this.discIndex) return; this.discIndex = i; this.side = i * 2; this.flip = this.flipGoal = 0; this.makeRecord(); }
-  toggleMotor() { this.audio.unlock(); this.audio.click(); if (!this.power) this.power = true; this.deck.motor = !this.deck.motor; }
-  setSpeed(s: Rpm) { if (!this.spec.speeds.includes(s)) { this.say(L(`这台唱机没有 ${s} 转`, `This turntable has no ${s} rpm`)); return; } this.audio.unlock(); this.audio.click(); this.deck.speed = s; }
+  toggleMotor() { this.unlock(); this.audio.click(); if (!this.power) this.power = true; this.deck.motor = !this.deck.motor; }
+  setSpeed(s: Rpm) { if (!this.spec.speeds.includes(s)) { this.say(L(`这台唱机没有 ${s} 转`, `This turntable has no ${s} rpm`)); return; } this.unlock(); this.audio.click(); this.deck.speed = s; }
   setPitch(p: number) { this.deck.pitch = Math.abs(p) < 0.004 ? 0 : Math.min(0.08, Math.max(-0.08, p)); }
-  toggleCue() { this.audio.unlock(); if (!this.deck.setCue(!this.deck.cueUp)) this.say(L('唱臂还没到唱片上方', 'The arm is not over the record yet')); }
+  toggleCue() { this.unlock(); if (!this.deck.setCue(!this.deck.cueUp)) this.say(L('唱臂还没到唱片上方', 'The arm is not over the record yet')); }
   park() { this.deck.park(); }
   /** 停止：唱臂归位，唱盘停转 */
   stop() { this.stopAuto(); this.deck.park(); this.deck.motor = false; }
   /** 抬臂、移到某一曲前的空槽、落下 */
-  cueTrack(i: number) { this.audio.unlock(); const g = this.deck.groove; if (!g) return; if (this.pressing && this.deck.speed !== this.pressing.rpm) this.setSpeed(this.pressing.rpm); if (!this.deck.motor) this.toggleMotor(); this.deck.moveTo(i === 0 ? g.dims.outer + 0.012 : radiusFor(g, i, 0) + 0.005, true); }
+  cueTrack(i: number) { this.unlock(); const g = this.deck.groove; if (!g) return; if (this.pressing && this.deck.speed !== this.pressing.rpm) this.setSpeed(this.pressing.rpm); if (!this.deck.motor) this.toggleMotor(); this.deck.moveTo(i === 0 ? g.dims.outer + 0.012 : radiusFor(g, i, 0) + 0.005, true); }
   setView(v: View) { this.view = v; this.ctl.enabled = v === 'free'; this.emit(); }
   stopAuto() { this.auto = false; this.autoRun++; }
   /** 从当前状态一路自动做到落针 */
   async autoplay() {
-    this.audio.unlock(); const run = ++this.autoRun; this.auto = true; const ok = () => run === this.autoRun && !this.dead, until = async (f: () => boolean) => { while (ok() && !f()) await wait(40); return ok(); };
+    this.unlock(); const run = ++this.autoRun; this.auto = true; const ok = () => run === this.autoRun && !this.dead, until = async (f: () => boolean) => { while (ok() && !f()) await wait(40); return ok(); };
     for (const t of [1, 2, 3]) if (this.T < t - 0.001) { if (!this.goto(t) || !await until(() => this.T >= t)) return; await wait(t === 3 ? 350 : 500); }
     if (!await until(() => !!this.deck.groove)) return;
     if (this.pressing!.rpm !== this.deck.speed) { this.setSpeed(this.pressing!.rpm); await wait(400); } if (!this.deck.motor) this.toggleMotor(); await wait(900); if (!ok()) return;
@@ -173,7 +173,7 @@ export class Stage {
   }
   private armPoint(e: PointerEvent) { this.aim(e); const q = new THREE.Vector3(); return this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -this.rig.armPlaneY), q) ? this.rig.radiusFromPoint(q) : null; }
   private onDown = (e: PointerEvent) => {
-    if (this.drag) return; this.audio.unlock(); const id = this.pick(e); this.setHover('', 0, 0);
+    if (this.drag) return; this.unlock(); const id = this.pick(e); this.setHover('', 0, 0);
     // 空白处拖动就是转视角
     this.ctl.enabled = !id; if (!id) { this.empty = [e.clientX, e.clientY]; return; }
     this.r.domElement.setPointerCapture(e.pointerId); this.r.domElement.style.cursor = 'grabbing'; this.drag = { id, x: e.clientX, y: e.clientY, T: this.T, yaw: this.yaw, pitch: this.pitchA, moved: false, dp: this.deck.pitch, flip: this.flip, gate: this.gate, off: 0 };
@@ -224,7 +224,7 @@ export class Stage {
     if (this.T < 0.5) return Math.abs(this.yaw) < 0.3 ? 'pull' : null; if (this.T < 1.5) return 'take'; if (this.T < 2.5) return 'seat';
     if (d.down && d.spot.zone === 'locked') return 'lift'; if (d.speed !== p.rpm) return this.spec.speeds.includes(p.rpm) ? 'speed' : null; if (!d.motor && !(this.spec.autoStart && d.atRest)) return 'start'; if (d.atRest) return 'arm'; return d.overDisc && d.cueUp ? 'lever' : null;
   }
-  doNext() { this.audio.unlock(); const n = this.next(); if (n === 'pull') this.goto(1); else if (n === 'take') this.goto(2); else if (n === 'seat') this.goto(3); else if (n === 'start') this.toggleMotor(); else if (n === 'speed') this.setSpeed(this.pressing!.rpm); else if (n === 'arm') this.cueTrack(0); else if (n === 'lever') this.toggleCue(); else if (n === 'lift') this.park(); }
+  doNext() { this.unlock(); const n = this.next(); if (n === 'pull') this.goto(1); else if (n === 'take') this.goto(2); else if (n === 'seat') this.goto(3); else if (n === 'start') this.toggleMotor(); else if (n === 'speed') this.setSpeed(this.pressing!.rpm); else if (n === 'arm') this.cueTrack(0); else if (n === 'lever') this.toggleCue(); else if (n === 'lift') this.park(); }
   /** 部件在画布上的像素位置 */
   spotOf(n: Cue | 'stylus' | 'pitch'): [number, number] {
     const v = new THREE.Vector3(), R = this.pressing ? DIMS[this.pressing.size].radius : 1.5, o = this.rig.controls;

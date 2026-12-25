@@ -1,0 +1,28 @@
+import type { Album, Pressing } from './types';
+/** 封面和 30 秒官方试听，附商店链接。每次向 Apple 现取，不随应用分发。 */
+interface Row { wrapperType: string; collectionId: number; collectionName: string; collectionViewUrl: string; artistName: string; artworkUrl100?: string; trackName?: string; previewUrl?: string }
+const get = async (path: string): Promise<Row[]> => { const r = await fetch(`https://itunes.apple.com/${path}`); if (!r.ok) throw new Error(`HTTP ${r.status}`); return (await r.json() as { results: Row[] }).results; };
+
+let covers: Promise<void> | undefined;
+/** 一次请求取一个地区的全部封面；取不到就留着占位封面，下次再试 */
+export function loadCovers(albums: Album[]): Promise<void> {
+  const by = new Map<string, Album[]>(); for (const a of albums) if (a.apple && !a.plain && !a.coverUrl) by.set(a.apple.store, [...by.get(a.apple.store) ?? [], a]);
+  return covers ??= Promise.all([...by].map(async ([store, l]) => { for (const r of await get(`lookup?id=${l.map(a => a.apple!.id).join(',')}&country=${store}`)) { const a = l.find(x => x.apple!.id === r.collectionId); if (a && r.artworkUrl100) a.coverUrl = r.artworkUrl100.replace(/\d+x\d+bb/, '600x600bb'); } })).then(() => {}, () => { covers = undefined; });
+}
+
+const n = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ''), bare = (s: string) => n(s.replace(/\(.*?\)|\[.*?\]|（.*?）/g, ''));
+/** 只收曲名真正对得上的。exact：songs 就是这张专辑，曲数一样时允许按顺序补上写法不同的曲名 */
+export function pickPreviews(songs: Pick<Row, 'trackName' | 'artistName' | 'collectionName' | 'collectionViewUrl' | 'previewUrl'>[], album: { title: string; artist: string }, titles: string[], exact = false): { urls: (string | undefined)[]; link?: string } {
+  const ok = songs.filter(s => s.trackName), same = ok.filter(s => n(s.collectionName).startsWith(n(album.title))), pool = exact ? ok : same.length ? same : ok.filter(s => n(s.artistName).includes(n(album.artist))), used = new Set<number>();
+  const hit = titles.map(t => {
+    // Discogs 的双语曲名写成 “原名 = 译名”
+    const names = t.split(/\s+=\s+/).flatMap(x => [n(x), bare(x)]).filter(Boolean), find = (f: (song: string, name: string) => boolean) => pool.findIndex((s, i) => !used.has(i) && names.some(x => f(n(s.trackName!), x) || f(bare(s.trackName!), x)));
+    let i = find((a, b) => a === b); if (i < 0) i = find((a, b) => a.startsWith(b) || (b.length > 5 && a.includes(b)) || (a.length > 5 && b.startsWith(a))); if (i >= 0) used.add(i); return i;
+  });
+  const m = exact && pool.length === titles.length ? hit.map((i, t) => i >= 0 ? i : used.has(t) ? -1 : t) : hit;
+  return { urls: m.map(i => pool[i]?.previewUrl), link: pool[m.find(i => i >= 0) ?? -1]?.collectionViewUrl };
+}
+export async function loadPreviews(a: Album, p: Pressing) {
+  const songs = (await get(a.apple ? `lookup?id=${a.apple.id}&entity=song&limit=200&country=${a.apple.store}` : `search?term=${encodeURIComponent(`${a.artist} ${a.title}`)}&entity=song&limit=100`)).filter(r => r.wrapperType === 'track');
+  return pickPreviews(songs, a, p.sides.flatMap(s => s.tracks.map(t => t.title)), !!a.apple);
+}

@@ -1,0 +1,31 @@
+/** 首页精选。master 是 Discogs 专辑号，apple 是 Apple 专辑号（封面和试听用），store 是 Apple 的地区，
+ *  alias 是搜索用的别名，plain 表示当年没有画封面（只用试听，不用 Apple 的合辑封面）。
+ *  改了名单后运行 node tools/fetch-picks.mjs 重新生成 src/catalog/picks.json。 */
+export const LIST = [
+  { master: 5460, apple: 268443092, artist: 'Miles Davis', title: 'Kind of Blue', alias: '迈尔斯·戴维斯', genre: '爵士' },
+  { master: 24047, apple: 1441164426, artist: 'The Beatles', title: 'Abbey Road', alias: '披头士 甲壳虫', genre: '摇滚' },
+  { master: 10362, apple: 1065973699, artist: 'Pink Floyd', title: 'The Dark Side of the Moon', alias: '平克·弗洛伊德 月之暗面', genre: '摇滚' },
+  { master: 607118, apple: 1442447205, store: 'hk', artist: '鄧麗君', title: '淡淡幽情', alias: '邓丽君 Teresa Teng', genre: '华语流行' },
+  { master: 556257, apple: 617154241, artist: 'Daft Punk', title: 'Random Access Memories', alias: '蠢朋克', genre: '电子' },
+  { master: 38722, apple: 594061854, artist: 'Fleetwood Mac', title: 'Rumours', alias: '佛利伍麦克', genre: '摇滚' },
+  { master: 4805, apple: 1476702180, artist: 'Joy Division', title: 'Unknown Pleasures', alias: '快乐分裂', genre: '后朋克' },
+  { master: 2831825, apple: 1645937249, artist: 'Taylor Swift', title: 'Midnights', alias: '泰勒·斯威夫特 霉霉', genre: '流行' },
+  { master: 85178, apple: 1422655717, artist: 'Stan Getz & João Gilberto', title: 'Getz/Gilberto', genre: '波萨诺瓦' },
+  { master: 606606, apple: 1591437245, store: 'jp', artist: '竹内まりや', title: 'Variety', alias: 'Mariya Takeuchi 竹内玛利亚 Plastic Love', genre: '城市流行' },
+  { master: 13814, apple: 1440783617, artist: 'Nirvana', title: 'Nevermind', alias: '涅槃乐队', genre: '摇滚' },
+  { master: 8883, apple: 269572838, artist: 'Michael Jackson', title: 'Thriller', alias: '迈克尔·杰克逊', genre: '流行' },
+  { master: 4010, apple: 726157248, artist: 'Kraftwerk', title: 'The Man-Machine', alias: '发电站乐队 Die Mensch-Maschine', genre: '电子' },
+  { master: 1009524, apple: 1443280730, store: 'hk', artist: '張國榮', title: "Summer Romance '87", alias: '张国荣 Leslie Cheung', genre: '华语流行' },
+  { master: 32208, apple: 1468202477, artist: 'John Coltrane', title: 'Blue Train', alias: '约翰·柯川', genre: '爵士' },
+  { master: 21491, apple: 1097861387, artist: 'Radiohead', title: 'OK Computer', alias: '电台司令', genre: '摇滚' },
+  { master: 1561, apple: 1039796877, artist: 'David Bowie', title: 'The Rise and Fall of Ziggy Stardust and the Spiders from Mars', alias: '大卫·鲍伊', genre: '摇滚' },
+  { master: 299354, apple: 1078914477, store: 'jp', artist: 'Nujabes', title: 'Modal Soul', genre: '嘻哈' },
+  { master: 810214, apple: 1440871877, artist: 'Kendrick Lamar', title: 'To Pimp a Butterfly', alias: '肯德里克·拉马尔', genre: '嘻哈' },
+  { master: 5542, apple: 1440653096, artist: 'Portishead', title: 'Dummy', genre: '电子' },
+  { master: 861083, apple: 1440838039, artist: 'Tame Impala', title: 'Currents', genre: '迷幻' },
+  { master: 51256, apple: 1440856219, artist: 'Amy Winehouse', title: 'Back to Black', alias: '艾米·怀恩豪斯', genre: '灵魂乐' },
+  { master: 2815, apple: 20833577, artist: 'Björk', title: 'Homogenic', alias: 'Bjork 比约克', genre: '电子' },
+  { master: 45171, apple: 1536757049, store: 'jp', artist: 'Yellow Magic Orchestra', title: 'Solid State Survivor', alias: 'YMO 坂本龙一 細野晴臣 高橋幸宏', genre: '电子' },
+  { master: 5967, apple: 6781023399, artist: 'Queen', title: 'Bohemian Rhapsody', alias: '皇后乐队 波西米亚狂想曲', genre: '摇滚', plain: true },
+  { master: 1569545, apple: 293785410, artist: 'Louis Armstrong and His Hot Five', title: 'West End Blues', alias: '路易斯·阿姆斯特朗', genre: '爵士', format: 'Shellac', plain: true },
+];

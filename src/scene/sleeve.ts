@@ -3,7 +3,7 @@ import type { Album, Pressing } from '../catalog/types';
 import { DIMS } from '../audio/groove';
 import { canvasTex } from './record';
 import { obiCanvas, paperMaps, wearTexture } from './extras';
-import { canvas, drawBack, drawCover, FONT, lum } from './art';
+import { canvas, drawBack, drawCover, FONT, inkOn, lum, paletteOf } from './art';
 
 const paper = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ roughness: 0.62, ...o });
 
@@ -23,14 +23,14 @@ export function buildSleeve(a: Album, p: Pressing, cover?: CanvasImageSource, ba
     o.position.z = dir * T / 2; n.position.z = -dir * T / 2; if (dir < 0) o.rotation.y = Math.PI; else n.rotation.y = Math.PI;
     o.castShadow = n.castShadow = true; o.receiveShadow = n.receiveShadow = true; g.add(o, n); g.position.z = z; return g;
   };
-  const depth = gap * 2 + T, spineHex = (a.art?.palette ?? ['#2b3a3a'])[0], spineTex = (() => { const [c, g] = canvas(1400, 40); g.fillStyle = cover ? '#1c1f1e' : spineHex; g.fillRect(0, 0, 1400, 40); g.fillStyle = cover || lum(spineHex) < 0.5 ? '#f3efe4' : '#171717'; g.font = `700 24px ${FONT}`; g.fillText(`${a.artist}   ${a.title}`, 60, 29); g.textAlign = 'right'; g.fillText(p.catno, 1340, 29); return canvasTex(c); })();
+  const depth = gap * 2 + T, spineHex = paletteOf(a)[0], spineTex = (() => { const [c, g] = canvas(1400, 40); g.fillStyle = spineHex; g.fillRect(0, 0, 1400, 40); g.fillStyle = lum(spineHex) < 0.5 ? '#f3efe4' : '#171717'; g.font = `700 24px ${FONT}`; g.fillText(`${a.artist}   ${a.title}`, 60, 29); g.textAlign = 'right'; g.fillText(p.catno, 1340, 29); return canvasTex(c); })();
   const spine = new THREE.Mesh(new THREE.PlaneGeometry(w, depth), paper({ map: spineTex })); spine.rotation.set(0, -Math.PI / 2, 0); spine.rotateZ(-Math.PI / 2); spine.position.x = -w / 2;
   const strip = () => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, depth), paper({ color: spineHex, side: THREE.DoubleSide })); return m; };
   const top = strip(); top.rotation.x = -Math.PI / 2; top.position.y = w / 2; const bot = strip(); bot.rotation.x = Math.PI / 2; bot.position.y = -w / 2;
   let flap: THREE.Group | null = null;
   root.add(board(-gap, rear, -1), spine, top, bot);
   if (p.packaging === 'gatefold') {
-    const words = tex(g => { drawCover(g, 1400, a, true); }), notes = tex(g => { const pal = a.art?.palette ?? ['#e4e2da', '#24302f']; const s = [...pal].sort((x, y) => lum(y) - lum(x)); g.fillStyle = s[0]; g.fillRect(0, 0, 1400, 1400); g.fillStyle = s[s.length - 1]; g.font = `800 56px ${FONT}`; g.fillText(a.title, 90, 150); g.font = `500 30px ${FONT}`; let y = 240; for (const sd of p.sides) for (const t of sd.tracks) { g.fillText(`${sd.name}　${t.title}`, 90, y); y += 52; } g.font = `500 24px ${FONT}`; g.fillText([p.label, p.catno, p.country, p.year].join('   '), 90, 1310); });
+    const words = tex(g => { drawCover(g, 1400, a, true); }), notes = tex(g => { const pal = paletteOf(a); g.fillStyle = pal[0]; g.fillRect(0, 0, 1400, 1400); g.fillStyle = inkOn(pal[0], pal); g.font = `800 56px ${FONT}`; g.fillText(a.title, 90, 150); g.font = `500 30px ${FONT}`; let y = 240; for (const sd of p.sides) for (const t of sd.tracks) { g.fillText(`${sd.name}　${t.title}`, 90, y); y += 52; } g.font = `500 24px ${FONT}`; g.fillText([p.label, p.catno, p.country, p.year].join('   '), 90, 1310); });
     root.add(board(gap, notes, 1)); flap = new THREE.Group(); const b = board(0, front, 1, words); b.position.x = w / 2; flap.add(b); flap.position.set(-w / 2, 0, gap + T + 0.008); root.add(flap);
   } else root.add(board(gap, front, 1));
   if (p.packaging !== 'paper' && p.look.style !== 'black') {

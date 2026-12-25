@@ -7,7 +7,7 @@ const COLORS: [RegExp, string][] = [
   [/\b(mint|seafoam|sea foam|sea glass)\b/, '#9fd8bd'], [/\b(lime|neon green)\b/, '#8fd43a'], [/\b(green|emerald|forest|jade)\b/, '#17764a'],
   [/\b(teal|turquoise|aqua|cyan)\b/, '#1c9aa0'], [/\b(baby blue|light blue|sky blue|powder blue)\b/, '#8fc1e3'], [/\b(navy|midnight blue|dark blue)\b/, '#17254f'],
   [/\b(blue|cobalt|sapphire|azure)\b/, '#1d57ab'], [/\b(lavender|lilac|violet)\b/, '#a68fd0'], [/\b(purple|grape|plum)\b/, '#5d2c88'],
-  [/\b(brown|chocolate|coffee|root ?beer|cola)\b/, '#54301b'], [/\b(tan|beige|sand|cream|ivory|bone|eggshell|vanilla)\b/, '#e8dcc0'],
+  [/\b(brown|mahogany|chocolate|coffee|root ?beer|cola)\b/, '#54301b'], [/\b(tan|beige|sand|cream|ivory|bone|eggshell|vanilla)\b/, '#e8dcc0'],
   [/\b(silver)\b/, '#a9adb0'], [/\b(gr[ea]y)\b/, '#7d8182'], [/\b(white|milky)\b/, '#f1efe9'], [/\b(black)\b/, '#0c0c0d'], [/\b(clear|crystal|ultra clear|transparent)\b/, '#dfe6e4'],
 ];
 
@@ -39,7 +39,7 @@ export function parseVinylLook(raw: string | undefined): VinylLook {
   else if (has(/marble|cloudy|mottled/)) style = 'marble';
   else if (has(/swirl|twister|pinwheel|\bmix\b/)) style = 'swirl';
   else if (has(/smoke|smoky/)) style = 'smoke';
-  else if (has(/half|split|side[- ]by[- ]side/)) style = 'half';
+  else if (colors.length && has(/\bhalf(?![- ]?speed)|split|side[- ]by[- ]side/)) style = 'half';
   else if (has(/tri[- ]?colou?r|stripe/)) style = 'tri';
   else if (has(/colou?r[- ]in[- ]colou?r|\binside\b|blob|a side.?b side/)) style = 'colorInColor';
   else if (has(/\bclear\b|crystal/) && colors.length <= 1) style = 'clear';

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { parseVinylLook, parseSize, parseRpm, parseWeight } from '../src/catalog/parseVinyl';
 import { advance, buildGroove, radiusFor, spotAt } from '../src/audio/groove';
-import { DEMO } from '../src/catalog/demo';
+import { picks } from '../src/catalog/picks';
+const PICKS = await picks();
 
 describe('胶色解析', () => {
   const cases: [string | undefined, string, number][] = [
@@ -46,11 +47,15 @@ describe('沟槽', () => {
   });
 });
 
-describe('示例目录', () => {
+describe('精选目录', () => {
   it('编号唯一，每张碟都有成对的面', () => {
-    const ids = DEMO.flatMap(a => a.pressings.map(p => p.id));
+    const ids = PICKS.flatMap(a => a.pressings.map(p => p.id));
     expect(new Set(ids).size).toBe(ids.length);
-    for (const p of DEMO.flatMap(a => a.pressings)) { expect(p.sides.length % 2).toBe(0); expect(p.sides.length).toBeGreaterThan(0); for (const s of p.sides) expect(s.tracks.length).toBeGreaterThan(0); }
+    for (const p of PICKS.flatMap(a => a.pressings)) { expect(p.sides.length % 2).toBe(0); expect(p.sides.length).toBeGreaterThan(0); for (const s of p.sides) { expect(s.tracks.length).toBeGreaterThan(0); for (const t of s.tracks) expect(t.duration, t.title).toBeGreaterThan(5); } }
+  });
+  it('每面时长放得下，版本够挑，有彩胶、7 寸和 78 转', () => {
+    for (const a of PICKS) { expect(a.pressings.length, a.title).toBeGreaterThan(0); expect(a.apple!.id).toBeGreaterThan(0); for (const p of a.pressings) for (const s of p.sides) expect(s.tracks.reduce((n, t) => n + t.duration, 0), `${a.title} ${p.id} ${s.name}`).toBeLessThan(p.size === 12 ? 2000 : 420); }
+    const ps = PICKS.flatMap(a => a.pressings); expect(new Set(ps.map(p => p.look.style)).size).toBeGreaterThan(4); expect(ps.some(p => p.size === 7)).toBe(true); expect(ps.some(p => p.rpm === 78 && p.packaging === 'paper')).toBe(true);
   });
 });
 
@@ -90,6 +95,11 @@ describe('外部数据转换', () => {
     const b = { id: '1', year: '', country: '', label: '', catno: '' };
     expect(fromFormat(b, 'LP, Test Pressing, White Label').look.style).toBe('black');
     const c = fromFormat(b, 'Clear/Blue Swirl, 180g, LP, Album', 'Clear/Blue Swirl, 180g'); expect([c.look.style, c.look.text, c.weight]).toEqual(['swirl', 'Clear/Blue Swirl', 180]);
+    expect(fromFormat(b, 'LP, Violet, Amber Translucent', 'Violet, Amber Translucent', ['Violet', 'Amber Translucent']).looks!.map(l => l.style)).toEqual(['solid', 'translucent']); expect(fromFormat(b, 'LP, Half-Speed Mastered', 'Half-Speed Mastered').look.style).toBe('black');
+    const say = (t: string) => fromFormat(b, `LP, ${t}`, t).look; expect(say('White "360 Sound"').style).toBe('black'); expect(say('Blue Labels, 180g').style).toBe('black'); expect(say('Blue Backsleeve').style).toBe('black'); expect(say('Red [Ruby Red], Textured Sleeve').text).toBe('Red [Ruby Red]');
+    expect(fromFormat({ ...b, country: 'US' }, '10", 78 RPM, Shellac', '')).toMatchObject({ size: 10, rpm: 78, packaging: 'paper' }); expect(fromFormat({ ...b, country: 'Japan' }, '7", 45 RPM, Single', '').largeHole).toBe(true);
+    const e = (position: string, title: string, type_ = 'track', sub_tracks?: never) => ({ position, title, type_, duration: '1:00', sub_tracks }); expect(discogsSides([e('A1', 'a'), e('B', 'b'), e('CD1-1', 'a'), e('1', 'x')]).map(s => s.name + s.tracks.length)).toEqual(['A1', 'B1']);
+    expect(discogsSides([e('', '组曲', 'index', [e('A1a', 'x'), e('A1b', 'y')] as never), e('B1', 'z')]).map(s => s.tracks.length)).toEqual([2, 1]);
     expect(discogsSides([{ position: 'A1', type_: 'track', title: 'a', duration: '3:05' }, { position: 'B1', type_: 'track', title: 'b', duration: '' }]).map(s => s.tracks[0].duration)).toEqual([185, 210]);
   });
   it('音频文件匹配', () => { expect(matchFiles(['02 beta.mp3', '01 alpha.mp3', '10 x.mp3', '9 y.mp3'], ['Alpha', 'Beta', 'Gamma', 'Delta'])).toEqual([1, 0, 3, 2]); });
@@ -101,15 +111,6 @@ describe('仪式时间轴', () => {
   it('抽内袋时唱片一直在袋里', () => { for (const T of [0, 0.4, 0.9]) expect(at(T).disc.p.distanceTo(at(T).inner.p)).toBeLessThan(1e-6); });
 });
 
-import { synthesize } from '../src/audio/synth';
-describe('示例乐曲合成', () => {
-  it.each(['jazz', 'synth', 'ambient', 'rock', 'bossa', 'beats', 'rag'])('%s：有声、不爆音、可重复', name => {
-    const a = synthesize(`${name}:t1`, 16000); let sum = 0, peak = 0; for (const x of a.L) { sum += x * x; peak = Math.max(peak, Math.abs(x)); }
-    expect(Number.isFinite(sum)).toBe(true); expect(Math.sqrt(sum / a.L.length)).toBeGreaterThan(0.03); expect(peak).toBeLessThan(0.9);
-    expect(synthesize(`${name}:t1`, 16000).L[20000]).toBe(a.L[20000]);
-  });
-});
-
 describe('机型与划痕', () => {
   const g = buildGroove({ name: 'A', tracks: [{ id: 'a', title: '', duration: 60 }] }, 7), run = (d: Deck, s: number) => { for (let i = 0; i < s * 60; i++) d.step(1 / 60); };
   it('全自动：放完一面自己归位停转', () => { const d = new Deck(); d.groove = g; d.autoReturn = true; d.motor = true; d.moveTo(0.85, true); run(d, 110); expect(d.atRest).toBe(true); expect(d.motor).toBe(false); });
@@ -118,13 +119,23 @@ describe('机型与划痕', () => {
 });
 
 import { countryName } from '../src/catalog/country';
-import { pickPreviews } from '../src/catalog/previews';
+import { pickPreviews } from '../src/catalog/apple';
+import { paletteFrom } from '../src/scene/art';
 describe('国家与试听', () => {
   it('国家名', () => { setLang('zh'); expect(['XE', 'JP', 'US', 'Japan', 'UK, Europe & US', 'USA & Canada', '日本', ''].map(countryName)).toEqual(['欧洲', '日本', '美国', '日本', '英国、欧洲、美国', '美国、加拿大', '日本', '']); });
   it('试听只收曲名对得上的，优先同名专辑', () => {
-    const s = (trackName: string, collectionName: string, previewUrl?: string) => ({ trackName, collectionName, previewUrl, artistName: '', collectionViewUrl: 'L' + collectionName });
-    expect(pickPreviews([s('Alpha', 'Live', 'x'), s('Alpha (Remastered)', 'Album (Deluxe)', 'a'), s('Other', 'Album', 'o')], 'Album', ['Alpha', 'Beta'])).toEqual({ urls: ['a', undefined], link: 'LAlbum (Deluxe)' });
+    const s = (trackName: string, collectionName: string, previewUrl?: string, artistName = 'X') => ({ trackName, collectionName, previewUrl, artistName, collectionViewUrl: 'L' + collectionName }), al = { title: 'Album', artist: 'X' };
+    expect(pickPreviews([s('Alpha', 'Live', 'x'), s('Alpha (Remastered)', 'Album (Deluxe)', 'a'), s('Other', 'Album', 'o')], al, ['Alpha', 'Beta'])).toEqual({ urls: ['a', undefined], link: 'LAlbum (Deluxe)' });
+    expect(pickPreviews([s('Alpha', 'Hits', 'x', 'Someone Else')], al, ['Alpha']).urls).toEqual([undefined]);
   });
+  it('试听：双语曲名、短曲名不误配，同一张专辑按顺序补位', () => {
+    const s = (trackName: string, i: number) => ({ trackName, collectionName: 'Z', previewUrl: `${i}`, artistName: 'X', collectionViewUrl: 'L' }), al = { title: 'Z', artist: 'X' };
+    expect(pickPreviews([s('プラスティック・ラヴ', 0), s('もう一度', 1)], al, ['もう一度 = Once Again', 'プラスティック・ラヴ = Plastic Love']).urls).toEqual(['1', '0']);
+    expect(pickPreviews([s('Sometimes', 0), s('Time', 1)], al, ['Time']).urls).toEqual(['1']);
+    expect(pickPreviews([s('Uno', 0), s('Dos', 1)], al, ['One', 'Dos'], true).urls).toEqual(['0', '1']);
+    expect(pickPreviews([s('Uno', 0), s('Dos', 1)], al, ['One', 'Dos']).urls).toEqual([undefined, '1']);
+  });
+  it('封面取色：最多的在前，留住少量的鲜艳色', () => { const px = [...Array(90).fill([10, 12, 40, 255]), ...Array(10).fill([230, 40, 30, 255])].flat(); const c = paletteFrom(px); expect(c.slice(0, 2)).toEqual(['#0a0c28', '#e6281e']); });
 });
 
 import { CARTRIDGES, innerDistortion } from '../src/audio/cartridges';
@@ -133,13 +144,12 @@ it('唱头：越靠内圈失真越大，细针更小', () => {
   expect(innerDistortion(CARTRIDGES.coil, 0.65)).toBeLessThan(innerDistortion(CARTRIDGES.conical, 0.65));
 });
 
-import { DEMO as ALL } from '../src/catalog/demo';
 import { getLang, L, setLang, tr } from '../src/i18n';
 import { TURNTABLES } from '../src/scene/turntables';
 describe('双语与直接操作', () => {
-  it('示例目录和机型的中文说明都有英文', () => {
+  it('精选目录和机型的中文说明都有英文', () => {
     const was = getLang(); setLang('en'); const cjk = /[\u4e00-\u9fff]/;
-    for (const s of [...ALL.flatMap(a => [a.genre, ...a.pressings.map(p => p.notes ?? '')]), ...TURNTABLES.map(t => t.name)]) expect(tr(s)).not.toMatch(cjk);
+    for (const s of [...PICKS.map(a => a.genre), ...PICKS.flatMap(a => a.pressings.flatMap(p => p.assumed ?? [])), ...TURNTABLES.map(t => t.name)]) expect(tr(s)).not.toMatch(cjk);
     expect(countryName('JP')).toBe('Japan'); expect(L('中', 'en')).toBe('en'); setLang(was);
   });
   const g = buildGroove({ name: 'A', tracks: [{ id: 'a', title: '', duration: 60 }] }, 7), run = (d: Deck, s: number) => { for (let i = 0; i < s * 60; i++) d.step(1 / 60); };

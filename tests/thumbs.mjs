@@ -1,8 +1,9 @@
 // 唱机预览图：npm run build && node tests/thumbs.mjs（改了唱机造型后重跑，再 build 一次）
 import { createRequire } from 'node:module'; import { execSync } from 'node:child_process'; import { preview } from 'vite';
+import { fakeApple, play } from './fake-apple.mjs';
 const pw = createRequire(import.meta.url)(execSync('npm root -g').toString().trim() + '/playwright');
 const srv = await preview({ preview: { port: 4390 } }), b = await pw.chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), page = await b.newPage({ viewport: { width: 640, height: 440 } });
-await page.goto(srv.resolvedUrls.local[0] + '?debug#/play/demo/night-tram/night-tram-1'); await page.waitForFunction(() => !!window.stage?.record);
+await fakeApple(page.context()); await page.goto(srv.resolvedUrls.local[0] + '?debug#' + play(5460)); await page.waitForFunction(() => !!window.stage?.record);
 for (const id of ['direct', 'walnut', 'glass', 'case', 'auto', 'horn']) {
   const u = await page.evaluate(id => {
     const s = window.stage; cancelAnimationFrame(s.raf); s.raf = 0; s.setTurntable(id); s.scene.background.set('#f5f5f3'); for (const o of s.scene.children) if (o.isMesh || o === s.sleeve || o === s.inner || o === s.record) o.visible = false;

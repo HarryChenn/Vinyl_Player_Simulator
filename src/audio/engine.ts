@@ -1,21 +1,9 @@
 import type { Grade, Side } from '../catalog/types';
 import type { Deck } from './deck';
-import { rng } from './synth';
+import { rng } from '../rng';
 import { CARTRIDGES, innerDistortion, type Cartridge } from './cartridges';
 
 const WEAR: Record<Grade, number> = { M: 0.25, NM: 0.5, 'VG+': 1, VG: 2, G: 4 };
-const synthCache = new Map<string, Promise<{ url: string; duration: number }>>();
-const waiting = new Map<string, (r: { buf: ArrayBuffer; duration: number }) => void>();
-let worker: Worker | undefined;
-export function synthUrl(spec: string) {
-  let p = synthCache.get(spec);
-  if (!p) {
-    if (!worker) { worker = new Worker(new URL('./synth.worker.ts', import.meta.url), { type: 'module' }); worker.onmessage = e => { waiting.get(e.data.spec)?.(e.data); waiting.delete(e.data.spec); }; }
-    synthCache.set(spec, p = new Promise<{ buf: ArrayBuffer; duration: number }>(ok => { waiting.set(spec, ok); worker!.postMessage(spec); }).then(r => ({ url: URL.createObjectURL(new Blob([r.buf], { type: 'audio/wav' })), duration: r.duration })));
-  }
-  return p;
-}
-
 interface Voice { el: HTMLAudioElement; gain: GainNode; node: MediaElementAudioSourceNode }
 
 /** 唱针听到的一切。每帧由 Deck 状态驱动。 */
@@ -36,9 +24,9 @@ export class DeckAudio {
   mains = true;
   analyser?: AnalyserNode;
 
-  /** 必须在用户手势里调用一次 */
-  unlock() {
-    if (this.ctx) { void this.ctx.resume(); return; }
+  /** 必须在用户手势里调用一次；第一次启动时返回 true */
+  unlock(): boolean {
+    if (this.ctx) { void this.ctx.resume(); return false; }
     const c = this.ctx = new AudioContext();
     this.master = c.createGain(); this.master.gain.value = this.volume; this.analyser = c.createAnalyser(); this.hp = c.createBiquadFilter(); this.hp.type = 'highpass'; this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.master.connect(this.hp).connect(this.lp).connect(this.analyser);
     // 小房间：早期反射加短尾
@@ -66,6 +54,7 @@ export class DeckAudio {
       }
       void sr;
     });
+    return true;
   }
 
   private thump(gain: number, f0: number, len: number) {
@@ -93,16 +82,15 @@ export class DeckAudio {
   skip() { this.thump(0.45, 240, 0.05); this.thump(0.3, 1500, 0.015); }
   click() { this.tap(0.28, 1900, 0.022); this.tap(0.2, 520, 0.04, 0.008); }
 
-  async loadSide(side: Side | null, onDuration: (i: number, d: number) => void) {
+  loadSide(side: Side | null, onDuration: (i: number, d: number) => void) {
     for (const v of this.voices.values()) { v.el.pause(); v.el.removeAttribute('src'); v.node.disconnect(); }
     const mine = this.voices = new Map();
     if (!side) return;
     for (let i = 0; i < side.tracks.length; i++) {
-      const t = side.tracks[i]; let url = t.audioUrl;
-      if (!url && t.synth) { const r = await synthUrl(t.synth); if (this.voices !== mine) return; url = r.url; onDuration(i, r.duration); }
+      const url = side.tracks[i].audioUrl;
       if (!url || !this.ctx) continue;
       const el = new Audio(); el.crossOrigin = 'anonymous'; el.preload = 'auto'; el.src = url; el.preservesPitch = false;
-      el.addEventListener('loadedmetadata', () => { if (this.voices === mine && isFinite(el.duration) && !t.synth) onDuration(i, el.duration); });
+      el.addEventListener('loadedmetadata', () => { if (this.voices === mine && isFinite(el.duration)) onDuration(i, el.duration); });
       el.addEventListener('error', () => { if (this.voices === mine) this.onError?.(); });
       const node = this.ctx.createMediaElementSource(el), gain = this.ctx.createGain(); gain.gain.value = 0; node.connect(gain).connect(this.bus);
       mine.set(i, { el, gain, node });
@@ -146,5 +134,5 @@ export class DeckAudio {
   }
   /** 音频加载失败（跨域、格式、断网） */
   onError?: () => void;
-  dispose() { void this.loadSide(null, () => {}); void this.ctx?.close(); this.ctx = undefined; }
+  dispose() { this.loadSide(null, () => {}); void this.ctx?.close(); this.ctx = undefined; }
 }

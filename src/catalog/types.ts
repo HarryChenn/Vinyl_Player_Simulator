@@ -24,12 +24,12 @@ export interface Track {
   title: string;
   /** 曲目真实时长（秒），决定沟槽宽度 */
   duration: number;
+  /** 资料没写时长，duration 是估的 */
+  assumed?: boolean;
   /** 可播放的音频地址；没有时只有底噪 */
   audioUrl?: string;
   /** 音频本身的时长（试听片段会比曲目短） */
   audioDuration?: number;
-  /** 示例目录：程序生成的乐曲种子 */
-  synth?: string;
 }
 
 export interface Side { name: string; tracks: Track[] }
@@ -46,6 +46,8 @@ export interface Pressing {
   rpm: Rpm;
   weight: number;
   look: VinylLook;
+  /** 多碟而且各张颜色不同时，每张一个 */
+  looks?: VinylLook[];
   packaging: Packaging;
   inner: InnerSleeve;
   /** 45 转大孔 */
@@ -59,17 +61,21 @@ export interface Pressing {
   assumed?: string[];
 }
 
-export interface CoverArt { kind: string; palette: string[]; seed: number }
-
 export interface Album {
   id: string;
-  source: 'demo' | 'musicbrainz' | 'discogs';
+  source: 'picks' | 'musicbrainz' | 'discogs';
   title: string;
   artist: string;
   year: string;
   genre: string;
   coverUrl?: string;
-  art?: CoverArt;
+  /** 译名等，只用于搜索 */
+  alias?: string;
+  /** 封面的主要颜色，书脊和标芯跟着它走 */
+  palette?: string[];
+  /** 当年没有画封面，只有纸套 */
+  plain?: boolean;
+  apple?: { id: number; store: string };
   link?: string;
   pressings: Pressing[];
 }

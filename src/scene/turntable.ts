@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { ARM_LEN, armAngle, strobeAngle, type Deck } from '../audio/deck';
-import { rng } from '../audio/synth';
+import { rng } from '../rng';
 import { HALF } from './record';
 import { contactShadow } from './extras';
 

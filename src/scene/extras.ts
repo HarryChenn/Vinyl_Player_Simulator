@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Album, Grade, Pressing } from '../catalog/types';
-import { rng } from '../audio/synth';
-import { canvas, FONT, lum } from './art';
+import { rng } from '../rng';
+import { canvas, FONT, lum, paletteOf } from './art';
 import { canvasTex } from './record';
 
 /** 0 = 全新，1 = 很旧 */
@@ -9,7 +9,7 @@ export const WORN: Record<Grade, number> = { M: 0, NM: 0.12, 'VG+': 0.35, VG: 0.
 
 /** 日版侧标：绕过左侧书脊的纸条 */
 export function obiCanvas(a: Album, p: Pressing): HTMLCanvasElement {
-  const [c, g] = canvas(220, 1400), pal = a.art?.palette ?? ['#f3f1ec', '#b3260b', '#1b1b1b'], bg = [...pal].sort((x, y) => lum(y) - lum(x))[0], ink = [...pal].sort((x, y) => lum(x) - lum(y))[0], band = pal[2] === bg ? pal[1] : pal[2];
+  const [c, g] = canvas(220, 1400), pal = paletteOf(a), bg = [...pal].sort((x, y) => lum(y) - lum(x))[0], ink = [...pal].sort((x, y) => lum(x) - lum(y))[0], band = pal[2] === bg ? pal[1] : pal[2];
   g.fillStyle = bg; g.fillRect(0, 0, 220, 1400); g.fillStyle = band; g.fillRect(0, 0, 220, 150); g.fillRect(0, 1290, 220, 110); g.fillStyle = ink; g.textAlign = 'center';
   const vert = (t: string, x: number, y: number, s: number, w: number, max: number) => { const cjk = /[\u3000-\u9fff]/.test(t); if (cjk) { const k = Math.min(s, max / t.length); g.font = `${w} ${k * 0.92}px ${FONT}`; [...t].forEach((ch, i) => g.fillText(ch, x, y + k * (i + 0.85))); } else { g.save(); g.translate(x, y); g.rotate(Math.PI / 2); g.textAlign = 'left'; let k = s; do { g.font = `${w} ${k}px ${FONT}`; k *= 0.94; } while (g.measureText(t).width > max); g.fillText(t, 0, k * 0.35); g.restore(); } };
   vert(a.title, 130, 200, 130, 800, 640); vert(a.artist, 130, 880, 62, 600, 360); g.fillStyle = lum(band) > 0.5 ? '#111' : '#fff'; g.font = `700 30px ${FONT}`; g.fillText(p.label.slice(0, 10), 110, 90, 200); g.font = `600 28px ${FONT}`; g.fillText(p.catno, 110, 1356, 200); return c;

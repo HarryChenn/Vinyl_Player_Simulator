@@ -21,7 +21,7 @@ export const styleName = (s: VinylStyle) => L(...STYLE[s]), packName = (s: Packa
 export const rpmText = (r: number) => r === 33 ? '33⅓' : String(r);
 export function errText(e: unknown) {
   const m = e instanceof Error ? e.message : '';
-  return m === 'HTTP 401' ? L('Discogs 没有接受这个 token，请检查后重新填写。', 'Discogs did not accept this token. Check it and try again.') : m === 'HTTP 503' || m === 'HTTP 429' ? L('数据库那边请求太多，等几秒再试。', 'The database is busy. Wait a few seconds and try again.') : m.startsWith('HTTP') ? L(`数据库返回了错误（${m}），稍后再试。`, `The database returned an error (${m}). Try again later.`) : m === 'Failed to fetch' ? L('连不上数据库。检查网络，或先用示例目录。', 'Could not reach the database. Check your connection or use the samples.') : tr(m) || L('出错了', 'Something went wrong');
+  return m === 'HTTP 401' ? L('Discogs 没有接受这个 token，请检查后重新填写。', 'Discogs did not accept this token. Check it and try again.') : m === 'HTTP 503' || m === 'HTTP 429' ? L('数据库那边请求太多，等几秒再试。', 'The database is busy. Wait a few seconds and try again.') : m.startsWith('HTTP') ? L(`数据库返回了错误（${m}），稍后再试。`, `The database returned an error (${m}). Try again later.`) : m === 'Failed to fetch' ? L('连不上数据库。检查网络，或先看“精选”里的唱片。', 'Could not reach the database. Check your connection, or stay with Picks for now.') : tr(m) || L('出错了', 'Something went wrong');
 }
 export function IconBtn({ label, on, children, ...x }: { label: string; on?: boolean } & React.ButtonHTMLAttributes<HTMLButtonElement>) { return <button className="ic" aria-label={label} title={label} aria-pressed={on} {...x}>{children}</button>; }
 

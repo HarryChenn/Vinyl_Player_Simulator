@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { createServer } from 'vite';
 import { LIST } from './picks-list.mjs';
 const dir = process.argv[2] ?? '.picks-cache'; mkdirSync(dir, { recursive: true });
-const sleep = ms => new Promise(r => setTimeout(r, ms)), H = { 'User-Agent': 'VinylPlayerSimulator/0.1', ...(process.env.DISCOGS_TOKEN ? { Authorization: `Discogs token=${process.env.DISCOGS_TOKEN}` } : {}) };
+const sleep = ms => new Promise(r => setTimeout(r, ms)), H = { 'User-Agent': 'record-catalog/1.0', ...(process.env.DISCOGS_TOKEN ? { Authorization: `Discogs token=${process.env.DISCOGS_TOKEN}` } : {}) };
 const get = async (key, url, gap = 1030) => { const f = `${dir}/${key}.json`; if (existsSync(f)) return JSON.parse(readFileSync(f, 'utf8')); for (let n = 0; n < 5; n++) { const r = await fetch(url, { headers: H }); await sleep(gap * (r.ok ? 1 : 4 * (n + 1))); if (r.ok) { const j = await r.json(); writeFileSync(f, JSON.stringify(j)); return j; } } throw new Error('取不到 ' + url); };
 const vite = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' }); globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 const { fromFormat, discogsSides, readFormats, findHolo, seeNotes } = await vite.ssrLoadModule('/src/catalog/discogs.ts'), { pickPreviews } = await vite.ssrLoadModule('/src/catalog/apple.ts');

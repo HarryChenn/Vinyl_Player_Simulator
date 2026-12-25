@@ -1,5 +1,5 @@
 // 普通访客（没有 token）能从各数据库取到什么。在 GitHub Actions 里跑，只看结果，不影响发布
-const H = { Origin: 'https://harrychenn.github.io', 'User-Agent': 'Mozilla/5.0 VinylPlayerSimulator/0.1' };
+const H = { Origin: 'https://example.com', 'User-Agent': 'Mozilla/5.0 record-catalog/1.0' };
 const see = async (n, u, f = async () => '', o = {}) => { try { const r = await fetch(u, { headers: H, ...o }); console.log(n, r.status, 'CORS', r.headers.get('access-control-allow-origin'), await f(r)); return r; } catch (e) { console.log(n, '失败', e.message); } };
 const left = r => `额度 ${r.headers.get('x-discogs-ratelimit-remaining')}/${r.headers.get('x-discogs-ratelimit')}`;
 await see('Discogs 专辑', 'https://api.discogs.com/masters/5460', async r => { const j = await r.json(); return `${left(r)} ${j.title ?? j.message} 图 ${JSON.stringify(j.images?.[0]?.uri)}`; });

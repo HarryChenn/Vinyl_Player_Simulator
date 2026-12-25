@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { fillMusicBrainz, loadMusicBrainz, searchMusicBrainz } from '../src/catalog/musicbrainz';
 // 联网检查，平时跳过：LIVE=1 NODE_USE_ENV_PROXY=1 npx vitest run tests/live.test.ts
 // MusicBrainz 要求标明应用；浏览器会带自己的 User-Agent，Node 要手动加
-const raw = globalThis.fetch; if (process.env.LIVE) globalThis.fetch = (u, i) => raw(u, { ...i, headers: { ...i?.headers, 'User-Agent': 'VinylPlayerSimulator/0.1' } });
+const raw = globalThis.fetch; if (process.env.LIVE) globalThis.fetch = (u, i) => raw(u, { ...i, headers: { ...i?.headers, 'User-Agent': 'record-catalog/1.0' } });
 describe.skipIf(!process.env.LIVE)('MusicBrainz 实测', () => {
   it('搜索 → 版本 → 曲目', async () => {
     const list = await searchMusicBrainz('random access memories daft punk'); expect(list.length).toBeGreaterThan(0); console.log(list.slice(0, 4).map(a => `${a.title} / ${a.artist} / ${a.year} / ${a.genre}`));

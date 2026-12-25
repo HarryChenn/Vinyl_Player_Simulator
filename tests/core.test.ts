@@ -157,6 +157,12 @@ describe('双语与直接操作', () => {
   const g = buildGroove({ name: 'A', tracks: [{ id: 'a', title: '', duration: 60 }] }, 7), run = (d: Deck, s: number) => { for (let i = 0; i < s * 60; i++) d.step(1 / 60); };
   it('手拖唱臂到唱片上，松手就落针；放回臂托不落', () => { const d = new Deck(); d.groove = g; d.motor = true; d.grab(); run(d, 0.5); d.drag(0.8); d.release(); run(d, 2); expect(d.down).toBe(true); d.grab(); run(d, 0.5); d.drag(1.9); d.release(); expect(d.atRest).toBe(true); expect(d.cueUp).toBe(true); });
   it('提臂自动开转的机型，放回就停', () => { const d = new Deck(); d.groove = g; d.autoStart = true; d.grab(); run(d, 0.5); d.drag(1.5); expect(d.motor).toBe(true); d.drag(2); d.release(); expect(d.motor).toBe(false); });
+  it('手拨唱盘：跟着手转，松手靠惯性慢慢停；往回拨时唱针退着走', () => {
+    const d = new Deck(); d.touch(true); for (let i = 0; i < 60; i++) { d.push(Math.PI / 60); d.step(1 / 60); } expect(d.angle).toBeCloseTo(Math.PI, 5); expect(d.rpm).toBeCloseTo(30, 0);
+    d.touch(false); run(d, 1); expect(d.rpm).toBeGreaterThan(12); run(d, 3); expect(d.rpm).toBe(0);
+    d.touch(true); for (let i = 0; i < 30; i++) { d.push(-Math.PI / 60); d.step(1 / 60); } expect(d.rpm).toBeLessThan(-25);
+    const g = buildGroove({ name: 'A', tracks: [{ id: '1', title: '1', duration: 200 }] }, 12), b = g.bands[0], r = (b.r0 + b.r1) / 2; expect(advance(g, r, -2)).toBeGreaterThan(r); expect(advance(g, b.r0 - 1e-6, -50)).toBeLessThanOrEqual(b.r0);
+  });
   it('手按住唱片，唱盘停住，松开继续', () => { const d = new Deck(); d.motor = true; run(d, 2); d.touch(true); run(d, 1); expect(d.rpm).toBe(0); d.touch(false); run(d, 2); expect(d.rpm).toBeCloseTo(100 / 3, 3); });
 });
 

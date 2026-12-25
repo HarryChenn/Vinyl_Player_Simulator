@@ -39,8 +39,11 @@ export class Deck {
     if (!up && !this.overDisc && !this.atRest) return false;
     this.cueUp = up; return true;
   }
-  /** 手按住唱片，唱盘停住；松开继续转 */
-  touch(on: boolean) { this.hand = on; }
+  /** 手按住唱片，唱盘停住；松开继续转。电机没开时松手，唱盘带着惯性自己慢慢停 */
+  touch(on: boolean) { this.hand = on; this.shove = 0; }
+  /** 手把唱盘拨过的角度，正数是顺着放 */
+  push(a: number) { this.shove += a; }
+  private shove = 0; private coast = false;
   grab() { this.job = null; this.held = true; }
   drag(r: number) { if (this.lift <= 0.3) return; this.armR = Math.min(REST_R, Math.max(0.52, r)); if (this.autoStart && this.armR < 1.85) this.motor = true; }
   release() {
@@ -53,11 +56,12 @@ export class Deck {
   park() { this.moveTo(REST_R, false); }
 
   step(dt: number) {
+    if (this.motor) this.coast = false; else if (this.hand) this.coast = true;
     const target = this.motor && !this.hand ? RPM_VALUE[this.speed] * (1 + this.pitch) : 0;
     // 直驱电机：约 0.7 秒到速，刹车略慢
-    const acc = (this.hand ? 260 : this.motor ? this.up : this.brake) * dt, d = target - this.rpm;
-    this.rpm = Math.abs(d) <= acc ? target : this.rpm + Math.sign(d) * acc;
-    this.time += dt; this.angle = (this.angle + (this.rpm / 60) * Math.PI * 2 * dt) % (Math.PI * 2);
+    if (this.hand) { const v = this.shove / (Math.PI * 2) / dt * 60; this.rpm += (v - this.rpm) * (1 - Math.exp(-dt * 26)); if (!v && Math.abs(this.rpm) < 0.2) this.rpm = 0; }
+    else { const acc = (this.motor ? this.up : this.coast ? 11 : this.brake) * dt, d = target - this.rpm; this.rpm = Math.abs(d) <= acc ? target : this.rpm + Math.sign(d) * acc; }
+    this.time += dt; this.angle = (this.angle + (this.hand ? this.shove : (this.rpm / 60) * Math.PI * 2 * dt)) % (Math.PI * 2); this.shove = 0;
 
     const wasUp = this.lift >= 0.02;
     const up = this.cueUp || this.held || !this.overDisc;
@@ -70,7 +74,7 @@ export class Deck {
       if (Math.abs(e) <= m) { this.armR = this.job.r; const lower = this.job.lower; this.job = null; if (lower) this.cueUp = false; }
       else this.armR = armRadius(a + Math.sign(e) * Math.min(m, Math.max(Math.abs(e) * 2.5 * dt, m * 0.15)));
     }
-    if (this.down && this.groove && this.rpm > 0) {
+    if (this.down && this.groove && this.rpm !== 0) {
       const from = this.armR; this.armR = advance(this.groove, from, dt * this.rate);
       if (this.autoReturn && this.spot.zone === 'locked') { this.park(); this.stopWhenParked = true; }
     }

@@ -4,9 +4,8 @@ import type { Album, Pressing, Rpm } from '../catalog/types';
 import { buildGroove, dimsOf, radiusFor, type GrooveMap, type NeedleSpot } from '../audio/groove';
 import { Deck, REST_R } from '../audio/deck';
 import { DeckAudio } from '../audio/engine';
-import { rng } from '../rng';
 import { buildInner, buildSleeve } from './sleeve';
-import { buildRecord, canvasTex, disposeTree } from './record';
+import { buildRecord, disposeTree } from './record';
 import { buildTurntable, Y0, type TurntableRig } from './turntable';
 import { L } from '../i18n';
 import { CARTRIDGES } from '../audio/cartridges';
@@ -16,9 +15,11 @@ import { Focus } from './focus';
 import { buildHifi, type Hifi } from './hifi';
 import { Stain } from './stain';
 import { buildClock } from './clock';
+import { INSIDE, loadRoom, roomSpots, type Room } from './room';
 import { daylight, hourGap, hourNow, wrapHour, type Light } from './day';
 import { HELD, PULL, reach, ritualPose, unease, WALL_Z } from './ritual';
 import { canvas, loadArtFont, paletteFrom } from './art';
+import { GRADE } from './grade';
 
 export type View = 'auto' | 'top' | 'needle' | 'free';
 export interface StageState {
@@ -30,6 +31,8 @@ export type Cue = 'pull' | 'take' | 'seat' | 'start' | 'speed' | 'arm' | 'lever'
 const loadImg = (u?: string) => !u ? Promise.resolve(undefined) : new Promise<HTMLImageElement | undefined>(ok => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => ok(undefined); i.src = u.replace('https://i.discogs.com/', 'discogs-img/'); });
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 
+/** 反射环境从这一点拍：唱盘上方 */
+const AT = new THREE.Vector3(0.4, 1.7, 0.4);
 /** 内袋平时露出一点边 */
 const PEEK = 0.077;
 export class Stage {
@@ -44,9 +47,9 @@ export class Stage {
 
   constructor(private el: HTMLElement) {
     const r = this.r = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1.3; el.appendChild(r.domElement);
+    r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.shadowMap.enabled = true; r.shadowMap.autoUpdate = false; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = GRADE; r.toneMappingExposure = 1.22; el.appendChild(r.domElement);
     this.room(); r.localClippingEnabled = true; this.spec = savedTurntable(); this.rig = buildTurntable(this.spec); this.scene.add(this.rig.root); this.stain.on(this.scene); this.wire(); this.tune();
-    this.ctl = new OrbitControls(this.cam, r.domElement); this.ctl.enableDamping = true; this.ctl.enablePan = false; this.ctl.minDistance = 1.4; this.ctl.maxDistance = 11; this.ctl.maxPolarAngle = 1.5; this.ctl.enabled = false;
+    this.ctl = new OrbitControls(this.cam, r.domElement); this.ctl.enableDamping = true; this.ctl.enablePan = false; this.ctl.minDistance = 1.4; this.ctl.maxDistance = 21; this.ctl.maxPolarAngle = 1.5; this.ctl.enabled = false;
     this.deck.onDrop = () => this.audio.needleDrop(); this.audio.onError = () => this.say(L('有音频没能加载', 'Some audio could not be loaded'));
     const d = r.domElement; d.style.touchAction = 'none'; d.addEventListener('pointerdown', this.onDown, { capture: true }); d.addEventListener('pointermove', this.onMove); d.addEventListener('pointerleave', () => { if (!this.drag) this.setHover('', 0, 0); }); d.addEventListener('wheel', () => { if (this.view !== 'free') this.setView('free'); }, { capture: true, passive: true }); addEventListener('pointercancel', this.onUp); addEventListener('pointerup', this.onUp);
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(el); this.resize(); this.raf = requestAnimationFrame(this.frame);
@@ -59,42 +62,39 @@ export class Stage {
     disposeTree(this.rig.root); this.spec = s; saveTurntable(id); this.rig = buildTurntable(s); this.scene.add(this.rig.root); this.wire(); this.deck.motor = false; this.deck.armR = REST_R; this.deck.cueUp = true; this.tune(); this.emit();
   }
   toggleDark() { this.darkGoal = this.darkGoal ? 0 : 1; }
+  /** 点房间里的灯：关了灯就打开；夜里是关灯；白天是把灯点亮 */
+  private bulb = 0; private bulbGoal = 0; private spots = roomSpots();
+  toggleLamp() { this.audio.click(); if (this.darkGoal) this.darkGoal = 0; else if (this.light.lamp > 0.5) this.darkGoal = 1; else this.bulbGoal = this.bulbGoal ? 0 : 1; }
+  /** 点了柜子里的唱片 */
+  onShelf?: () => void;
 
   // ---------- 房间 ----------
+  private stain = new Stain(); private space?: Room;
+  /** 房间没下载完之前不开场；下载不了就只剩一块素桌面 */
+  private ready = loadRoom(this.stain).then(m => { if (this.dead) return; this.space = m; this.cast = []; void this.clock.ready.then(() => { this.cast = []; }); this.scene.add(m.root); this.mood(); this.reflect(true); }, e => { console.warn('房间没能加载', e); const t = new THREE.Mesh(new THREE.PlaneGeometry(44, 26), new THREE.MeshStandardMaterial({ color: '#cdb491', roughness: 0.6 })); t.rotation.x = -Math.PI / 2; t.position.z = WALL_Z + 13; t.receiveShadow = true; this.scene.add(t); });
   private room() {
     const s = this.scene; s.background = new THREE.Color('#dddbd5');
-    // 橡木桌面
-    const [c, g] = canvas(2048, 1024), R = rng('oak'); g.fillStyle = '#bda78c'; g.fillRect(0, 0, 2048, 1024);
-    for (let b = 0; b < 5; b++) { const y0 = b * 205; g.fillStyle = `rgba(${R() < 0.5 ? '120,84,52' : '214,198,176'},${0.05 + R() * 0.12})`; g.fillRect(0, y0, 2048, 205); for (let i = 0; i < 90; i++) { const y = y0 + R() * 205, amp = 2 + R() * 7, f = 0.002 + R() * 0.003, ph = R() * 9; g.strokeStyle = `rgba(104,82,60,${0.03 + R() * 0.12})`; g.lineWidth = 0.6 + R() * 2.2; g.beginPath(); for (let x = 0; x <= 2048; x += 32) g.lineTo(x, y + Math.sin(x * f + ph) * amp); g.stroke(); } g.fillStyle = 'rgba(80,52,30,.4)'; g.fillRect(0, y0, 2048, 2); }
-    const wood = canvasTex(c); wood.wrapS = wood.wrapT = THREE.MirroredRepeatWrapping; wood.repeat.set(2.7, 2.4);
-    const table = new THREE.Mesh(new THREE.PlaneGeometry(44, 26), new THREE.MeshPhysicalMaterial({ map: wood, roughness: 0.5, clearcoat: 0.12, clearcoatRoughness: 0.5 })); table.rotation.x = -Math.PI / 2; table.position.z = WALL_Z + 13; table.receiveShadow = true;
-    const wall = new THREE.Mesh(new THREE.PlaneGeometry(40, 18), new THREE.MeshStandardMaterial({ map: this.plaster(), roughness: 0.95 })); wall.position.set(0, 9, WALL_Z); wall.receiveShadow = true; s.add(table, wall);
     const k = this.key; k.castShadow = true; k.shadow.mapSize.set(2048, 2048); Object.assign(k.shadow.camera, { left: -8, right: 8, top: 7, bottom: -5, near: 1, far: 24 }); k.shadow.radius = 5; k.shadow.bias = -0.0009; k.shadow.normalBias = 0.016;
     this.spot.position.set(3.5, 7, -1.5); this.spot.target.position.set(0.6, 1, 0); s.add(k, this.hemi, this.fill, this.spot, this.spot.target, this.clock.root); this.mood(); this.reflect(true);
   }
   private key = new THREE.DirectionalLight(); private hemi = new THREE.HemisphereLight('#dfe9e4', '#9a8f84'); private fill = new THREE.DirectionalLight(); private spot = new THREE.SpotLight('#ffeedb', 0, 16, 0.55, 0.9, 1.7);
   private clock = buildClock(); private hour = hourNow(); private hourGoal = this.hour; private light: Light = daylight(this.hour); private lit = this.hour;
-  private env = new THREE.Scene(); private pm?: THREE.PMREMGenerator; private envRT?: THREE.WebGLRenderTarget; private envHour = 0; private envAge = 0;
+  private env = new THREE.Scene(); private pm?: THREE.PMREMGenerator; private envRT?: THREE.WebGLRenderTarget; private envHour = 0; private envAge = 0; private envBulb = 0;
   /** 反射环境：窗、天花板、灯，黑胶的高光全靠它。重画一次约等于画两帧，所以时间走出一小段、又隔了 10 帧以上才换；慢机器上自然换得更稀 */
   private reflect(now = false) {
-    const gap = Math.abs(hourGap(this.envHour, this.hour)); this.envAge++; if (!now && (gap < 0.08 || this.envAge < 10 || (this.hour !== this.hourGoal && gap < 0.4))) return; this.envHour = this.hour; this.envAge = 0;
-    const l = this.light, e = this.env, v = l.level, box = (x: number, y: number, z: number, w: number, h: number, k: number, c: THREE.ColorRepresentation) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); e.add(m); };
-    disposeTree(e); e.clear(); e.background = new THREE.Color('#2a2a29').multiplyScalar(v); box(-7, 6, 3, 4, 7, l.winI, l.win); box(6, 7, -4, 6, 2, 5 * (1 - l.lamp) * v, '#dfeaff'); box(0, 9, 0, 5, 5, 0.75 * v, '#ffffff'); box(3, 3, 9, 8, 3, 0.9 * v, '#ffe9cf'); box(0, -6, 0, 16, 16, 0.25 * v, '#8a5b34');
-    if (l.lamp > 0) box(2.8, 9.4, 4.4, 2.6, 2.6, 15 * l.lamp, '#ffd6a6');
-    this.pm ??= new THREE.PMREMGenerator(this.r); const old = this.envRT; this.envRT = this.pm.fromScene(e, 0.02); this.scene.environment = this.envRT.texture; old?.dispose();
-  }
-
-  /** 墙：靠桌面处稍暗 */
-  private plaster() {
-    const [c, g] = canvas(16, 1024), q = g.createLinearGradient(0, 0, 0, 1024); q.addColorStop(0, '#c4c6c7'); q.addColorStop(0.7, '#d2d4d4'); q.addColorStop(0.93, '#cccdcc'); q.addColorStop(1, '#a9a7a2'); g.fillStyle = q; g.fillRect(0, 0, 1024, 1024);
-    return canvasTex(c);
+    const gap = Math.abs(hourGap(this.envHour, this.hour)); this.envAge++; if (!now && (this.envAge < 10 || Math.abs(this.bulb + this.dark - this.envBulb) < 0.25) && (gap < 0.08 || this.envAge < 10 || (this.hour !== this.hourGoal && gap < 0.4))) return; this.envBulb = this.bulb + this.dark; this.envHour = this.hour; this.envAge = 0;
+    const l = this.light, e = this.env, v = l.level, box = (x: number, y: number, z: number, w: number, h: number, k: number, c: THREE.ColorRepresentation) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(AT); e.add(m); };
+    this.space?.mirror.removeFromParent(); disposeTree(e); e.clear(); e.background = new THREE.Color('#2a2a29').multiplyScalar(v); if (this.space) { e.add(this.space.mirror); this.space.expose(3.2); } else box(-7, 6, 3, 4, 7, l.winI, l.win);
+    // 两块补光板，像拍产品照那样把金属边缘勾出来；平时看不见
+    box(7, 8, -2.6, 5, 1.2, 4 * (1 - l.lamp) * v, '#e6eeff'); box(3, 8.5, 9, 7, 1.6, 1.6 * v, '#ffe9cf');
+    this.pm ??= new THREE.PMREMGenerator(this.r); const old = this.envRT; this.envRT = this.pm.fromScene(e, 0.01, 0.1, 60, { position: AT }); this.scene.environment = this.envRT.texture; old?.dispose(); this.space?.expose(1);
   }
 
   // ---------- 装载 ----------
   /** spare：版本自己的封面贴不上时改用的图，比如没有图片转发的静态托管 */
   async load(a: Album, p: Pressing, spare?: Promise<string | undefined>) {
     if (a.source === 'picks' && p.packaging === 'paper') a = { ...a, plain: true }; const id = ++this.loadId; this.stopAuto(); this.album = a; this.pressing = p; this.T = this.Tgoal = 0; this.flip = this.flipGoal = 0; this.shift.set(0, 0); this.gate = this.gateGoal = 0; this.yaw = this.yawGoal = 0; this.discIndex = this.side = 0; this.deck.groove = null; this.deck.motor = false; this.deck.armR = REST_R; this.deck.cueUp = true; this.deck.job = null; this.deck.pitch = 0; this.camInit = false;
-    const [cover, back] = await Promise.all([loadImg(p.coverUrl ?? (a.plain ? undefined : a.coverUrl?.replace('600x600bb', '1200x1200bb'))).then(async i => i ?? loadImg(await spare)), loadImg(p.backUrl)]); if (id !== this.loadId || this.dead) return; this.cover = cover;
+    const [cover, back] = await Promise.all([loadImg(p.coverUrl ?? (a.plain ? undefined : a.coverUrl?.replace('600x600bb', '1200x1200bb'))).then(async i => i ?? loadImg(await spare)), loadImg(p.backUrl), this.ready, this.rig.ready, this.hifi?.ready, this.clock.ready]); if (id !== this.loadId || this.dead) return; this.cover = cover;
     if (cover && !a.palette) { const [, g] = canvas(48); g.drawImage(cover, 0, 0, 48, 48); try { a.palette = paletteFrom(g.getImageData(0, 0, 48, 48).data); } catch { /* 跨域图片读不了像素 */ } }
     await loadArtFont([a.title, a.artist, p.label, p.catno, p.country, p.look.text, ...p.sides.flatMap(s => s.tracks.map(t => t.title))].join('')); if (id !== this.loadId || this.dead) return;
     for (const o of [this.sleeve, this.inner]) if (o) disposeTree(o);
@@ -134,9 +134,9 @@ export class Stage {
   }
   private faceUp() { this.side = this.discIndex * 2 + Math.abs(Math.round(this.flipGoal / Math.PI) % 2); }
   pickDisc(i: number) { if (this.T > 0.02 || i === this.discIndex) return; this.discIndex = i; this.side = i * 2; this.flip = this.flipGoal = 0; this.makeRecord(); }
-  toggleMotor() { this.unlock(); this.audio.click(); if (!this.power) this.power = true; this.deck.motor = !this.deck.motor; }
-  setSpeed(s: Rpm) { if (!this.spec.speeds.includes(s)) { this.say(L(`这台唱机没有 ${s} 转`, `This turntable has no ${s} rpm`)); return; } this.unlock(); this.audio.click(); this.deck.speed = s; }
-  setPitch(p: number) { this.deck.pitch = Math.abs(p) < 0.004 ? 0 : Math.min(0.08, Math.max(-0.08, p)); }
+  toggleMotor() { this.unlock(); this.audio.click(); this.rig.press('start'); if (!this.power) this.power = true; this.deck.motor = !this.deck.motor; }
+  setSpeed(s: Rpm) { if (!this.spec.speeds.includes(s)) { this.say(L(`这台唱机没有 ${s} 转`, `This turntable has no ${s} rpm`)); return; } this.unlock(); this.audio.click(); this.rig.press(`rpm${s}`); this.deck.speed = s; }
+  setPitch(p: number) { const was = this.deck.pitch, v = Math.abs(p) < 0.005 ? 0 : Math.min(0.08, Math.max(-0.08, p)); this.deck.pitch = v; if (was && !v) { this.audio.detent(); navigator.vibrate?.(8); } }
   toggleCue() { this.unlock(); if (!this.deck.setCue(!this.deck.cueUp)) this.say(L('唱臂还没到唱片上方', 'The arm is not over the record yet')); }
   park() { this.deck.park(); }
   /** 停止：唱臂归位，唱盘停转 */
@@ -177,24 +177,31 @@ export class Stage {
     if (id === 'sleeve' ? T > 0.9 : id === 'inner') return 'store';
     // 唱片拿在手里时，点一下唱机就放上去
     if (T < 2.9 && this.rig.hits.some(o => o.userData.hit === id)) return T >= 1.9 ? 'deck' : '';
-    return id === 'platter' ? '' : id;
+    // 房间里的灯和柜子里的唱片：转着看的时候才能点，免得误触
+    if (!id && this.view === 'free') return this.ray.intersectObjects(this.spots, false)[0]?.object.userData.hit ?? '';
+    return id;
   }
+  /** 手指落在唱盘平面上的方向 */
+  private platterAngle(e: PointerEvent) { this.aim(e); const q = new THREE.Vector3(); return this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -Y0), q) ? Math.atan2(q.z, q.x) : null; }
   private armPoint(e: PointerEvent) { this.aim(e); const q = new THREE.Vector3(); return this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -this.rig.armPlaneY), q) ? this.rig.radiusFromPoint(q) : null; }
   private onDown = (e: PointerEvent) => {
-    if (this.drag) return; this.unlock(); let id = this.pick(e); this.setHover('', 0, 0); this.tapDeck = id === 'deck'; if (this.tapDeck) id = '';
+    if (this.drag) return; this.unlock(); let id = this.pick(e); this.setHover('', 0, 0); this.tapDeck = id === 'deck'; this.tapRoom = id === 'lamp' || id === 'shelf' ? id : ''; if (this.tapDeck || this.tapRoom) id = '';
+    // 针在唱片上时按住盘面、或者拨唱盘边：手带着唱盘转
+    if (id === 'platter' || (id === 'disc' && this.T > 2.98 && this.deck.down)) { id = 'spin'; this.stopAuto(); this.deck.touch(true); }
     // 空白处拖动就是转视角
     this.ctl.enabled = !id; if (!id) { this.empty = [e.clientX, e.clientY]; return; }
     this.r.domElement.setPointerCapture(e.pointerId); this.r.domElement.style.cursor = 'grabbing'; this.drag = { id, x: e.clientX, y: e.clientY, T: this.T, yaw: this.yaw, pitch: this.pitchA, moved: false, dp: id === 'vol' ? this.audio.volume : this.deck.pitch, gate: this.gate, off: 0, base: 0, a0: 0, dir: 1, sx: this.shift.x, sy: this.shift.y };
     if (id === 'arm') { this.stopAuto(); this.drag.off = this.deck.armR - (this.armPoint(e) ?? this.deck.armR); this.deck.grab(); }
-    if (id === 'disc' && this.T > 2.98 && this.deck.down) this.deck.touch(true);
+    if (id === 'spin') this.drag.a0 = this.platterAngle(e) ?? 0; this.rig.hold(/^(start|rpm|cue|power)/.test(id) ? id : '');
   };
-  private empty: [number, number] | null = null;
+  private empty: [number, number] | null = null; private tapRoom = '';
   /** 手里东西那个深度上，一个像素是多少世界单位 */
   private wpp() { const c = this.cam, R = dimsOf(this.pressing!).far, v = new THREE.Vector3(0, HELD.y, HELD.z + (1.508 - R) * 2.6).sub(c.position); return 2 * v.dot(c.getWorldDirection(new THREE.Vector3())) * Math.tan(c.fov * Math.PI / 360) / this.el.clientHeight; }
   private onMove = (e: PointerEvent) => {
-    if (this.empty && Math.hypot(e.clientX - this.empty[0], e.clientY - this.empty[1]) > 5) { this.tapDeck = false; if (this.view !== 'free') this.setView('free'); }
-    const d = this.drag; if (!d) { if (e.pointerType === 'mouse' && !this.empty) { const id = this.pick(e), h = this.hot(id) ? id : ''; this.r.domElement.style.cursor = !h ? '' : /^(start|rpm|cue|power|store|deck)/.test(h) ? 'pointer' : 'grab'; this.setHover(h, e.clientX, e.clientY); } return; }
+    if (this.empty && Math.hypot(e.clientX - this.empty[0], e.clientY - this.empty[1]) > 5) { this.tapDeck = false; this.tapRoom = ''; if (this.view !== 'free') this.setView('free'); }
+    const d = this.drag; if (!d) { if (e.pointerType === 'mouse' && !this.empty) { const id = this.pick(e), h = this.hot(id) ? id : ''; this.r.domElement.style.cursor = !h ? '' : /^(start|rpm|cue|power|store|deck|lamp|shelf)/.test(h) ? 'pointer' : 'grab'; this.setHover(h, e.clientX, e.clientY); } return; }
     const H = Math.min(this.el.clientHeight, this.el.clientWidth), dx = (e.clientX - d.x) / H, dy = (e.clientY - d.y) / H;
+    if (d.id === 'spin') { const a = this.platterAngle(e); if (a !== null) { const k = a - d.a0; this.deck.push(Math.atan2(Math.sin(k), Math.cos(k))); d.a0 = a; } d.moved = true; return; }
     if (!d.moved && Math.hypot(dx, dy) * H > 6) {
       d.moved = true;
       // 第一下的方向决定动作
@@ -220,8 +227,9 @@ export class Stage {
       const v = d.T + dy * 1.9, k = this.wpp(); if (d.T > 2.5 && v < 2.97 && this.Tgoal === 3) this.goto(2); this.shift.set(d.sx + (e.clientX - d.x) * k, d.T > 2.5 ? Math.max(0, 2 - v) / 1.9 * H * k : d.sy - (e.clientY - d.y) * k); if (this.T >= 2 || d.T > 2.5) this.T = this.Tgoal = Math.min(3, Math.max(2, v)); }
   };
   private onUp = () => {
-    const d = this.drag; this.drag = null; this.empty = null; if (this.tapDeck) { this.tapDeck = false; this.stopAuto(); if (this.T < 2.5) this.goto(3); } this.ctl.enabled = this.view === 'free'; this.r.domElement.style.cursor = ''; if (!d) return; this.deck.touch(false);
+    const d = this.drag; this.drag = null; this.empty = null; this.rig.hold(''); if (this.tapRoom === 'lamp') this.toggleLamp(); else if (this.tapRoom) this.onShelf?.(); this.tapRoom = ''; if (this.tapDeck) { this.tapDeck = false; this.stopAuto(); if (this.T < 2.5) this.goto(3); } this.ctl.enabled = this.view === 'free'; this.r.domElement.style.cursor = ''; if (!d) return; this.deck.touch(false);
     if (this.deck.held) { if (d.moved) this.deck.release(); else { this.deck.held = false; this.say(L('按住唱臂拖到唱片上，松手落针', 'Drag the arm over the record and let go')); } return; }
+    if (d.id === 'spin') return;
     if (d.moved) {
       if (d.id === 'inner') { const t = (this.T - d.base) / PULL; this.goto(d.base + (t * t * (3 - 2 * t) - d.a0 > 0.2 ? 1 : 0)); }
       else if (d.id === 'disc') this.goto(this.T > (d.T > 2.5 ? 2.8 : 2.2) ? 3 : 2);
@@ -255,16 +263,22 @@ export class Stage {
   onFrame?: () => void;
 
   // ---------- 帧循环 ----------
-  private stain = new Stain(); private hifi: Hifi | null = null;
+  private hifi: Hifi | null = null;
   /** 按机型配音箱和功放 */
-  private wire() { if (this.hifi) disposeTree(this.hifi.root); this.hifi = buildHifi(this.spec); if (this.hifi) { this.scene.add(this.hifi.root); this.stain.on(this.hifi.root); } this.stain.on(this.rig.root); this.clock.place(this.spec); }
+  private wire() { if (this.hifi) disposeTree(this.hifi.root); this.hifi = buildHifi(this.spec); if (this.hifi) { void this.hifi.ready.then(() => { this.cast = []; }); this.scene.add(this.hifi.root); this.stain.on(this.hifi.root); } this.stain.on(this.rig.root); this.clock.place(this.spec); }
   setVolume(v: number) { this.audio.volume = Math.min(1, Math.max(0, v)); this.emit(); }
   private focus = new Focus(); private lens = true; private tip = new THREE.Vector3();
   private slow = 0; private quality = 1; private calm = matchMedia('(prefers-reduced-motion: reduce)').matches; private debug = location.search.includes('debug');
   /** 连续掉帧就先关景深，再降分辨率，还不够就停阴影 */
-  private adapt(ms: number) { if (this.debug || document.hidden || ms > 400) return; this.slow = this.slow * 0.96 + (ms > 30 ? 1 : 0) * 0.04; if (this.slow > 0.75 && this.lens && this.view === 'needle') { this.lens = false; this.slow = 0; } else if (this.slow > 0.75 && this.quality > 0.4) { this.quality *= 0.75; this.slow = 0; this.r.setPixelRatio(Math.min(devicePixelRatio, 2) * this.quality); this.resize(); if (this.quality < 0.5) { this.r.shadowMap.autoUpdate = false; } } }
+  private adapt(ms: number) { if (this.debug || document.hidden || ms > 400) return; this.slow = this.slow * 0.96 + (ms > 30 ? 1 : 0) * 0.04; if (this.slow > 0.75 && this.lens && this.view === 'needle') { this.lens = false; this.slow = 0; } else if (this.slow > 0.75 && this.quality > 0.4) { this.quality *= 0.75; this.slow = 0; this.r.setPixelRatio(Math.min(devicePixelRatio, 2) * this.quality); this.resize(); this.frugal = this.quality < 0.5; } }
+  /** 影子只在有东西动过时重画。唱盘在转不算：圆的影子不变 */
+  private cast: number[] = []; private frugal = false;
+  private shade() {
+    const v = [this.light.dir.x, this.light.dir.z, this.rig.parts, this.deck.armR * 4, this.deck.lift, this.deck.cueUp ? 1 : 0, this.flip, this.deck.pitch * 20, this.pressing?.shape && this.T >= 3 ? this.deck.angle : 0]; for (const o of [this.record, this.sleeve, this.inner]) if (o) v.push(o.position.x, o.position.y, o.position.z, o === this.record ? 0 : o.quaternion.y, this.gate);
+    if (v.length === this.cast.length && v.every((x, i) => Math.abs(x - this.cast[i]) < (this.frugal ? 0.4 : 0.003))) return; this.cast = v; this.r.shadowMap.needsUpdate = true;
+  }
   private frame = (now: number) => {
-    if (this.dead) return; this.raf = requestAnimationFrame(this.frame); const dt = Math.min(0.5, (now - this.last) / 1000 || 0.016); this.last = now; this.adapt(dt * 1000); this.warp(dt); this.hifi?.update(this.audio.meter(), this.audio.volume, dt); this.reflect(); this.stain.follow(this.record, this.cam, this.light); this.r.render(this.scene, this.cam); if (this.lens) this.focus.apply(this.r, this.scene, this.cam, this.view === 'free' ? this.ctl.target : this.rig.stylus.getWorldPosition(this.tip)); this.onFrame?.();
+    if (this.dead) return; this.raf = requestAnimationFrame(this.frame); const dt = Math.min(0.5, (now - this.last) / 1000 || 0.016); this.last = now; this.adapt(dt * 1000); this.warp(dt); this.hifi?.update(this.audio.meter(), this.audio.volume, dt); this.reflect(); this.stain.follow(this.record, this.light); this.shade(); this.r.render(this.scene, this.cam); if (this.lens) this.focus.apply(this.r, this.scene, this.cam, this.view === 'free' ? this.ctl.target : this.rig.stylus.getWorldPosition(this.tip)); this.onFrame?.();
   };
   /** 按小步推进，掉帧时动作仍走真实时间；测试也用它快进 */
   warp(sec: number) { for (let left = sec; left > 1e-6; left -= 1 / 30) this.step(Math.min(left, 1 / 30)); }
@@ -288,7 +302,7 @@ export class Stage {
     if (!wasRest && this.deck.atRest) this.audio.rest(); if (wasCue !== this.deck.cueUp && !this.deck.held && this.T >= 3) this.audio.lever();
     // 内袋蹭着硬封套，唱片蹭着薄纸；抽出来以后就没声了
     const v = Math.abs(this.T - was) / dt, t = this.T; this.audio.slide((t > 0.02 && t < PULL ? v : t > 1 && t < 1 + PULL ? v * 0.8 : 0) / PULL, t < 1 ? 0.25 : 0.8);
-    this.dark += (this.darkGoal - this.dark) * (1 - Math.exp(-dt * 3.5));
+    this.dark += (this.darkGoal - this.dark) * (1 - Math.exp(-dt * 3.5)); this.bulb += (this.bulbGoal * (1 - this.light.lamp) - this.bulb) * (1 - Math.exp(-dt * 6));
     this.hourGoal = hourNow(); const gap = hourGap(this.hour, this.hourGoal); this.hour = Math.abs(gap) < 0.01 || this.calm ? this.hourGoal : wrapHour(this.hour + gap * (1 - Math.exp(-dt * 3))); this.mood();
     this.audio.tick(this.deck);
     const onP = this.T >= 3;
@@ -301,7 +315,7 @@ export class Stage {
       this.sleeve.updateMatrixWorld();
       const f = this.sleeve.userData.flap as THREE.Object3D | null; if (f) f.rotation.y = -this.gate * (Math.PI - 0.12);
     }
-    this.rig.update(this.deck, this.power, !!this.pressing?.largeHole, this.ride()); this.camera(dt); this.msgT -= dt; if (this.msgT < 0) this.message = ''; this.emitT -= dt; if (this.emitT < 0) { this.emitT = 0.1; this.emit(); }
+    this.rig.update(this.deck, this.power, !!this.pressing?.largeHole, this.ride(), dt); this.camera(dt); this.msgT -= dt; if (this.msgT < 0) this.message = ''; this.emitT -= dt; if (this.emitT < 0) { this.emitT = 0.1; this.emit(); }
   }
   /** 盘面不会绝对平：算出针尖处的高低，唱臂随它起伏 */
   private ride() {
@@ -310,15 +324,18 @@ export class Stage {
   }
   private mood() {
     if (this.hour !== this.lit) { this.light = daylight(this.hour); this.lit = this.hour; }
-    const d = this.dark, l = this.light, on = 1 - d * 0.965; this.key.color.copy(l.key); this.key.intensity = l.keyI * on; this.key.position.copy(l.dir).multiplyScalar(11.6); this.hemi.color.copy(l.sky); this.hemi.intensity = l.skyI * on; this.fill.color.copy(l.fill); this.fill.intensity = l.fillI * on; this.fill.position.copy(l.fillAt); this.spot.color.copy(l.spot); this.spot.intensity = l.spotI * on;
+    const d = this.dark, l = this.light, on = 1 - d * 0.965; this.key.color.copy(l.key); this.key.intensity = l.keyI * on; this.key.position.copy(l.dir).multiplyScalar(11.6); this.hemi.color.copy(l.sky); this.hemi.intensity = l.skyI * on + d * l.lamp * 0.07; this.fill.color.copy(l.fill); this.fill.intensity = l.fillI * on; this.fill.position.copy(l.fillAt); this.space?.light(l, on, this.bulb); this.spot.color.copy(l.spot); this.spot.intensity = l.spotI * on;
     this.scene.environmentIntensity = 0.62 * (1 - d * 0.9); (this.scene.background as THREE.Color).copy(l.back).lerp(new THREE.Color('#0d0e10'), d); this.clock.show(this.hour); if (!this.record) return;
     for (const m of this.record.userData.glows as THREE.MeshPhysicalMaterial[]) m.emissiveIntensity = 0.12 + d * 1.5;
     for (const m of this.record.userData.rims as THREE.MeshPhysicalMaterial[]) m.emissiveIntensity = 0.55 * l.level * (1 - d * 0.95);
   }
+  /** 自由视角：想去的位置记在 roam 里，真去到的位置沿视线往回收，不穿墙也不进桌子 */
+  private roam: THREE.Vector3 | null = null;
+  private indoors() { const t = this.ctl.target, p = this.cam.position, d = p.clone().sub(t); let k = 1; for (const a of ['x', 'y', 'z'] as const) { if (d[a] > 0) k = Math.min(k, (INSIDE.max[a] - t[a]) / d[a]); else if (d[a] < 0) k = Math.min(k, (INSIDE.min[a] - t[a]) / d[a]); } if (k < 1) p.copy(t).addScaledVector(d, Math.max(0.05, k)); }
   /** 屏幕够宽时让一点位置给功放和左边的音箱 */
   private camera(dt: number) {
     const asp = this.cam.aspect, g = this.camGoal, k = Math.min(1, Math.max(0, (this.T - 2.1) / 0.8)), wide = Math.max(1, (asp < 1 ? 1.2 : 1.45) / asp), sm = THREE.MathUtils.smoothstep, pair = Math.max(this.gate, sm(this.T, 0, 0.6) * (1 - sm(this.T, 1.5, 2)));
-    if (this.view === 'free') { this.ctl.update(); return; }
+    if (this.view === 'free') { if (this.roam) this.cam.position.copy(this.roam); this.ctl.update(); this.roam = this.cam.position.clone(); this.indoors(); return; } this.roam = null;
     if (this.view === 'top') { g.t.set(0.45, 1.2, 0.02); g.p.set(0.45, 1.2 + 7.6 * wide, 0.12); }
     else if (this.view === 'needle') { const p = this.rig.stylus.getWorldPosition(new THREE.Vector3()); g.t.copy(p).add(new THREE.Vector3(0, 0.03, 0)); g.p.copy(p).add(new THREE.Vector3(-0.9, 0.55, 1.75)); }
     else { const held = new THREE.Vector3(0, HELD.y + 0.05, HELD.z), hp = new THREE.Vector3(0, 3.7, HELD.z + 7.6 * Math.max(1, 1.55 / asp * (0.6 + 0.4 * pair))), hi = this.hifi ? sm(asp, 1.35, 2) : 0, dt0 = new THREE.Vector3(0.5 - 1.15 * hi, 0.95 - 0.05 * hi, 0.1), far = wide * (1 + 0.16 * hi), dp = new THREE.Vector3(0.1 - 0.75 * hi, 1 + 4.5 * far, 0.1 + 6.1 * far); g.t.lerpVectors(held, dt0, k); g.p.lerpVectors(hp, dp, k); }

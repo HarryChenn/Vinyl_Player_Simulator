@@ -1,72 +1,73 @@
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { contactShadow } from './extras';
 import { canvas } from './art';
 import { canvasTex } from './record';
-import { cyl, grain, mesh, std } from './turntable';
+import { mesh, std } from './turntable';
+import { model, surface, tile, type Look } from './models';
 import type { TurntableSpec } from './turntables';
 
 /** 功放旋钮从最小到最大转 270° */
 const TURN = Math.PI * 1.5;
 export interface Meter { l: number; r: number; kick: number }
-export interface Hifi { root: THREE.Group; knob: THREE.Object3D; light(k: number): void; update(m: Meter, volume: number, dt: number): void }
+export interface Hifi { root: THREE.Group; ready: Promise<void>; knob: THREE.Object3D; light(k: number): void; update(m: Meter, volume: number, dt: number): void }
 
-/** 功放和一对书架箱，原创造型。手提箱自带喇叭，留声机靠号角发声，不配这一套 */
+/** 三种外壳：胡桃木、白漆、黑 */
+function looks(spec: TurntableSpec): Record<string, Look> {
+  const wood = spec.body === 'wood' || spec.body === 'auto', white = spec.body === 'slab';
+  return {
+    shell: wood ? { map: tile('walnut'), color: spec.body === 'auto' ? '#f0cda6' : '#ffffff', roughness: 0.45, clearcoat: 0.3, clearcoatRoughness: 0.3 } : white ? { color: '#f1f0ec', roughness: 0.28, clearcoat: 0.7, clearcoatRoughness: 0.1 } : { color: '#232425', roughness: 0.56 }, baffle: { color: white ? '#e6e5e1' : '#17181a', roughness: 0.55 },
+    rim: { color: white ? '#d5d7d7' : '#8d9192', metalness: 1, roughness: 0.34, brush: true }, rubber: { color: '#151516', roughness: 0.62 }, dark: { color: '#141516', roughness: 0.6 }, black: { color: '#17181a', metalness: 0.35, roughness: 0.36 }, paper: { color: '#2c2d2f', roughness: 0.85 }, cap: { color: '#232426', roughness: 0.5 }, guide: { color: white ? '#dcdbd7' : '#1f2022', roughness: 0.42 },
+    dome: { color: '#34373a', roughness: 0.38, metalness: 0.5 }, steel: { color: '#e4e6e6', metalness: 1, roughness: 0.12 }, brass: { color: '#c9a052', metalness: 1, roughness: 0.24 }, ink: { color: '#26241f', roughness: 0.6 }, inkb: { color: white ? '#3a3a38' : '#a9a69c', roughness: 0.6 }, inkl: { color: '#e4ded0', roughness: 0.6 }, red: { color: '#b5322a', roughness: 0.4 }, white: { color: '#efefeb', roughness: 0.3 },
+    face: white ? { color: '#efeeea', roughness: 0.3, clearcoat: 0.6, clearcoatRoughness: 0.1 } : { color: '#d3cfc4', metalness: 0.85, roughness: 0.36, brush: true }, knob: { color: '#dcd9d0', metalness: 1, roughness: 0.28, brush: true }, led: { color: '#300', emissive: '#ff7a3a', emissiveIntensity: 2.4 },
+  };
+}
+
+/** 功放和一对书架箱。形体来自 `src/models/hifi.glb`（`tools/models/hifi.py`）。手提箱自带喇叭，留声机靠号角发声，不配这一套 */
 export function buildHifi(spec: TurntableSpec): Hifi | null {
   if (spec.body === 'case' || spec.body === 'horn') return null;
-  const root = new THREE.Group(), wood = spec.body === 'wood' || spec.body === 'auto', white = spec.body === 'slab';
-  const shell = wood ? std('#ffffff', 0, 0.45, { map: grain(spec.body === 'auto' ? '#6b4428' : '#5b3a25'), clearcoat: 0.3, clearcoatRoughness: 0.35 }) : white ? std('#f1f1ef', 0, 0.3, { clearcoat: 0.6, clearcoatRoughness: 0.15 }) : std('#2a2c2d', 0.1, 0.55);
-  const baffle = std(white ? '#e4e4e1' : '#151617', 0, 0.6), rubber = std('#212223', 0, 0.62), paper = std('#4a4b4c', 0, 0.9, { side: THREE.DoubleSide }), rim = std(white ? '#c9cbcb' : '#7d8182', 1, 0.32), hole = std('#050505', 0, 1);
-
-  // ---------- 音箱 ----------
-  const cones: THREE.Group[] = [], W = 1.8, H = 2.9, D = 2;
-  const flat = (r: number, h: number, m: THREE.Material, x: number, y: number, z: number, s = 64) => { const o = mesh(cyl(r, r, h, s), m, x, y, z); o.rotation.x = Math.PI / 2; return o; };
-  const ring = (r: number, t: number, m: THREE.Material, y: number, z: number) => mesh(new THREE.TorusGeometry(r, t, 14, 72), m, 0, y, z);
-  for (const [x, turn] of [[-4.25, 0.2], [7.75, -0.2]]) {
-    const s = new THREE.Group(); s.position.set(x, 0, -2.2); s.rotation.y = turn; root.add(s); const f = D / 2;
-    s.add(mesh(new RoundedBoxGeometry(W, H, D, 4, 0.05), shell, 0, H / 2 + 0.06, 0), mesh(new RoundedBoxGeometry(W - 0.12, H - 0.12, 0.05, 3, 0.02), baffle, 0, H / 2 + 0.06, f));
-    for (const a of [-1, 1]) for (const b of [-1, 1]) s.add(mesh(cyl(0.1, 0.08, 0.07, 20), rubber, a * 0.7, 0.035, b * 0.78));
-    const wy = 1.06, ty = 2.3, z = f + 0.028;
-    // 盆架略高出面板；纸盆是往里收的喇叭口，中间是防尘帽，低频推着它前后动
-    const lathe = (pts: number[][], m: THREE.Material) => { const o = mesh(new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...(p as [number, number]))), 80), m); o.rotation.x = Math.PI / 2; return o; };
-    const frame = lathe([[0.73, 0], [0.72, 0.05], [0.69, 0.09], [0.63, 0.1], [0.6, 0.07]], rim); frame.position.set(0, wy, z); const cone = new THREE.Group(); cone.position.set(0, wy, z), cone.add(lathe([[0.14, 0.022], [0.2, 0.026], [0.32, 0.042], [0.42, 0.063], [0.5, 0.088]], paper));
-    const cap = mesh(new THREE.SphereGeometry(0.2, 32, 12, 0, Math.PI * 2, 0, 0.85), paper, 0, 0, -0.1); cap.rotation.x = Math.PI / 2; cone.add(cap); s.add(frame, cone); cones.push(cone); s.add(ring(0.555, 0.048, rubber, wy, z + 0.072));
-    s.add(flat(0.3, 0.02, rim, 0, ty, z - 0.004), flat(0.17, 0.024, hole, 0, ty, z - 0.003)); const dome = mesh(new THREE.SphereGeometry(0.13, 32, 12, 0, Math.PI * 2, 0, 1.1), std('#3a3c3d', 0.7, 0.35), 0, ty, z - 0.06); dome.rotation.x = Math.PI / 2; s.add(dome);
-    s.add(contactShadow(W + 0.9, D + 0.9, 0.5));
+  const root = new THREE.Group(), MY = 0.52, place = (x: number, z: number, turn: number, w: number, d: number) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = turn; root.add(g); g.add(contactShadow(w, d, 0.5)); g.updateMatrixWorld(true); return g; };
+  const boxes = [place(-4.25, -2.2, 0.2, 2.7, 2.9), place(7.75, -2.2, -0.2, 2.7, 2.9)], amp = place(-3.85, 0.35, 0.16, 3.8, 3.1), cones = boxes.map(b => { const c = new THREE.Group(); b.add(c); return c; });
+  // 表头：暖光刻度盘和指针，按左右声道的响度走；前面盖一片玻璃
+  const vu = dialFace(), dials: { p: THREE.Group; v: number }[] = [], mw = 0.68, mh = 0.43, F = 1.0935;
+  for (const x of [-1.025, -0.315]) {
+    const m = mesh(new THREE.PlaneGeometry(mw, mh), new THREE.MeshStandardMaterial({ map: vu, emissiveMap: vu, emissive: '#ffffff', emissiveIntensity: 0.62, roughness: 0.6 }), x, MY, F); m.castShadow = false; amp.add(m);
+    const p = new THREE.Group(); p.position.set(x, MY - mh * 0.42, F + 0.012); const n = mesh(new THREE.BoxGeometry(0.007, mh * 0.72, 0.003), std('#1a1a1a', 0, 0.6), 0, mh * 0.36, 0); n.castShadow = false; p.add(n); amp.add(p); dials.push({ p, v: 0 });
   }
-
-  // ---------- 功放 ----------
-  const amp = new THREE.Group(); amp.position.set(-3.85, 0, 0.35); amp.rotation.y = 0.16; root.add(amp); const aw = 2.9, ah = 0.82, ad = 2.2, face = std(white ? '#f1f1ef' : '#c9c6bd', white ? 0 : 0.45, 0.42), F = ad / 2 + 0.04;
-  amp.add(mesh(new RoundedBoxGeometry(aw - 0.08, ah - 0.08, ad, 4, 0.04), wood ? shell : std(white ? '#e4e4e1' : '#1b1c1d', 0.2, 0.5), 0, ah / 2 + 0.09, 0), mesh(new RoundedBoxGeometry(aw, ah, 0.08, 4, 0.025), face, 0, ah / 2 + 0.09, F - 0.04), contactShadow(aw + 0.9, ad + 0.9, 0.5));
-  for (const a of [-1, 1]) for (const b of [-1, 1]) amp.add(mesh(cyl(0.14, 0.12, 0.1, 24), rubber, a * 1.15, 0.05, b * 0.8));
-  for (let i = 0; i < 13; i++) amp.add(mesh(new THREE.BoxGeometry(0.05, 0.012, 0.9), hole, -0.72 + i * 0.12, ah + 0.052, -0.25));
-  // 表头：暖光刻度盘和指针，按左右声道的响度走
-  const vu = dialFace(), dials: { p: THREE.Group; v: number }[] = [], my = ah / 2 + 0.11, mw = 0.66, mh = 0.42;
-  for (const x of [-1.02, -0.3]) {
-    const m = mesh(new THREE.PlaneGeometry(mw, mh), new THREE.MeshPhysicalMaterial({ map: vu, emissiveMap: vu, emissive: '#ffffff', emissiveIntensity: 0.55, roughness: 0.5, clearcoat: 1, clearcoatRoughness: 0.04 }), x, my, F + 0.004); amp.add(m);
-    amp.add(...([[mw + 0.05, 0.025, 0, mh / 2], [mw + 0.05, 0.025, 0, -mh / 2], [0.025, mh, mw / 2, 0], [0.025, mh, -mw / 2, 0]].map(([w, h, dx, dy]) => mesh(new THREE.BoxGeometry(w, h, 0.03), hole, x + dx, my + dy, F + 0.008))));
-    const p = new THREE.Group(); p.position.set(x, my - mh * 0.42, F + 0.012); const n = mesh(new THREE.BoxGeometry(0.008, mh * 0.72, 0.003), std('#1a1a1a', 0, 0.6), 0, mh * 0.36, 0); n.castShadow = false; p.add(n); amp.add(p); dials.push({ p, v: 0 });
-  }
-  const led = mesh(new THREE.SphereGeometry(0.022, 14, 10), new THREE.MeshStandardMaterial({ color: '#200', emissive: '#ff7a3a', emissiveIntensity: 2.2 }), 0.34, my, F + 0.004); amp.add(led);
+  const pane = mesh(new THREE.PlaneGeometry(1.45, 0.46), new THREE.MeshPhysicalMaterial({ color: '#ffffff', transparent: true, opacity: 0.07, roughness: 0.04, clearcoat: 1, clearcoatRoughness: 0.03, depthWrite: false }), -0.67, MY, 1.131); pane.castShadow = pane.receiveShadow = false; amp.add(pane);
   // 音量旋钮
-  const knob = new THREE.Group(); knob.position.set(0.92, my, F); amp.add(knob); const metal = std('#d8d5cd', 0.55, 0.3), body = mesh(cyl(0.25, 0.27, 0.24, 72), metal, 0, 0, 0.12); body.rotation.x = Math.PI / 2;
-  knob.add(body, mesh(new THREE.BoxGeometry(0.02, 0.13, 0.008), std('#1a1a1a', 0, 0.5), 0, 0.155, 0.241)); const grab = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.75, 0.5), new THREE.MeshBasicMaterial({ visible: false })); grab.position.z = 0.2; knob.add(grab); knob.traverse(o => { o.userData.hit = 'vol'; });
-  for (let i = 0; i <= 10; i++) { const a = TURN / 2 - i / 10 * TURN, t = mesh(new THREE.BoxGeometry(0.01, 0.045, 0.004), hole, 0.92 - Math.sin(a) * 0.335, my + Math.cos(a) * 0.335, F + 0.002); t.rotation.z = a; t.castShadow = false; amp.add(t); }
+  const knob = new THREE.Group(); knob.position.set(0.92, MY, 1.115); amp.add(knob); const grab = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.75, 0.5), new THREE.MeshBasicMaterial({ visible: false })); grab.position.z = 0.2; grab.userData.hit = 'vol'; knob.add(grab);
 
-  // ---------- 接线：唱机到功放两根，功放到两只箱子各一根 ----------
-  const wire = (pts: number[][], r: number, c = '#232323') => { root.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...(p as [number, number, number])))), 90, r, 10), std(c, 0, 0.6))); };
-  for (const k of [0, 0.07]) wire([[2.1 + k, 0.5, -1.7], [2.0 + k, 0.3, -2.0], [1.4, 0.022, -2.35 - k], [-0.8, 0.022, -2.3 - k], [-2.15, 0.022, -1.55 - k], [-2.6 - k, 0.05, -1.0], [-3.3 - k, 0.32, -0.75]], 0.022);
-  wire([[-4.35, 0.32, -0.75], [-4.6, 0.05, -0.95], [-5.35, 0.025, -1.6], [-5.3, 0.03, -2.9], [-4.5, 0.4, -3.06]], 0.026); wire([[-4.05, 0.32, -0.75], [-3.7, 0.03, -0.98], [-2.6, 0.026, -1.2], [-2.2, 0.026, -2.75], [0.5, 0.026, -3.1], [6, 0.026, -3.2], [7.5, 0.4, -3.06]], 0.026);
+  // ---------- 接线：唱机到功放两根，功放到两只箱子各两股 ----------
+  const wires = new THREE.Group(), v = (a: number[]) => new THREE.Vector3(...(a as [number, number, number])), at = (o: THREE.Object3D, x: number, y: number, z: number) => o.localToWorld(new THREE.Vector3(x, y, z)), black = std('#1d1d1e', 0, 0.55), gold = std('#c9a052', 1, 0.25), red = std('#8e2a24', 0, 0.5), white = std('#d9d8d3', 0, 0.45);
+  /** 一根线，两头各一个插头：先直着出来一小段再弯下去 */
+  const lead = (a: THREE.Vector3, da: THREE.Vector3, mid: number[][], b: THREE.Vector3, db: THREE.Vector3, r: number, c: THREE.Material) => {
+    const tip = 0.2; for (const [p, d] of [[a, da], [b, db]] as const) { const g = new THREE.Group(); g.position.copy(p); g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d); g.add(mesh(new THREE.LatheGeometry([[0, 0], [r * 1.9, 0], [r * 2, 0.01], [r * 2, 0.1], [r * 1.5, 0.12], [r * 1.35, tip]].map(q => new THREE.Vector2(...(q as [number, number]))), 20), black), mesh(new THREE.CylinderGeometry(r * 2.06, r * 2.06, 0.018, 20), c, 0, 0.075), mesh(new THREE.CylinderGeometry(r * 1.6, r * 1.6, 0.03, 20), gold, 0, -0.01)); wires.add(g); }
+    const pts = [a.clone().addScaledVector(da, 0.12), a.clone().addScaledVector(da, tip + 0.06), ...mid.map(v), b.clone().addScaledVector(db, tip + 0.06), b.clone().addScaledVector(db, 0.12)]; wires.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), 120, r, 10), black));
+  };
+  const back = new THREE.Vector3(0, 0, -1), ampBack = back.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.16), [jy, jz] = { direct: [0.43, -1.767], walnut: [0.7, -1.812], glass: [1.005, -1.812], auto: [0.46, -1.772] }[spec.id] ?? [0.5, -1.8];
+  [0, 1].forEach(i => { const k = i * 0.07; lead(new THREE.Vector3(1.67 + i * 0.17, jy, jz - 0.075), back, [[1.45 + k, 0.028, -2.3 - k], [0.3, 0.026, -2.16 - k], [-1.5, 0.026, -1.95 - k], [-2.7 - k, 0.026, -1.5 - k], [-3.45 + k, 0.09, -1.28 - k / 2]], at(amp, 0.12, i ? 0.4 : 0.62, -1.185), ampBack, 0.022, i ? red : white); });
+  boxes.forEach((b, s) => [0, 1].forEach(i => { const o = i * 0.05, dir = back.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), s ? -0.2 : 0.2).multiplyScalar(0.25).add(new THREE.Vector3(0, -0.97, 0)).normalize(); lead(at(amp, [-0.92, -0.42][s] + i * 0.2, 0.5, -1.24), ampBack, s ? [[-3.95 - o, 0.05, -1.42], [-2.9, 0.026, -2.5 - o], [-1.4, 0.026, -3.17 - o], [0.6, 0.026, -3.2 - o], [6.4, 0.026, -3.2 - o], [7.45 + i * 0.28, 0.03, -3.2]] : [[-4.95 - o, 0.05, -1.35], [-5.42 - o, 0.026, -1.9], [-5.42 - o, 0.026, -2.8], [-4.75 + i * 0.28, 0.03, -3.18]], at(b, i ? 0.14 : -0.14, 0.7, -1.04), dir, 0.024, i ? black : red); }));
 
-  // 薄片零件的影子看不出来，不参与投影
-  amp.traverse(o => { if ((o as THREE.Mesh).geometry instanceof THREE.BoxGeometry && !(o as THREE.Mesh<RoundedBoxGeometry>).geometry.type.startsWith('Rounded')) o.castShadow = false; });
+  // 几十个小零件按材质并成几个，少画很多次
+  const heap = new Map<THREE.Material, THREE.BufferGeometry[]>(); wires.updateMatrixWorld(true); wires.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { const k = m.material as THREE.Material; heap.set(k, [...heap.get(k) ?? [], m.geometry.applyMatrix4(m.matrixWorld)]); } });
+  for (const [m, g] of heap) root.add(mesh(mergeGeometries(g), m));
+
+  const mats = surface(looks(spec)); let metal: THREE.MeshPhysicalMaterial[] = [];
+  const ready = model('hifi').then(({ scene, ao }) => {
+    for (const o of [...scene.children]) {
+      const n = o.name.replace('~', ''); if (n === 'amp') { mats.dress(o, '', ao); amp.add(o); }
+      else if (n === 'knob') { metal = metal.concat(mats.dress(o, 'vol', ao)); o.position.sub(knob.position); o.traverse(x => { x.userData.hit = 'vol'; }); knob.add(o); }
+      else { mats.dress(o, '', ao); boxes.forEach((b, i) => { const c = i ? o.clone() : o; (n === 'cone' ? cones[i] : b).add(c); }); }
+    }
+  });
   return {
-    root, knob,
-    light(k) { metal.emissive.set('#ffffff'); metal.emissiveIntensity = k; },
+    root, ready, knob,
+    light(k) { for (const m of metal) { m.emissive.set('#ffffff'); m.emissiveIntensity = k; } },
     update(m, volume, dt) {
       knob.rotation.z = TURN / 2 - volume * TURN;
       dials.forEach((d, i) => { d.v += (Math.min(1.08, (i ? m.r : m.l) / 0.34) - d.v) * (1 - Math.exp(-dt / 0.13)); d.p.rotation.z = 0.82 - d.v * 1.64; });
-      for (const c of cones) c.position.z = D / 2 + 0.028 + Math.max(-0.018, Math.min(0.018, m.kick * 0.04));
+      for (const c of cones) c.position.z = Math.max(-0.018, Math.min(0.018, m.kick * 0.04));
     },
   };
 }

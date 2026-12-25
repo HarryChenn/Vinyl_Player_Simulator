@@ -92,5 +92,5 @@ function edgeMap(rim: Rim[]) {
   const t = new THREE.DataTexture(d, n, 1, THREE.RedFormat, THREE.HalfFloatType); t.wrapS = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
 }
 export function disposeTree(o: THREE.Object3D) {
-  (o.userData.film as { edge?: THREE.Texture } | undefined)?.edge?.dispose(); o.traverse(n => { const m = n as THREE.Mesh; (([m.material].flat()[0]?.userData.holo) as THREE.Texture | undefined)?.dispose(); m.geometry?.dispose(); for (const x of [m.material].flat()) if (x) { for (const v of Object.values(x)) if (v instanceof THREE.Texture) v.dispose(); x.dispose(); } }); o.removeFromParent();
+  (o.userData.film as { edge?: THREE.Texture } | undefined)?.edge?.dispose(); o.traverse(n => { const m = n as THREE.Mesh; (([m.material].flat()[0]?.userData.holo) as THREE.Texture | undefined)?.dispose(); m.geometry?.dispose(); for (const x of [m.material].flat()) if (x) { for (const v of Object.values(x)) if (v instanceof THREE.Texture && !v.userData.keep) v.dispose(); x.dispose(); } }); o.removeFromParent();
 }

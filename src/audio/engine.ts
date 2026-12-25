@@ -79,6 +79,8 @@ export class DeckAudio {
   /** 唱片落到垫子上：中孔先碰主轴，再闷闷一下 */
   seat() { this.tap(0.1, 3200, 0.03); this.tap(0.5, 190, 0.13, 0.05); this.tap(0.06, 900, 0.09, 0.05); }
   rest() { this.tap(0.16, 1500, 0.035); this.tap(0.12, 420, 0.05); }
+  /** 推杆滑过中点的小卡位 */
+  detent() { this.tap(0.12, 2600, 0.014); }
   lever() { this.tap(0.07, 2100, 0.03); }
   needleDrop() { this.thump(0.5, 110, 0.16); this.thump(0.12, 900, 0.03); }
   click() { this.tap(0.28, 1900, 0.022); this.tap(0.2, 520, 0.04, 0.008); }
@@ -100,7 +102,7 @@ export class DeckAudio {
 
   tick(deck: Deck) {
     const c = this.ctx; if (!c) return;
-    const t = c.currentTime, s = deck.spot, on = deck.down && deck.rpm > 1.5, rate = deck.rate, wear = 0.5 * this.cart.noise;
+    const t = c.currentTime, s = deck.spot, on = deck.down && Math.abs(deck.rpm) > 1.5, rate = Math.abs(deck.rate), back = deck.rpm < 0, wear = 0.5 * this.cart.noise;
     this.master.gain.setTargetAtTime(this.volume, t, 0.03); this.foley.gain.setTargetAtTime(Math.min(1, this.volume * 1.2), t, 0.03);
     this.hum.gain.setTargetAtTime(deck.motor && this.mains ? 0.004 + this.voice.rumble * 0.012 : 0, t, 0.25);
     const push = 1 + innerDistortion(this.cart, deck.armR) * 1.6; this.drive.gain.setTargetAtTime(push, t, 0.08); this.makeup.gain.setTargetAtTime(1 / push ** 0.75, t, 0.08);
@@ -116,7 +118,7 @@ export class DeckAudio {
     if (inGroove && s.zone === 'locked' && deck.angle < this.lastAngle) this.thump(0.16, 90, 0.07);
     this.lastAngle = deck.angle;
     for (const [i, v] of this.voices) {
-      const active = on && s.zone === 'track' && s.track === i && rate > 0.0626;
+      const active = on && !back && s.zone === 'track' && s.track === i && rate > 0.0626;
       v.gain.gain.setTargetAtTime(active ? 1 : 0, t, 0.012);
       if (active) {
         v.el.playbackRate = Math.min(8, rate);

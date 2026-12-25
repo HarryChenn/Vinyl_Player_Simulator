@@ -1,4 +1,4 @@
-// 真实浏览器走一遍，全部用鼠标在 3D 里拖。用法：npm run build && npm run smoke（分 pages / catalog / ritual / play / views / hifi / day / shape 八段，同时跑）
+// 真实浏览器走一遍，全部用鼠标在 3D 里拖。用法：npm run build && npm run smoke（分 pages / catalog / ritual / play / touch / views / hifi / day / shape 九段，同时跑）
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -81,12 +81,25 @@ const PARTS = {
   await page.click('.deck .go'); await until(() => window.stage.deck.atRest && window.stage.deck.rpm < 1); ck(true, '停下，唱臂归位'); await settle();
   await page.click('.cluster .ic:nth-last-child(2)'); await page.click('.decks li:nth-child(2) button'); ck(await st(() => window.stage.state().table.id) === 'walnut', '看图换唱机'); await page.keyboard.press('Escape'); await page.waitForTimeout(100);
  },
+ async touch() {
+  await open(DISC); await st(() => { const s = window.stage; s.T = s.Tgoal = 3; s.warp(3); }); const px = (x, y, z) => page.evaluate(v => { const s = window.stage, p = s.record.position.clone().set(...v).project(s.cam); return [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight]; }, [x, y, z]);
+  // 按住键：键帽沉下去，松手弹回并开机
+  await page.mouse.move(...await at('start')); await page.mouse.down(); await page.waitForTimeout(300); const dip = await st(() => { const s = window.stage; let y = 0; s.rig.root.traverse(o => { if (o.userData.name === 'start') y = o.parent.position.y; }); return y; }); await page.mouse.up(); await until(() => window.stage.deck.motor); ck(dip < -0.015, `按住启动键，键帽下沉（${(dip * 100).toFixed(1)} mm）`);
+  await page.mouse.click(...await at('start')); await until(() => window.stage.deck.rpm === 0);
+  // 不开电机，用手拨唱盘边
+  const a0 = await st(() => window.stage.deck.angle), P = [1.58, 1.28, 0], path = await Promise.all([0, 0.12, 0.24, 0.36, 0.48, 0.6].map(k => px(Math.cos(0.5 + k) * P[0], P[1], Math.sin(0.5 + k) * P[0]))); await page.mouse.move(...path[0]); await page.mouse.down(); for (const q of path.slice(1)) { await page.mouse.move(...q); await page.waitForTimeout(40); } const a1 = await st(() => window.stage.deck.angle); await page.mouse.up(); const da = (a1 - a0 + Math.PI * 4) % (Math.PI * 2); ck(Math.abs(da - 0.6) < 0.08, `手拨唱盘，转过的角度跟手一致（${da.toFixed(2)} / 0.60）`);
+  // 推杆经过中点会卡住
+  ck(await st(() => { const s = window.stage; s.setPitch(0.03); s.setPitch(0.0045); return s.deck.pitch; }) === 0, '音高推杆在中点有卡位'); await st(() => window.stage.setPitch(0));
+  // 转到房间里：点落地灯开灯，点柜子里的唱片回到首页
+  await st(() => { const s = window.stage; s.setView('free'); s.ctl.enabled = false; s.camera = () => {}; s.cam.position.set(-4, 7, 9); s.cam.lookAt(14.6, 6, 22.6); s.cam.updateMatrixWorld(); }); await page.mouse.click(...await px(14.6, 6.8, 22.6)); await until(() => window.stage.bulb > 0.8); ck(true, '点落地灯，灯亮'); await shot('lamp');
+  await st(() => { const s = window.stage; s.cam.position.set(0, 3, 14); s.cam.lookAt(-1, -1.5, 2); s.cam.updateMatrixWorld(); }); await page.mouse.click(...await px(-5, -2.4, 2.8)); await page.waitForSelector('.crate li'); ck(true, '点柜子里的唱片，回到首页');
+ },
  async hifi() {
   await page.setViewportSize({ width: 1000, height: 540 }); await open(play(2815, p => /green translucent/i.test(p.t)));
   // 手持半透明绿胶，看它在桌面上的影子：比旁边的桌面更绿，换算时把唱片本身和唱机藏起来
   const hue = await st(() => { const s = window.stage, V = s.record.position.constructor, gl = s.r.getContext(), px = new Uint8Array(4); s.T = s.Tgoal = 2; s.warp(2); const hide = [s.rig.root, s.hifi.root, s.sleeve, s.inner]; hide.forEach(o => { o.visible = false; });
     const key = s.scene.children.find(o => o.isDirectionalLight && o.castShadow), L = key.position.clone().sub(key.target.position).normalize(), p = s.record.localToWorld(new V(0, 0, 1.1)); p.addScaledVector(L, -p.y / L.y); s.record.updateMatrixWorld(); const cam = s.cam.clone(); cam.position.set(p.x + 1, 6, p.z + 5); cam.lookAt(p); cam.updateMatrixWorld();
-    const look = q => { const v = q.clone().project(cam), c = s.r.domElement; s.stain.follow(s.record, cam, s.light); s.r.render(s.scene, cam); gl.readPixels((v.x + 1) / 2 * c.width, (v.y + 1) / 2 * c.height, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return [...px]; }; const a = look(p), b = look(p.clone().add(new V(2.4, 0, 0.6))); hide.forEach(o => { o.visible = true; }); return { a, b }; });
+    const look = q => { const v = q.clone().project(cam), c = s.r.domElement; s.stain.follow(s.record, s.light); s.r.shadowMap.needsUpdate = true; s.r.render(s.scene, cam); gl.readPixels((v.x + 1) / 2 * c.width, (v.y + 1) / 2 * c.height, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return [...px]; }; const a = look(p), b = look(p.clone().add(new V(2.4, 0, 0.6))); hide.forEach(o => { o.visible = true; }); return { a, b }; });
   ck(hue.a[1] / hue.a[0] > hue.b[1] / hue.b[0] * 1.15, `半透明绿胶的影子是绿的（影子 ${hue.a.slice(0, 3)}，桌面 ${hue.b.slice(0, 3)}）`);
   const b = await st(() => window.stage.state().volume); await drag(await at('vol'), -60, 40); const c = await st(() => window.stage.state().volume); ck(c < b - 0.05, `拖功放旋钮调小音量（${b} → ${c.toFixed(2)}）`); await shot('hifi');
   ck(await st(() => ['case', 'horn'].map(id => { window.stage.setTurntable(id); return window.stage.hifi; }).every(h => !h)), '手提箱和留声机自己出声，不配音箱'); await st(() => window.stage.setTurntable('direct')); ck(await st(() => window.stage.r.getContext().getError()) === 0, '没有图形错误');
@@ -94,7 +107,7 @@ const PARTS = {
  async day() {
   await page.setViewportSize({ width: 900, height: 520 }); await open(DISC); await st(() => { const s = window.stage; s.T = s.Tgoal = 3; s.warp(3); }); const hour = () => st(() => window.stage.state().hour), near = (a, b, d = 0.2) => Math.abs(a - b) < d;
   // 整幅画面的平均颜色
-  const mean = () => st(() => { const s = window.stage; s.warp(4); s.reflect(true); s.stain.follow(s.record, s.cam, s.light); s.r.render(s.scene, s.cam); const gl = s.r.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, p = new Uint8Array(w * h * 4), m = [0, 0, 0]; gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, p); for (let i = 0; i < p.length; i += 4) for (const k of [0, 1, 2]) m[k] += p[i + k]; return m.map(v => Math.round(v / w / h)); });
+  const mean = () => st(() => { const s = window.stage; s.warp(4); s.reflect(true); s.stain.follow(s.record, s.light); s.r.shadowMap.needsUpdate = true; s.r.render(s.scene, s.cam); const gl = s.r.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, p = new Uint8Array(w * h * 4), m = [0, 0, 0]; gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, p); for (let i = 0; i < p.length; i += 4) for (const k of [0, 1, 2]) m[k] += p[i + k]; return m.map(v => Math.round(v / w / h)); });
   ck(near(await hour(), 10.5), '默认是现在的时间'); const noon = await mean();
   await ctx.clock.setFixedTime(new Date(2026, 5, 1, 17, 30)); await until(() => Math.abs(window.stage.hour - 17.5) < 0.1); const dusk = await mean(); await shot('dusk');
   ck(dusk[0] / dusk[2] > noon[0] / noon[2] * 1.2, `傍晚的光更暖（${noon} → ${dusk}）`);
@@ -107,13 +120,13 @@ const PARTS = {
   // 心形影子：瓣里染红，同样远的凹口上方不染
   const c = await st(() => { const s = window.stage, V = s.record.position.constructor, gl = s.r.getContext(), px = new Uint8Array(4), hide = [s.rig.root, s.hifi.root, s.sleeve, s.inner]; hide.forEach(o => { o.visible = false; });
     const key = s.scene.children.find(o => o.isDirectionalLight && o.castShadow), L = key.position.clone().sub(key.target.position).normalize(); s.record.updateMatrixWorld();
-    const look = (x, z) => { const p = s.record.localToWorld(new V(x, 0, z)); p.addScaledVector(L, -p.y / L.y); const cam = s.cam.clone(); cam.position.set(p.x + 1, 6, p.z + 5); cam.lookAt(p); cam.updateMatrixWorld(); s.stain.follow(s.record, cam, s.light); s.r.render(s.scene, cam); const v = p.project(cam), e = s.r.domElement; gl.readPixels((v.x + 1) / 2 * e.width, (v.y + 1) / 2 * e.height, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return px[0] / px[2]; };
+    const look = (x, z) => { const p = s.record.localToWorld(new V(x, 0, z)); p.addScaledVector(L, -p.y / L.y); const cam = s.cam.clone(); cam.position.set(p.x + 1, 6, p.z + 5); cam.lookAt(p); cam.updateMatrixWorld(); s.stain.follow(s.record, s.light); s.r.shadowMap.needsUpdate = true; s.r.render(s.scene, cam); const v = p.project(cam), e = s.r.domElement; gl.readPixels((v.x + 1) / 2 * e.width, (v.y + 1) / 2 * e.height, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return px[0] / px[2]; };
     const o = { lobe: look(0.66, -0.75), notch: look(0, -1.0) }; hide.forEach(x => { x.visible = true; }); return o; });
   ck(c.lobe > c.notch * 1.15, `影子是心形的（瓣里红/蓝 ${c.lobe.toFixed(2)}，凹口 ${c.notch.toFixed(2)}）`);
   await st(() => { const s = window.stage; s.T = s.Tgoal = 3; s.warp(1); s.cueTrack(0); s.warp(8); }); await until(() => window.stage.deck.down); const r = await st(() => window.stage.deck.armR); ck(r < 0.8, `针落在心形里面的圆形声槽上（半径 ${(r * 10).toFixed(1)} 厘米）`); await shot('heart');
   await open(play(7315, p => /hologram/i.test(p.t))); await st(() => { const s = window.stage; s.T = s.Tgoal = 3; s.warp(1); });
   // 引带空白环上的最亮、最艳的颜色；换面、转动唱片时要变
-  const ring = () => st(() => { const s = window.stage, V = s.record.position.constructor, gl = s.r.getContext(), px = new Uint8Array(4), e = s.r.domElement; s.record.updateMatrixWorld(); s.stain.follow(s.record, s.cam, s.light); s.r.render(s.scene, s.cam); const o = [];
+  const ring = () => st(() => { const s = window.stage, V = s.record.position.constructor, gl = s.r.getContext(), px = new Uint8Array(4), e = s.r.domElement; s.record.updateMatrixWorld(); s.stain.follow(s.record, s.light); s.r.shadowMap.needsUpdate = true; s.r.render(s.scene, s.cam); const o = [];
     for (let i = 0; i < 240; i++) { const a = i / 240 * Math.PI * 2, v = new V(Math.cos(a) * 0.62, s.record.userData.half, Math.sin(a) * 0.62); s.record.localToWorld(v.setY(v.y * (s.side % 2 ? -1 : 1))).project(s.cam); gl.readPixels((v.x + 1) / 2 * e.width, (v.y + 1) / 2 * e.height, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); o.push(Math.max(px[0], px[1], px[2]) - Math.min(px[0], px[1], px[2])); } return o; });
   const vivid = l => l.filter(x => x > 40).length, A = vivid(await ring()); await st(() => { const s = window.stage; s.flip = s.flipGoal = Math.PI; s.faceUp(); s.warp(1); }); const B = await ring(); await shot('holo'); await st(() => { window.stage.deck.angle += 0.5; window.stage.warp(0.02); }); const C = await ring();
   ck(vivid(B) > A + 8, `全息只在 B 面（鲜艳的点 A 面 ${A}、B 面 ${vivid(B)}）`); ck(B.filter((x, i) => Math.abs(x - C[i]) > 25).length > 8, '转动唱片，全息跟着变');

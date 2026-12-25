@@ -1,26 +1,18 @@
 import * as THREE from 'three';
 import { contactShadow } from './extras';
-import { canvas } from './art';
-import { canvasTex } from './record';
-import { cyl, mesh, std } from './turntable';
+import { model, surface } from './models';
 import type { TurntableSpec } from './turntables';
 
-export interface DeskClock { root: THREE.Group; place(spec: TurntableSpec): void; show(hour: number): void }
-/** 桌上的小座钟，走的是本地时间 */
+export interface DeskClock { root: THREE.Group; ready: Promise<void>; place(spec: TurntableSpec): void; show(hour: number): void }
+/** 桌上的小座钟，走的是本地时间。形体来自 `src/models/clock.glb`（`tools/models/hifi.py`） */
 export function buildClock(): DeskClock {
-  const root = new THREE.Group(), R = 0.58, body = std('#d9d9d6', 0.6, 0.3), dark = std('#17181a', 0.1, 0.5), head = new THREE.Group(); head.position.y = 1.4; head.rotation.x = -0.16; root.add(head);
-  const turn = <T extends THREE.Object3D>(o: T) => { o.rotation.x = Math.PI / 2; return o; };
-  const [c, g] = canvas(512), X = 256; g.fillStyle = '#f6f5f1'; g.fillRect(0, 0, 512, 512); g.fillStyle = '#17181a'; g.translate(X, X);
-  for (let i = 0; i < 60; i++) { g.save(); g.rotate(i / 60 * Math.PI * 2); const five = i % 5 === 0; g.fillRect(five ? -4 : -1.5, -236, five ? 8 : 3, five ? 34 : 12); g.restore(); }
-  const dial = new THREE.Mesh(new THREE.CircleGeometry(R - 0.03, 72), new THREE.MeshPhysicalMaterial({ map: canvasTex(c), roughness: 0.55, clearcoat: 1, clearcoatRoughness: 0.03 })); dial.position.z = 0.115; dial.receiveShadow = true;
-  const rim = mesh(new THREE.TorusGeometry(R - 0.012, 0.03, 14, 80), body, 0, 0, 0.12); head.add(turn(mesh(cyl(R, R, 0.22, 80), body)), rim, dial);
-  const hand = (w: number, len: number, z: number) => { const p = new THREE.Group(), m = mesh(new THREE.BoxGeometry(w, len, 0.008), dark, 0, len / 2 - 0.06, 0); m.castShadow = false; p.position.z = z; p.add(m); head.add(p); return p; };
-  const h = hand(0.042, 0.36, 0.126), m = hand(0.028, 0.5, 0.136); head.add(turn(mesh(cyl(0.035, 0.035, 0.03, 24), dark, 0, 0, 0.136)));
-  root.add(mesh(cyl(0.05, 0.05, 0.86, 20), body, 0, 0.44, -0.03), mesh(cyl(0.34, 0.36, 0.06, 64), body, 0, 0.03, 0), contactShadow(1.3, 1.3, 0.5));
+  const root = new THREE.Group(), head = new THREE.Group(), hands = Object.fromEntries(['hour', 'minute', 'second'].map(n => { const g = new THREE.Group(); head.add(g); return [n, g]; })) as Record<string, THREE.Group>; head.position.y = 1.4; head.rotation.x = -0.16; root.add(head, contactShadow(1.3, 1.3, 0.5));
+  const mats = surface({ rim: { color: '#d3d5d4', metalness: 1, roughness: 0.3, brush: true }, steel: { color: '#e4e6e6', metalness: 1, roughness: 0.12 }, rubber: { color: '#161616', roughness: 0.85 }, dial: { color: '#f4f3ee', roughness: 0.75 }, ink: { color: '#1b1c1e', roughness: 0.6 }, hand: { color: '#1b1c1e', roughness: 0.42 }, sweep: { color: '#7d8078', metalness: 0.6, roughness: 0.4 }, clear: { color: '#ffffff', transparent: true, opacity: 0.05, roughness: 0.02, clearcoat: 1, clearcoatRoughness: 0.02, depthWrite: false } });
+  const ready = model('clock').then(({ scene, ao }) => { for (const o of [...scene.children]) { const n = o.name.replace('~', ''); mats.dress(o, '', ao); if (n === 'stand') root.add(o); else { o.position.y -= 1.4; (hands[n] ?? head).add(o); } } });
   return {
-    root,
+    root, ready,
     // 平时在唱机后面；手提箱的箱盖和留声机的喇叭会挡住，挪到左边
     place(spec) { if (spec.body === 'case') root.position.set(-2.95, 0, -1.5); else if (spec.body === 'horn') root.position.set(-2.8, 0, -1.6); else root.position.set(-0.2, 0, -2.72); root.rotation.y = spec.body === 'case' || spec.body === 'horn' ? 0.3 : 0; },
-    show(hour) { h.rotation.z = -hour / 12 * Math.PI * 2; m.rotation.z = -(hour % 1) * Math.PI * 2; },
+    show(hour) { const s = new Date().getSeconds(); hands.hour.rotation.z = -hour / 12 * Math.PI * 2; hands.minute.rotation.z = -(hour % 1) * Math.PI * 2; hands.second.rotation.z = -s / 60 * Math.PI * 2; },
   };
 }

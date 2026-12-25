@@ -29,9 +29,12 @@ export async function loadPreviews(a: Album, p: Pressing) {
   return pickPreviews(songs, a, p.sides.flatMap(s => s.tracks.map(t => t.title)), !!a.apple);
 }
 /** 一位艺人的全部专辑封面，一次请求取回：封面库里没有图的，用它补上 */
-export async function artistCovers(l: Album[], artist: string, store: string) {
-  const bare = (t: string) => fold(t.replace(/\(.*?\)|\[.*?\]| - (EP|Single)$/g, '')).replace(/ /g, ''), m = new Map((await get(`search?term=${encodeURIComponent(artist)}&entity=album&attribute=artistTerm&limit=200&country=${store}`)).reverse().flatMap(r => r.artworkUrl100 ? [[bare(r.collectionName), r.artworkUrl100.replace(/\d+x\d+bb/, '600x600bb')] as const] : []));
-  for (const a of l) a.spareUrl ??= a.title.split(' = ').map(t => m.get(bare(t))).find(Boolean);
+export async function artistCovers(artist: string, names: string[], stores: string[]): Promise<(l: Album[]) => void> {
+  const bare = (t: string) => fold(t.replace(/\(.*?\)|\[.*?\]| - (EP|Single)$/g, '')).replace(/ /g, ''), m = new Map<string, string>();
+  // 搜出来的有别人的致敬专辑和翻唱，只收这位艺人自己的；本国的店里收获少，才再问下一家
+  for (const s of stores) if (m.size < 10) for (const r of await get(`search?term=${encodeURIComponent(artist)}&entity=album&attribute=artistTerm&limit=200&country=${s}`).catch(() => [])) { const k = bare(r.collectionName), by = ` ${fold(r.artistName)} `; if (r.artworkUrl100 && !m.has(k) && names.some(n => by.includes(` ${n} `))) m.set(k, r.artworkUrl100.replace(/\d+x\d+bb/, '600x600bb')); }
+  // 双 A 面单曲两首歌都写在名字里，先按全名对，再按第一首对
+  return l => { for (const a of l) a.spareUrl ??= [...a.title.split(' = '), a.title.split(' / ')[0]].map(t => m.get(bare(t))).find(Boolean); };
 }
 /** 免登录的数据库里没有黑胶资料时：曲目和封面取 Apple Music 上的同名专辑，唱片按普通黑胶显示，页面上写明 */
 export async function albumFromApple(a: Album): Promise<Album | undefined> {

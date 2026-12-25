@@ -32,18 +32,18 @@ export function whose(q: string, l: MbArtist[]): { who: MbArtist; names: string[
   return best;
 }
 /** 先认艺人，列出这位艺人的专辑和出过黑胶的单曲，再补上名字里带这些词的黑胶。每找到一批就交给 put；put 返回 false 就不再往下找 */
-export async function searchMusicBrainz(q: string, put: (l: Album[], who?: MbArtist) => boolean = () => true): Promise<Album[]> {
+export async function searchMusicBrainz(q: string, put: (l: Album[], who?: MbArtist, names?: string[]) => boolean = () => true): Promise<Album[]> {
   const w = words(q), out = new Map<string, Album>(); if (!w) return []; const add = (l: Album[]) => { for (const a of l) if (!out.has(a.id)) out.set(a.id, a); }, all = () => [...out.values()];
   const hit = whose(q, (await getJson<{ artists?: MbArtist[] }>(`${API}/artist?query=${encodeURIComponent(w)}&limit=8&fmt=json`)).artists ?? []); if (!put([])) return [];
   if (hit) {
     const { who, names, rest } = hit, gs: MbRg[] = [];
     for (let off = 0; off < 300; off += 100) { const r = await getJson<{ 'release-groups': MbRg[]; 'release-group-count': number }>(`${API}/release-group?artist=${who.id}&release-group-status=website-default&inc=artist-credits&limit=100&offset=${off}&fmt=json`); gs.push(...r['release-groups']); if (off + 100 >= r['release-group-count']) break; }
     const fit = gs.filter(g => !(g['secondary-types'] ?? []).some(t => /Mixtape|DJ-mix|Interview|Audio|Spoken/.test(t)) && rest.every(x => fold(g.title).includes(x))).sort((a, b) => (a['secondary-types']?.length ?? 0) - (b['secondary-types']?.length ?? 0) || (a['first-release-date'] || '9999').localeCompare(b['first-release-date'] || '9999')), take = (t: string, f: (g: MbRg) => boolean = () => true) => add(fit.filter(g => g['primary-type'] === t && f(g)).map(g => toAlbum(g, credit(g['artist-credit']) || who.name, names.join(' / '))));
-    take('Album'); take('EP'); if (rest.length) take('Single'); if (!put(all(), who)) return all();
-    if (!rest.length && fit.some(g => g['primary-type'] === 'Single')) { const v = new Set((await releases(`arid:${who.id} AND primarytype:single AND format:*vinyl*`)).map(r => r['release-group']?.id)); take('Single', g => v.has(g.id)); if (!put(all(), who)) return all(); }
+    take('Album'); take('EP'); if (rest.length) take('Single'); if (!put(all(), who, names)) return all();
+    if (!rest.length && fit.some(g => g['primary-type'] === 'Single')) { const v = new Set((await releases(`arid:${who.id} AND primarytype:single AND format:*vinyl*`)).map(r => r['release-group']?.id)); take('Single', g => v.has(g.id)); if (!put(all(), who, names)) return all(); }
   }
   // 7 寸、12 寸的格式写作 7" Vinyl，要用通配才搜得到
-  add((await releases(`${w.split(' ').map(x => `(release:"${x}" OR artist:"${x}")`).join(' AND ')} AND format:*vinyl*`)).flatMap(r => r['release-group'] ? [toAlbum(r['release-group'], credit(r['artist-credit']))] : [])); put(all(), hit?.who); return all();
+  add((await releases(`${w.split(' ').map(x => `(release:"${x}" OR artist:"${x}")`).join(' AND ')} AND format:*vinyl*`)).flatMap(r => r['release-group'] ? [toAlbum(r['release-group'], credit(r['artist-credit']))] : [])); put(all(), hit?.who, hit?.names); return all();
 }
 /** 目录里没有对应编号的唱片，按专辑名和艺人找；名字对得上才算 */
 export async function findMusicBrainz(a: Pick<Album, 'title' | 'artist'>): Promise<string | undefined> {

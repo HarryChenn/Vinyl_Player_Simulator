@@ -12,8 +12,8 @@ const key = (src: Source, id: string) => `${src}/${id}/${src === 'discogs' && di
 const cache = new Map<string, Album>();
 /** 到数据库里搜目录以外的唱片，每找到一批交给 put 一次；put 返回 false 就停 */
 export async function searchOnline(q: string, put: (l: Album[]) => boolean): Promise<void> {
-  if (discogsToken.get()) return void await searchDiscogs(q, l => put(adopt(l))); let asked = false, last: Album[] = [];
-  await searchMusicBrainz(q, (l, who) => { last = adopt(l); if (who && !asked) { asked = true; void artistCovers(last, who.name, /^[A-Z]{2}$/.test(who.country ?? '') && !/^X/.test(who.country!) ? who.country!.toLowerCase() : 'us').then(() => put([...last]), () => {}); } return put(last); });
+  if (discogsToken.get()) return void await searchDiscogs(q, l => put(adopt(l))); let fill: ((l: Album[]) => void) | undefined, asked = false, last: Album[] = [];
+  await searchMusicBrainz(q, (l, who, names) => { last = adopt(l); fill?.(last); if (who && !asked) { asked = true; const home = /^[A-W][A-Z]$/.test(who.country ?? '') ? who.country!.toLowerCase() : 'us'; void artistCovers(who.name, names ?? [], [...new Set([home, 'us'])]).then(f => { fill = f; f(last); put([...last]); }, () => {}); } return put(last); });
 }
 /** 版本还没读到时，先拿手上有的名字、封面和收藏过的那一版显示 */
 export function peekAlbum(src: Source, id: string, pid?: string): Album | undefined {

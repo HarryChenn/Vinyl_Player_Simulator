@@ -54,3 +54,9 @@ describe('版本表', () => {
   });
 });
 
+describe('格式说明的中文', () => {
+  it('胶色按词翻，有不认识的词就留原文', async () => {
+    const { lookText, term } = await import('../src/catalog/terms'), { setLang } = await import('../src/i18n'); setLang('zh'); for (const [a, b] of [['Black', '黑胶'], ['Red', '红胶'], ['Blue Translucent', '半透明蓝胶'], ['Light Blue Translucent', '半透明浅蓝胶'], ['White With Red Splatter', '白 + 红泼溅'], ['Clear', '透明'], ['Pink Opaque [Kiss Pink]', '不透明粉胶（Kiss Pink）'], ['Zoetrope Wax', 'Zoetrope Wax'], ['红色透明胶', '红色透明胶']]) expect(lookText(a)).toBe(b);
+    expect(lookText('Pink Opaque [Kiss Pink]', true)).toBe('不透明粉胶'); expect(['1st Press', 'Monarch Pressing', '50th Anniversary Edition', 'Blue Labels', 'Reissue', 'textured sleeve', 'KP Mastering'].map(term)).toEqual(['第 1 版', 'Monarch 压制', '50 周年版', '蓝标芯', '再版', '压纹封套', 'KP Mastering']);
+  });
+});

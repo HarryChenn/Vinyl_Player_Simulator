@@ -63,6 +63,8 @@ export interface Pressing {
   notes?: string;
   /** 每张碟两面：[A,B,C,D…]；未加载时为空 */
   sides: Side[];
+  /** 曲目不是这一版登记的，借自这里；none 是没有查到 */
+  borrowed?: 'MusicBrainz' | 'Apple Music' | 'none';
   coverUrl?: string;
   backUrl?: string;
   /** 描述里没有写明、由程序补上的字段 */
@@ -91,8 +93,8 @@ export interface Album {
   /** 同一张专辑在 MusicBrainz 上的编号，用来取封面和版本 */
   mb?: string;
   link?: string;
-  /** 没有黑胶资料：曲目来自这里，分面和规格是估的 */
-  guess?: 'Apple Music' | 'MusicBrainz';
+  /** 没有黑胶资料：曲目来自这里，分面和规格是估的。none 是连曲目也没有 */
+  guess?: 'Apple Music' | 'MusicBrainz' | 'none';
   /** 先展示哪个版本 */
   star?: string;
   pressings: Pressing[];

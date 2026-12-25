@@ -2,7 +2,7 @@ import type { Album } from './types';
 import { type Entry, fold, toEntry, type Row } from './all';
 import { binOf, Bytes, keyOf, loose, wordsOf } from './words';
 // 目录以外的唱片：名单切成小块放在 find/ 里（tools/pack-find.mjs 生成），搜到哪个词才取哪一块，不用登录。
-interface Meta { rows: number; total: number; per: number; bins: number; ids: number }
+interface Meta { rows: number; total: number; per: number; bins: number; ids: number; /** 版本表分成几个文件，没有就是没打包 */ press?: number }
 /** 一个词出现在哪些张里；part 表示太常见，只存了最热门的一部分 */
 interface Hits { at: Map<number, number>; part: boolean }
 const kept = new Map<string, Promise<unknown>>();
@@ -39,4 +39,10 @@ export async function findDeep(q: string, max = 160): Promise<Entry[]> {
 export async function deepRow(id: string): Promise<Album | undefined> {
   const m = await deepMeta(), k = keyOf(id); if (!m || !Number.isFinite(k)) return; const b = await bin(`i/${Math.floor(k / 2) % m.ids}.bin`); if (!b) return;
   const r = new Bytes(b); for (let p = 0; !r.end;) { p += r.int(); const i = r.int(); if (p === k) return (await row(m, i)).a; if (p > k) return; }
+}
+/** 一张专辑的黑胶版本，收藏的人多的在前。每行：发行号、年份、国家、厂牌、编号、格式 */
+export async function deepPressings(id: string): Promise<string[][]> {
+  const m = await deepMeta(), k = keyOf(id); if (!m?.press || !Number.isFinite(k)) return []; const n = Math.floor(k / 2) % m.press;
+  const t = await once('p' + n, async () => (await (await file(`p/${n}.txt`))?.text()) ?? ''), i = `\n${t}`.indexOf(`\n>${id}\n`); if (i < 0) return [];
+  const from = i + id.length + 2, to = t.indexOf('\n>', from); return t.slice(from, to < 0 ? undefined : to).split('\n').filter(Boolean).map(l => l.split('\t'));
 }

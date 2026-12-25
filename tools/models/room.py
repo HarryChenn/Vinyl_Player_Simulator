@@ -28,7 +28,7 @@ left = lambda y0, y1, z0, z1, m='wall': quad((WL, y0, z1), (WL, y0, z0), (WL, y1
 left(FLOOR, Y0, WF, WB); left(Y1, CEIL, WF, WB); left(Y0, Y1, WF, Z0); left(Y0, Y1, Z1, WB)
 D = 1.5                                                               # 墙厚：窗洞四边
 quad((WL, Y0, Z0), (WL - D, Y0, Z0), (WL - D, Y1, Z0), (WL, Y1, Z0), M['wall']); quad((WL - D, Y0, Z1), (WL, Y0, Z1), (WL, Y1, Z1), (WL - D, Y1, Z1), M['wall']); quad((WL - D, Y1, Z0), (WL - D, Y1, Z1), (WL, Y1, Z1), (WL, Y1, Z0), M['wall'])
-box(WL - D, WL + .45, Y0 - .22, Y0, Z0 - .3, Z1 + .3, M['trim'], .05)
+box(WL - D, WL + .36, Y0 - .22, Y0, Z0 - .3, Z1 + .3, M['trim'], .05)
 quad((WL - D, Y0, Z1), (WL - D, Y0, Z0), (WL - D, Y1, Z0), (WL - D, Y1, Z1), M['outside'], uv=lambda u, v: (u, v))
 fx = WL - D + .25
 for z in (Z0 + .2, (Z0 + Z1) / 2, Z1 - .2): box(fx - .2, fx + .2, Y0, Y1, z - .2, z + .2, M['trim'], .04)
@@ -94,7 +94,7 @@ def rugf(u, v):
 rug = sheet(rugf, 70, 66, M['wool'], flip=True, uv=lambda u, v: (u * 14 / 2.2, v * 13.2 / 2.2))
 for v0 in (0, 1):                                                       # 两头的流苏
     for k in range(150):
-        x = rx0 + (k + .5) / 150 * (rx1 - rx0); z = rz0 if v0 == 0 else rz1; s = -1 if v0 == 0 else 1; j = R.uniform(-.05, .05); w = .03; sheet(lambda u, v: (x + (u - .5) * 2 * w + j * v, FLOOR + .02 + .07 * (1 - v), z + s * (.55 * v - .02) + .05 * math.sin(x * 1.1)), 1, 2, M['wool'], flip=(s > 0) == False)
+        x = rx0 + (k + .5) / 150 * (rx1 - rx0); z = rz0 if v0 == 0 else rz1; s = -1 if v0 == 0 else 1; j = R.uniform(-.05, .05); w = .03; sheet(lambda u, v: (x + (u - .5) * 2 * w + j * v, FLOOR + .02 + .07 * (1 - v), z + s * (.55 * v - .02) + .05 * math.sin(x * 1.1)), 1, 2, M['wool'], flip=s > 0)
 
 # ---------- 单人椅 ----------
 turn = rot('y', 200); at = Matrix.Translation(P(6.7, FLOOR, 21.4)) @ turn; mark = len(bag)
@@ -166,14 +166,14 @@ for si, (ox, oz, h, bx, bz) in enumerate(((0, .1, 9.6, -.8, .5), (.35, -.2, 7.4,
         t = .22 + .78 * (k + 1) / n; q = b.lerp(mid, t * 2) if t < .5 else mid.lerp(top_, t * 2 - 1); a = k * 2.4 + si; el = .15 + .95 * t ** 2; d = Vector((math.cos(a) * math.cos(el), math.sin(el), math.sin(a) * math.cos(el))); L = R.uniform(1.7, 2.35) * (1.05 - .35 * t); g = R.uniform(.75, 1.15); e = q + d * .35; tube([q, q.lerp(e, .5), e], .028, M['leaf'], 5, 2); leaf(e, d, L, L * .30, R.uniform(.12, .5), (g * R.uniform(.85, 1.2), g, g * .8))
 
 # ---------- 窗帘 ----------
-def drape(z0, z1, seed, m, x=WL + .75, amp=.26, full=8.0):
+def drape(z0, z1, seed, m, x=WL + .95, amp=.26, full=8.0):
     r = random.Random(seed); ph = [r.uniform(0, 6.28) for _ in range(4)]; n = int((z1 - z0) * full)
     def f(u, v):
         z = z0 + (z1 - z0) * u; a = (z1 - z0) * u * 5.4; g = .55 + .45 * v; w = math.sin(a + ph[0] + .7 * math.sin(a * .31 + ph[1])) * amp * (1.15 - .35 * v) + .07 * math.sin(a * 2.1 + ph[2]) * (1 - v); return (x + w + .10 * math.sin(z * .5 + ph[3]) * (1 - v), FLOOR + .06 + (16.9 - FLOOR) * v, z + .10 * math.sin(a * .5 + ph[2]) * (1 - v))
     return sheet(f, n, 16, m, uv=lambda u, v: (u * (z1 - z0), v * 23.4), angle=100)
 drape(.4, 8.2, 1, M['curtain']); drape(12.2, 19.6, 2, M['curtain'])
-rod((WL + .75, 16.98, -.3), (WL + .75, 16.98, 20.3), .1, .1, M['brass'], 14)
-for z in (-.35, 20.35): lathe([(0, -.18), (.12, -.14), (.17, 0), (.12, .14), (0, .18)], M['brass'], (WL + .75, 16.98, z), n=20)
+rod((WL + .95, 16.98, -.3), (WL + .95, 16.98, 20.3), .1, .1, M['brass'], 14)
+for z in (-.35, 20.35): lathe([(0, -.18), (.12, -.14), (.17, 0), (.12, .14), (0, .18)], M['brass'], (WL + .95, 16.98, z), n=20)
 
 print('物体', len(bag), '面', sum(len(o.data.polygons) for o in bag))
 # ---------- 灯：分三次烘焙 ----------
@@ -189,8 +189,7 @@ lamp = [light('POINT', (GX, GY, GZ), 3000, GR * .95)]
 lamp2 = [light('POINT', LAMP2, 1000, .5), light('POINT', (LX, 7.0, LZ), 260, 1.7)]
 def save_light(k, a):
     """按各自的满刻度开平方存成 8 位，刻度写进 room.json"""
-    import json
-    top = float(np.percentile(a, 99.7)); v = np.sqrt(np.clip(a / top, 0, 1)); v += np.random.default_rng(1).uniform(-.5, .5, v.shape) / 255; Image.fromarray((np.clip(v, 0, 1) * 255 + .5).astype(np.uint8)).save(f'{OUT}/room-{k}.webp', quality=88, method=6); f = f'{OUT}/room.json'; j = json.load(open(f)) if os.path.exists(f) else {}; j[k] = round(top, 4); json.dump(j, open(f, 'w')); print(k, '满刻度', top, os.path.getsize(f'{OUT}/room-{k}.webp') // 1024, 'KB')
+    import json; np.save(f'{OUT}/{k}.npy', a.astype(np.float16)); top = float(np.percentile(a, 99.7)); v = np.sqrt(np.clip(a / top, 0, 1)); v += np.random.default_rng(1).uniform(-.5, .5, v.shape) / 255; Image.fromarray((np.clip(v, 0, 1) * 255 + .5).astype(np.uint8)).save(f'{OUT}/room-{k}.webp', quality=88, method=6); f = f'{OUT}/room.json'; j = json.load(open(f)) if os.path.exists(f) else {}; j[k] = round(top, 4); json.dump(j, open(f, 'w')); print(k, '满刻度', top, os.path.getsize(f'{OUT}/room-{k}.webp') // 1024, 'KB')
 SETS = {'day': day, 'lamp': lamp, 'floor': lamp2}
 sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = SPP; sc.cycles.max_bounces = 6; sc.cycles.diffuse_bounces = 6; sc.cycles.use_adaptive_sampling = False; sc.cycles.caustics_reflective = sc.cycles.caustics_refractive = False; sc.view_settings.view_transform = 'Standard'
 w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (0, 0, 0, 1)

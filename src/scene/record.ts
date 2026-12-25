@@ -63,7 +63,7 @@ export function buildRecord(a: Album, p: Pressing, discIndex: number, grooves: [
   const shape = p.shape && outline(p.shape), n = discIndex * 2;
   for (const k of [0, 1] as const) {
     const side = p.sides[n + k], face = new THREE.Group(), prof = grooveProfile(grooves[k], p.id + k);
-    const mat = new THREE.MeshPhysicalMaterial({ map: vinyl, roughness: 1, roughnessMap: data1D(prof.rough, prof.n), normalMap: data1D(prof.normal, prof.n), anisotropy: 0.92, anisotropyRotation: Math.PI / 2, ior: 1.54, clearcoat: 0.25, clearcoatRoughness: 0.18, transparent: see, depthWrite: !see || k === 0, envMapIntensity: tinted ? 1.35 : 1.1 }); // 资料没写在哪一面时，立体图像放在这张碟的最后一面，激光花纹和镭射两面都有
+    const mat = new THREE.MeshPhysicalMaterial({ map: vinyl, roughness: tinted ? 1 : 0.8, specularIntensity: tinted ? 1 : 0.7, roughnessMap: data1D(prof.rough, prof.n), normalMap: data1D(prof.normal, prof.n), anisotropy: 0.92, anisotropyRotation: Math.PI / 2, ior: 1.54, clearcoat: tinted ? 0.25 : 0.1, clearcoatRoughness: 0.18, transparent: see, depthWrite: !see || k === 0, envMapIntensity: tinted ? 1.35 : 1.1 }); // 资料没写在哪一面时，立体图像放在这张碟的最后一面，激光花纹和镭射两面都有
     const h = p.holo, on = h && (h.side === undefined ? h.kind === 'foil' || (h.kind === 'etched' ? !side?.tracks.length : k === 1) : h.side === n + k), spec = on ? holoSpec(h, p.id + k, grooves[k], D) : undefined;
     grooveShader(mat, see, spec); if (spec?.map.value) mat.userData.holo = spec.map.value;
     if (L.style === 'glow') { mat.emissive.set('#8dff7a'); mat.emissiveMap = mat.roughnessMap; mat.emissiveIntensity = 0.12; glows.push(mat); }

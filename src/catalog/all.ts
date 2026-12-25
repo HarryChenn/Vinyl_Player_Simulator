@@ -26,12 +26,17 @@ export function find(list: Entry[], q: string, extra: Entry[] = []): Album[] {
   return hit.map(e => [rank(e), e] as const).sort((x, y) => x[0] - y[0]).map(([, e]) => e.a);
 }
 
-interface State { list: Entry[]; done: boolean; bad?: boolean }
+/** part：最热门的已经取好，其余的等按分类、年代筛，或翻到底时再取 */
+interface State { list: Entry[]; done: boolean; bad?: boolean; part?: boolean }
 export let state: State = { list: [], done: false }, job: Promise<void> | undefined; const subs = new Set<() => void>(), byId = new Map<string, Album>();
 const set = (s: State) => { state = s; subs.forEach(f => f()); };
 const load = async (n: string) => { const r = await fetch(`catalog/${n}.json`); if (!r.ok) throw new Error(`HTTP ${r.status}`); const l = (await r.json() as Row[]).map(toEntry); l.forEach(e => byId.set(e.a.id, e.a)); return l; };
-/** 先取最热门的几百张，其余随后补上 */
-export const loadAll = () => job ??= (async () => { const rest = load('rest'), more = rest.then(() => load('more')); rest.catch(() => {}); more.catch(() => {}); const top = await load('top'); set({ list: top, done: false }); const all = [...top, ...await rest]; set({ list: all, done: false }); set({ list: [...all, ...await more], done: true }); })().catch(() => { job = undefined; set({ ...state, done: true, bad: true }); });
+/** 先取最热门的几百张，再取两万多张。lazy：名单可以分片搜时，剩下的五万张先不取 */
+export const loadAll = (lazy: Promise<unknown> = Promise.resolve()) => job ??= (async () => { const rest = load('rest'); rest.catch(() => {}); const top = await load('top'); set({ list: top, done: false }); const all = [...top, ...await rest]; if (await lazy.catch(() => {})) return set({ list: all, done: true, part: true }); set({ list: all, done: false }); set({ list: [...all, ...await load('more')], done: true }); })().catch(() => { job = undefined; set({ ...state, done: true, bad: true }); });
+export function loadMore() {
+  if (!state.part || !state.done) return; const { list } = state; set({ list, done: false, part: true });
+  load('more').then(l => set({ list: [...list, ...l], done: true }), () => set({ list, done: true, part: true, bad: true }));
+}
 export const useAll = () => useSyncExternalStore(f => { subs.add(f); return () => { subs.delete(f); }; }, () => state);
 /** 流派对应的 Discogs 查询条件 */
 export const discogsQuery = (t: number) => t === 15 ? ['style=Cantopop', 'style=Mandopop'] : t === 16 ? ['style=City+Pop', 'style=J-pop'] : ['genre=' + encodeURIComponent(NAMES[t])];

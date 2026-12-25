@@ -23,12 +23,16 @@ export async function searchDiscogs(q: string, put: (l: Album[]) => boolean = ()
 }
 /** 目录里没有封面的，按同样的条件翻 Discogs 的榜，一次一百张 */
 export const listCovers = (q: string, page: number) => get<{ results: Hit[] }>(`/database/search?type=master&format=Vinyl&sort=have&sort_order=desc&per_page=100&page=${page}&${q}`).then(r => r.results.map((h): [string, string] => [String(h.id), /spacer\.gif/.test(h.cover_image ?? '') ? '' : h.cover_image ?? '']));
+/** 搜索结果或名单里的一条发行 → 版本 */
+const toPressing = (b: Base, formats: Fmt[]): Pressing => { const { full, text, qty, discs } = readFormats(formats), p = fromFormat({ ...b, label: bareName(b.label) }, full, text, discs); return { ...p, notes: withQty(qty, p.notes) }; };
+/** 名单里的格式写法：每种介质“张数|说明|类型,类型”，用 ; 隔开，虫胶唱片前面加 ! */
+export const fromRow = ([id, year, country, label, catno, f = '']: string[]): Pressing => toPressing({ id, year, country, label, catno }, f.split(';').map(x => { const [qty, text, d = ''] = x.split('|'); return { name: qty[0] === '!' ? 'Shellac' : 'Vinyl', qty: qty.replace('!', ''), text, descriptions: d.split(',').filter(Boolean) }; }));
 /** 用搜索接口列版本：它带胶色说明，版本列表接口不带 */
 export async function loadDiscogs(id: string): Promise<Album> {
   if (id[0] === 'r') { const r = await get<Release & { title: string; year?: number; country?: string; artists: { name: string; anv?: string }[]; genres?: string[]; labels?: { name: string; catno: string }[] }>(`/releases/${id.slice(1)}`), l = r.labels?.[0], year = String(r.year || ''); return { id, source: 'discogs', title: r.title, artist: r.artists.map(a => a.anv || bareName(a.name)).join(', '), year, genre: genreName(r.genres?.[0]), coverUrl: r.images?.[0]?.uri, link: `https://www.discogs.com/release/${id.slice(1)}`, pressings: [detail({ id: id.slice(1), year, country: r.country ?? '', label: bareName(l?.name ?? ''), catno: l?.catno ?? '' }, r)] }; }
   const m = await get<{ title: string; year: number; artists: { name: string; anv?: string }[]; genres?: string[]; images?: { uri: string }[] }>(`/masters/${id}`), vs: Found[] = [];
   for (let page = 1; page <= 5; page++) { const r = await get<{ results: Found[]; pagination: { pages: number } }>(`/database/search?master_id=${id}&type=release&format=Vinyl&per_page=100&page=${page}`); vs.push(...r.results.filter(v => String(v.master_id) === id)); if (page >= r.pagination.pages) break; }
-  return { id, source: 'discogs', title: m.title, artist: m.artists.map(a => a.anv || bareName(a.name)).join(', '), year: String(m.year || ''), genre: genreName(m.genres?.[0]), coverUrl: m.images?.[0]?.uri, link: `https://www.discogs.com/master/${id}`, pressings: vs.map(v => { const { full, text, qty, discs } = readFormats(v.formats ?? []), p = fromFormat({ id: String(v.id), year: /^[12]\d{3}/.exec(v.year ?? '')?.[0] ?? '', country: v.country ?? '', label: bareName(v.label?.[0] ?? ''), catno: v.catno ?? '' }, full, text, discs); return { ...p, notes: withQty(qty, p.notes) }; }) };
+  return { id, source: 'discogs', title: m.title, artist: m.artists.map(a => a.anv || bareName(a.name)).join(', '), year: String(m.year || ''), genre: genreName(m.genres?.[0]), coverUrl: m.images?.[0]?.uri, link: `https://www.discogs.com/master/${id}`, pressings: vs.map(v => toPressing({ id: String(v.id), year: /^[12]\d{3}/.exec(v.year ?? '')?.[0] ?? '', country: v.country ?? '', label: v.label?.[0] ?? '', catno: v.catno ?? '' }, v.formats ?? [])) };
 }
 const bareName = (s: string) => s.replace(/ \(\d+\)$/, '');
 export const withQty = (q: number, s?: string) => [q > 1 ? `${q} ×` : '', s].filter(Boolean).join(' ');

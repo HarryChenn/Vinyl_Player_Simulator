@@ -16,6 +16,7 @@ export async function fakeApple(ctx) {
   });
   // 按名字找专辑：目录里有的都算找得到，曲目固定四首，每首 15 分钟，正好两张碟
   const name = { collectionId: 777, artistName: '', collectionName: '', collectionViewUrl: 'https://music.apple.com/', artworkUrl100: 'https://is1-ssl.mzstatic.com/777/100x100bb.jpg' };
+  await ctx.route('**/find/**', r => r.fulfill({ contentType: 'text/html', body: '' }));
   await ctx.route('https://itunes.apple.com/search**', r => { const t = new URL(r.request().url()).searchParams, term = t.get('term'), x = t.get('entity') === 'album' && ROWS.find(x => `${x[2].split(' = ')[0]} ${x[1].split(' = ')[0]}` === term); return r.fulfill({ headers, json: { results: x ? [{ ...name, wrapperType: 'collection', artistName: x[2], collectionName: x[1] }] : [] } }); });
   await ctx.route('https://itunes.apple.com/lookup?id=777&entity=song**', r => r.fulfill({ headers, json: { results: [1, 2, 3, 4].map(i => ({ ...name, wrapperType: 'track', trackName: 'Apple Song ' + i, trackTimeMillis: 900000, previewUrl: 'https://audio-ssl.itunes.apple.com/test.wav' })) } }));
   await ctx.route('https://audio-ssl.itunes.apple.com/**', r => r.fulfill({ body: wav, contentType: 'audio/wav', headers }));

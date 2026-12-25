@@ -19,21 +19,23 @@ const v3 = () => ({ value: new THREE.Vector3() });
 type Look = { map?: string; color?: string; rough?: number; metal?: number; /** 木纹、织物深的地方更粗糙 */ grain?: number; bump?: number; double?: boolean };
 const LOOKS: Record<string, Look> = {
   wall: { color: '#eae6dd', rough: 0.95 }, trim: { color: '#f3f1eb', rough: 0.42 }, ceil: { color: '#f4f2ed', rough: 1 }, floor: { map: 'floor', rough: 0.5, grain: 0.7 }, oak: { map: 'oak', rough: 0.46, grain: 0.6 }, inside: { map: 'oak', color: '#cdbfae', rough: 0.7 }, dark: { color: '#1b1c1e', rough: 0.42 }, spine: { map: 'spines', rough: 0.6 },
-  wool: { map: 'wool', color: '#f4eee0', rough: 1 }, cloth: { map: 'cloth', color: '#8f9a86', rough: 1 }, linen: { map: 'cloth', color: '#d9cdb6', rough: 1 }, leaf: { color: '#47663c', rough: 0.36, double: true }, clay: { color: '#b9a48c', rough: 0.85 }, soil: { color: '#2b241d', rough: 1 }, art: { map: 'art', rough: 0.75 }, brass: { color: '#c09a5a', metal: 1, rough: 0.28 }, white: { color: '#efece5', rough: 0.45 },
+  wool: { map: 'wool', color: '#f4eee0', rough: 1, double: true }, cloth: { map: 'cloth', color: '#8f9a86', rough: 1 }, linen: { map: 'cloth', color: '#d9cdb6', rough: 1 }, leaf: { color: '#47663c', rough: 0.36, double: true }, clay: { color: '#b9a48c', rough: 0.85 }, soil: { color: '#2b241d', rough: 1 }, art: { map: 'art', rough: 0.75 }, brass: { color: '#c09a5a', metal: 1, rough: 0.28 }, white: { color: '#efece5', rough: 0.45 },
 };
 
 export interface Room { root: THREE.Group; /** 给反射环境用的一份：同样的形体，最省的材质，窗按真实亮度 */ mirror: THREE.Group; light(l: Light, on: number, bulb?: number): void; /** 窗和灯比白墙亮多少倍：给眼睛看时压低，给反射用时放开 */ expose(k: number): void }
 
 export async function loadRoom(stain: Stain): Promise<Room> {
-  const files: Record<string, THREE.Texture> = {}, [{ scene }] = await Promise.all([model('room', false), ...['day', 'lamp', 'floor'].map(async n => { const t = files['b-' + n] = await picture(`room-${n}`, false); t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; })]);
+  const files: Record<string, THREE.Texture> = {}, [{ scene }] = await Promise.all([model('room', false), ...['day', 'lamp', 'floor'].map(async n => { const t = files['b-' + n] = await picture(`room-${n}`, false); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; })]);
   for (const n of ['floor', 'oak', 'spines', 'wool', 'cloth', 'art', 'outside']) files[n] = tile(n);
   const u = { bakeDay: { value: files['b-day'] }, bakeLamp: { value: files['b-lamp'] }, bakeFloor: { value: files['b-floor'] }, dayC: v3(), lampC: v3(), floorC: v3(), sun: { value: 0 }, win: v3(), ambient: v3(), glowA: v3(), glowB: v3(), boost: { value: 1 } };
   const BAKED = `uniform sampler2D bakeDay, bakeLamp, bakeFloor; uniform vec3 dayC, lampC, floorC; varying vec2 vBake;
-    vec3 baked() { vec3 a = texture2D(bakeDay, vBake).rgb, b = texture2D(bakeLamp, vBake).rgb, c = texture2D(bakeFloor, vBake).rgb; return a * a * dayC + b * b * lampC + c * c * floorC; }`;
+    // 压缩过的光照图在平滑的墙上有一格格的色阶：平的地方读模糊几级的，有明暗边界的地方读原图
+    vec3 tap(sampler2D t) { vec3 a = textureLod(t, vBake, 0.).rgb, b = textureLod(t, vBake, 3.6).rgb, d = abs(a - b); return mix(b, a, smoothstep(.007, .018, max(d.r, max(d.g, d.b)))); }
+    vec3 baked() { vec3 a = tap(bakeDay), b = tap(bakeLamp), c = tap(bakeFloor); return a * a * dayC + b * b * lampC + c * c * floorC; }`;
   const VERT = `attribute vec2 uv1; varying vec2 vBake;`;
   // 普通材质：漫反射全用烤好的光，主光只管影子和日光；高光仍取自反射环境，暗角里的高光压掉
   const make = (name: string, k: Look, near: boolean) => {
-    const m = new THREE.MeshStandardMaterial({ color: k.color ?? '#ffffff', map: k.map ? files[k.map] : null, roughness: k.rough ?? 0.8, metalness: k.metal ?? 0, vertexColors: true, side: k.double ? THREE.DoubleSide : THREE.FrontSide }); m.name = name; m.userData.stain = true;
+    const m = new THREE.MeshStandardMaterial({ color: k.color ?? '#ffffff', map: k.map ? files[k.map] : null, roughness: k.rough ?? 0.8, metalness: k.metal ?? 0, vertexColors: true, dithering: true, side: k.double ? THREE.DoubleSide : THREE.FrontSide }); m.name = name; m.userData.stain = true;
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, u); stain.room(s, near); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + VERT).replace('#include <uv_vertex>', '#include <uv_vertex>\nvBake = uv1;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + BAKED).replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\nvec3 bk = baked(); irradiance = bk * PI; radiance *= smoothstep(0., .22, dot(bk, vec3(.33)));').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + (k.grain ? `\nroughnessFactor = clamp(roughnessFactor + (.42 - dot(sampledDiffuseColor.rgb, vec3(.33))) * ${k.grain.toFixed(2)}, .2, 1.);` : ''));
@@ -43,8 +45,8 @@ export async function loadRoom(stain: Stain): Promise<Room> {
   const flat = (frag: string, side: THREE.Side = THREE.FrontSide) => new THREE.ShaderMaterial({ uniforms: u, side, vertexShader: 'varying vec3 vP, vN; varying vec2 vUv2; void main() { vP = position; vN = normal; vUv2 = uv; vec4 w = modelMatrix * vec4(position, 1.); vP = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: `uniform vec3 win, ambient, glowA, glowB; uniform float boost; varying vec3 vP, vN; varying vec2 vUv2; ${frag} gl_FragColor = vec4(c, 1.); #include <tonemapping_fragment>\n#include <colorspace_fragment>\n }`.replace('; #include', ';\n#include') });
   // 纱帘：背后有窗的地方透光，窗框是淡淡的影子；褶子朝哪边决定透多少
-  const curtain = flat(`void main() { vec3 n = normalize(vN); float fold = .55 + .45 * abs(n.x), in1 = smoothstep(-1.9, -.6, vP.y) * smoothstep(16.2, 15.2, vP.y) * smoothstep(1.4, 3., vP.z) * smoothstep(18.2, 16.8, vP.z);
-    float bar = 1. - .34 * (smoothstep(.55, .15, abs(vP.z - 9.8)) + smoothstep(.45, .1, abs(vP.y - 4.2)) + smoothstep(.45, .1, abs(vP.y - 9.9))); vec3 c = vec3(.93, .90, .84) * (win * boost * fold * (.10 + .90 * in1 * bar) * .8 + ambient * (.62 + .38 * n.x) * fold);`, THREE.DoubleSide);
+  const curtain = flat(`void main() { vec3 n = normalize(vN); float fold = .4 + .6 * abs(n.x), in1 = smoothstep(-3.4, .4, vP.y) * smoothstep(16.2, 15.2, vP.y) * smoothstep(1.4, 3., vP.z) * smoothstep(18.2, 16.8, vP.z);
+    float bar = 1. - .34 * (smoothstep(.55, .15, abs(vP.z - 9.8)) + smoothstep(.45, .1, abs(vP.y - 4.2)) + smoothstep(.45, .1, abs(vP.y - 9.9))); vec3 c = vec3(.93, .90, .84) * (win * boost * fold * (.13 + .87 * in1 * bar) * .5 + ambient * vec3(1.12, 1.02, .9) * (.75 + .35 * n.x) * fold);`, THREE.DoubleSide);
   // 纸灯笼、灯罩：关着是纸，开着从里面亮
   const paper = flat(`void main() { vec3 n = normalize(vN); float rib = .9 + .1 * sin(vP.y * 32.), f = pow(max(0., abs(dot(n, normalize(cameraPosition - vP)))), .6); vec3 c = vec3(.95, .92, .86) * (ambient * (.75 + .25 * n.x) + glowA * boost * (.55 + .5 * f)) * rib;`), shade = flat(`void main() { float y = (vP.y - 5.2) / 3.; vec3 c = vec3(.92, .87, .76) * (ambient * .8 + glowB * boost * (.35 + .9 * exp(-pow((y - .45) * 2., 2.))));`);
   const outside = flat(`uniform sampler2D pic; void main() { vec3 c = texture2D(pic, vUv2).rgb * win * boost * 1.1;`); outside.uniforms = { ...u, pic: { value: files.outside } };

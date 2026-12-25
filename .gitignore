@@ -6,3 +6,4 @@ dist
 .picks-cache
 .index-cache
 .look
+public/find

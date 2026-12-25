@@ -9,7 +9,11 @@ rs = lambda s: np.random.default_rng(s)
 
 def noise(h, w, sy, sx, seed):
     """四边能接上的平滑噪声，均值 0、标准差 1；sy、sx 是起伏的大小（像素）"""
-    n = gaussian_filter(rs(seed).standard_normal((h, w)), (sy, sx), mode='wrap'); return (n - n.mean()) / n.std()
+    n = rs(seed).standard_normal((h, w))
+    # 起伏大的在频域里算，直接卷积太慢
+    if max(sy, sx) > 40: f = np.fft.rfft2(n); n = np.fft.irfft2(f * np.exp(-2 * (np.pi * sy * np.fft.fftfreq(h))[:, None] ** 2) * np.exp(-2 * (np.pi * sx * np.fft.rfftfreq(w)) ** 2), (h, w))
+    else: n = gaussian_filter(n, (sy, sx), mode='wrap')
+    return (n - n.mean()) / n.std()
 
 def mix(a, b, k): return a + (b - a) * k[..., None]
 hexc = lambda s: np.array([int(s[i:i + 2], 16) for i in (1, 3, 5)], float) / 255
@@ -18,30 +22,38 @@ smooth = lambda x, a, b: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - 
 def save(name, a, q=86):
     a = np.clip(a, 0, 1); im = Image.fromarray((a * 255 + 0.5).astype(np.uint8)); im.save(f'{out}/{name}.webp', quality=q, method=6); print(name, im.size, os.path.getsize(f'{out}/{name}.webp') // 1024, 'KB', '均色', [round(float(x), 3) for x in np.atleast_1d(a.reshape(-1, a.shape[-1] if a.ndim == 3 else 1).mean(0))])
 
-def wood(h, w, seed, light, mid, dark, rings=26, cath=0.5, pores=1.0):
-    """弦切木纹：年轮是一圈圈的，锯开就成了山形纹；早材那一圈有导管，看着是一道道短黑线"""
-    y, x = np.mgrid[0:h, 0:w]; v = y / h; R = rs(seed)
-    warp = noise(h, w, h * .16, w * .10, seed + 1) * .035 + noise(h, w, h * .035, w * .05, seed + 2) * .006
-    c = 0.5 + 0.22 * (R.random() - .5) + noise(1, w, 0.01, w * .16, seed + 3)[0][None] * .05
-    depth = .10 + cath * (.5 + .5 * np.cos(2 * np.pi * (x / w + R.random()))) * .32 + noise(1, w, .01, w * .07, seed + 4)[0][None] * .03
-    r = np.sqrt(((v - c + warp) * 1.0) ** 2 + depth ** 2) * rings + noise(h, w, 1.2, w * .06, seed + 5) * .05
-    f = r % 1.0; early = np.exp(-((f - .12) / .10) ** 2) + .55 * np.exp(-((f - .32) / .16) ** 2); late = smooth(f, .55, .98)
-    ringv = R.random(400)[np.floor(r).astype(int) % 400]
-    fib = noise(h, w, .55, 34, seed + 6) * .5 + noise(h, w, 1.1, 90, seed + 7) * .5
-    p = noise(h, w, .5, 9, seed + 8); pore = smooth(p, 1.15, 2.1) * np.clip(early, 0, 1) * pores
-    fleck = smooth(noise(h, w, .9, 5, seed + 9), 2.0, 3.0) * .35
-    tone = noise(h, w, h * .22, w * .2, seed + 10)
-    a = mix(np.broadcast_to(hexc(light), (h, w, 3)), hexc(mid), np.clip(.34 + .25 * early + .22 * late + .25 * (ringv - .5) + .13 * fib + .10 * tone, 0, 1))
-    a = mix(a, hexc(dark), np.clip(.10 * early + .06 * late + .62 * pore + .03 * fib, 0, 1)); return a * (1 + .10 * fleck[..., None])
+def board(h, w, seed, light, mid, dark, rings=16, arch=0.0, pores=1.0, bend=1.0):
+    """一条直纹木板。arch 大于 0 时中间有细长的山形纹。左右能接上，上下是板边"""
+    y, x = np.mgrid[0:h, 0:w]; v = y / h; R = rs(seed); N = lambda sy, sx, k: noise(h * 3, w, sy, sx, seed + k)[h:h * 2]
+    sway = noise(1, w, .01, w * .2, seed + 1)[0][None] * .05 + N(h * .7, w * .13, 2) * .035 + N(h * .22, w * .045, 3) * .008
+    q = v + sway * bend
+    if arch: c = .5 + .25 * (R.random() - .5); d = .16 + arch * (.5 + .5 * np.cos(2 * np.pi * (x / w + R.random()))) + noise(1, w, .01, w * .05, seed + 4)[0][None] * .012; q = np.sqrt((q - c) ** 2 + d ** 2)
+    r = q * rings; r = r + .35 * np.sin(r * .9 + R.random() * 6) + N(.8, w * .05, 5) * .06; f = r % 1.0; k = np.floor(r).astype(int) % 500; vary = R.random(500)[k]
+    early = np.exp(-((f - .10) / .09) ** 2) * (.45 + .75 * vary); late = smooth(f, .45, .97) * (.4 + .6 * vary)
+    fine = N(.5, 60, 6) * .55 + N(.9, 170, 7) * .55; p = N(.42, 4.2, 8); lines = smooth(N(.45, 20, 9), 1.4, 2.5)
+    pore = np.maximum(smooth(p, .95, 1.9) * np.clip(early * 1.4 + .16, 0, 1) * .85, lines * .5 * np.clip(early + .25, 0, 1)) * pores
+    tone = N(h * .5, w * .22, 10)
+    a = mix(np.broadcast_to(hexc(light), (h, w, 3)), hexc(mid), np.clip(.36 + .20 * early + .26 * late + .22 * (vary - .5) + .16 * fine + .10 * tone, 0, 1))
+    a = mix(a, hexc(dark), np.clip(.07 * early + .05 * late + .58 * pore + .035 * fine, 0, 1))
+    # 髓线：直纹板上横着的浅色小斑，侧着光才明显
+    ray = smooth(N(.9, 9, 11), 1.6, 2.8) * (.02 if arch else .045); return a * (1 + ray[..., None])
+
+def staves(h, w, seed, cols, widths, archs, rings, pores=1.0, gap=.72, bend=1.0):
+    """几条板拼成一张，板与板之间一条细缝，每条深浅略有不同"""
+    R = rs(seed); e = np.round(np.cumsum([0] + widths) / sum(widths) * h).astype(int); a = np.zeros((h, w, 3))
+    for i, (y0, y1) in enumerate(zip(e, e[1:])):
+        b = board(y1 - y0, w, seed + 40 * (i + 1), *cols, rings=rings * widths[i], arch=archs[i], pores=pores, bend=bend); b = np.roll(b, int(R.random() * w), 1); b = b * (.95 + .10 * R.random()) * (1 + (R.random() - .5) * np.array([.02, 0, -.05])); b[0] *= gap; b[-1] *= (1 + gap) / 2; a[y0:y1] = b
+    return a
 
 which = sys.argv[2:] or ['spines', 'outside', 'oak', 'floor', 'walnut', 'cloth', 'wool', 'art', 'brush']
-if 'oak' in which: save('oak', wood(1024, 2048, 11, '#d9bd94', '#bd966a', '#7d5938', rings=30))
-if 'walnut' in which: save('walnut', wood(1024, 2048, 41, '#8a5d3f', '#5d3a25', '#2c1a11', rings=24, cath=.7, pores=.8))
+if 'oak' in which: save('oak', staves(1024, 2048, 11, ('#dcc4a0', '#c0a078', '#7a583a'), [10, 12, 8, 11, 9], [0, .30, 0, .22, 0], 1.7), 88)
+if 'walnut' in which: save('walnut', staves(1024, 2048, 41, ('#8d6246', '#5f3d29', '#2a1912'), [1], [.13], 44, pores=.8, gap=1, bend=.35), 88)
 if 'floor' in which:
     N, K = 2048, 8; a = np.zeros((N, N, 3)); ph = N // K; g = np.ones((N, N)); R = rs(5)
     for i in range(K):
-        b = wood(ph, N, 200 + i * 20, '#d6bd99', '#bb9a72', '#80603f', rings=9 + R.random() * 6, cath=R.random() * .9, pores=.8); cut = int(R.random() * N)
-        b2 = wood(ph, N, 210 + i * 20, '#d6bd99', '#bb9a72', '#80603f', rings=9 + R.random() * 6, cath=R.random() * .9, pores=.8); cut2 = (cut + N // 2 + int((R.random() - .5) * N * .3)) % N; lo, hi = sorted((cut, cut2)); xs = np.arange(N); m = (xs >= lo) & (xs < hi)
+        plank = lambda k: board(ph, N, 200 + i * 20 + k, '#d8c2a0', '#bb9d78', '#7a5b3e', rings=11 + R.random() * 6, arch=R.choice([0, 0, .16, .3]), pores=.9, bend=.7)
+        b = plank(0); cut = int(R.random() * N)
+        b2 = plank(10); cut2 = (cut + N // 2 + int((R.random() - .5) * N * .3)) % N; lo, hi = sorted((cut, cut2)); xs = np.arange(N); m = (xs >= lo) & (xs < hi)
         b = b * (.93 + R.random() * .12); b2 = b2 * (.93 + R.random() * .12); b[:, m] = b2[:, m]; a[i * ph:(i + 1) * ph] = b
         for c in (lo, hi): g[i * ph:(i + 1) * ph, [(c + k) % N for k in (-1, 0, 1)]] *= np.array([.75, .35, .8])
         for k, q in ((-1, .82), (0, .38), (1, .85)): g[(i * ph + k) % N] *= q

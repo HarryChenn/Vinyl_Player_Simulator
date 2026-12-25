@@ -8,7 +8,7 @@ import { HALF } from './record';
  * 前两步一样：前 PULL 这一段是往右抽，跟着手走；剩下的一段自己走完，把空的那个放到墙边，手里的回到中间。
  */
 export interface Pose { p: THREE.Vector3; q: THREE.Quaternion }
-export interface RitualInput { T: number; flip: number; gate: number; yaw: number; pitch: number; platter: number; /** 主轴到唱片最远处的边 */ R: number; aspect: number; /** 手拿着唱片偏离原位多少（世界单位），越接近唱盘越不起作用 */ shift?: [number, number] }
+export interface RitualInput { T: number; flip: number; gate: number; yaw: number; pitch: number; platter: number; /** 主轴到唱片最远处的边 */ R: number; aspect: number; /** 手拿着唱片偏离原位多少（世界单位），越接近唱盘越不起作用 */ shift?: [number, number]; /** 套装里这张内袋在封套里的前后位置 */ slot?: number }
 export interface RitualPose { sleeve: Pose; inner: Pose; disc: Pose; gate: number }
 
 const X = new THREE.Vector3(1, 0, 0), Yv = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
@@ -34,7 +34,7 @@ export function ritualPose(i: RitualInput): RitualPose {
   const sleeve = blend(sHeld, stand(4.35, 0.12), away); sleeve.p.y += Math.sin(away * Math.PI) * 0.9;
 
   // 内袋随封套一起转动，抽出后才独立
-  const slide = V(2 * off * a, 0, 0).applyQuaternion(sHeld.q), iHeld: Pose = { p: sHeld.p.clone().add(slide), q: sHeld.q.clone() };
+  const slide = V(2 * off * a, 0, i.slot ?? 0).applyQuaternion(sHeld.q), iHeld: Pose = { p: sHeld.p.clone().add(slide), q: sHeld.q.clone() };
   const iMid: Pose = { p: C.clone().add(V(-off * b, 0, 0)), q: face.clone() };
   const inHand = T <= PULL ? iHeld : blend(iHeld, iMid, away);
   const inner = blend(inHand, stand(5.05, -0.02), c); inner.p.y += Math.sin(c * Math.PI) * 0.4;
@@ -55,3 +55,14 @@ export function ritualPose(i: RitualInput): RitualPose {
   }
   return { sleeve, inner, disc, gate: i.gate };
 }
+
+/** 套装里一张碟占多厚；封套里最多画四张内袋 */
+export const LEAF = 0.038, MAX_BAGS = 4;
+export const bagsOf = (sides: number) => Math.min(MAX_BAGS, Math.max(1, Math.ceil(sides / 2)));
+/** 第 i 张内袋在封套里的前后位置，第一张在最前面 */
+export const slotZ = (i: number, n: number) => ((n - 1) / 2 - i) * LEAF;
+/** 没拿出来的内袋：跟着封套走。拿在手里时只露一点边，越靠后露得越多，才看得见；封套靠墙以后多滑出来一些，好点 */
+export function matePeek(i: number, now: number, T: number, tuck: number) {
+  const held = Math.max(0.05, 0.18 + 0.05 * (i - now)) * tuck, wall = 0.24 + 0.17 * (i < now ? i : i - 1); return held + (wall - held) * seg(T, 0.35, 1);
+}
+export const matePose = (sleeve: Pose, x: number, z: number): Pose => ({ p: V(x, 0, z).applyQuaternion(sleeve.q).add(sleeve.p), q: sleeve.q });

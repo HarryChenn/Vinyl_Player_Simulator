@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import type { Album, Pressing } from '../catalog/types';
 import { dimsOf } from '../audio/groove';
-import { canvasTex } from './record';
+import { canvasTex, thickOf } from './record';
 import { obiCanvas, paperMaps } from './extras';
 import { fold, lay, type Lift, lip, panel, rimOf } from './card';
 import { rng } from '../rng';
+import { bagsOf, LEAF } from './ritual';
 import { canvas, drawBack, drawCover, FONT, inkOn, lum, paletteOf } from './art';
 
 const paper = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ roughness: 0.62, ...o }), ease = THREE.MathUtils.smoothstep;
@@ -18,7 +19,7 @@ function fibre() {
 
 /** 封套：右侧开口，正面朝 +z，中心在原点。前后两片卡纸，上下和书脊是包过去的折边 */
 export function buildSleeve(a: Album, p: Pressing, cover?: CanvasImageSource, back?: CanvasImageSource) {
-  const raw = p.packaging === 'paper', root = new THREE.Group(), w = dimsOf(p).far * 2 + (raw ? 0.06 : 0.13), h = w / 2, T = raw ? 0.006 : 0.01, gap = 0.021, die = raw ? dimsOf(p).label + 0.05 : 0;
+  const raw = p.packaging === 'paper', root = new THREE.Group(), w = dimsOf(p).far * 2 + (raw ? 0.06 : 0.13), h = w / 2, T = raw ? 0.006 : 0.01, /** 碟越多越厚 */ gap = 0.021 + LEAF / 2 * (bagsOf(p.sides.length) - 1), die = raw ? dimsOf(p).label + 0.05 : 0;
   const tex = (draw: (g: CanvasRenderingContext2D) => void) => { const [c, g] = canvas(1400); draw(g); return canvasTex(c); };
   const front = tex(g => cover ? g.drawImage(cover, 0, 0, 1400, 1400) : drawCover(g, 1400, a));
   const rear = tex(g => back ? g.drawImage(back, 0, 0, 1400, 1400) : drawBack(g, 1400, a, p));
@@ -33,7 +34,7 @@ export function buildSleeve(a: Album, p: Pressing, cover?: CanvasImageSource, ba
     put(panel(rim, w, z, { hole }), m); put(panel(rim, w, z, { hole, back: true, inset: T }), inside ? skin(inside) : bare); put(lip(rim, w, z, T), m); return g;
   };
   const face: Lift = (x, y) => gap + T / 2 + belly(x, y), tail: Lift = (x, y) => gap + T / 2 + belly(-x, y);
-  const depth = gap * 2 + T, spineHex = paletteOf(a)[0], spineTex = (() => { const [c, g] = canvas(1400, 40); g.fillStyle = spineHex; g.fillRect(0, 0, 1400, 40); g.fillStyle = lum(spineHex) < 0.5 ? '#f3efe4' : '#171717'; g.font = `700 24px ${FONT}`; g.fillText(`${a.artist}   ${a.title}`, 60, 29); g.textAlign = 'right'; g.fillText(p.catno, 1340, 29); return canvasTex(c); })();
+  const depth = gap * 2 + T, spineHex = paletteOf(a)[0], spineTex = (() => { const H = Math.round(40 * depth / 0.052), [c, g] = canvas(1400, H); g.fillStyle = spineHex; g.fillRect(0, 0, 1400, H); g.fillStyle = lum(spineHex) < 0.5 ? '#f3efe4' : '#171717'; g.font = `700 ${Math.round(24 * Math.min(1.5, depth / 0.052))}px ${FONT}`; g.fillText(`${a.artist}   ${a.title}`, 60, H / 2 + 9); g.textAlign = 'right'; g.fillText(p.catno, 1340, H / 2 + 9); return canvasTex(c); })();
   const seam = (side: 'left' | 'top' | 'bottom', mat: THREE.Material) => {
     const geo = fold(w, side, (x, y) => -tail(-x, y), face, side === 'left' ? T * 1.5 : T * 1.1, side === 'left' ? -T * 0.8 : 0.002), uv = geo.attributes.uv; if (side !== 'left') for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i), side === 'top' ? 0.9975 : 0.0025); else for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
     const o = new THREE.Mesh(geo, mat); o.castShadow = o.receiveShadow = true; root.add(o);
@@ -65,7 +66,7 @@ export function buildInner(p: Pressing, a: Album) {
   const pm = paperMaps(color, p.id, p.shape ? 0 : dimsOf(p).far / w); let map = pm.map;
   if (!hole) { map.dispose(); const [c, g] = canvas(1024); drawCover(g, 1024, a, true); g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(0, 0, 1024, 1024); g.fillStyle = '#1b1b1b'; g.font = `700 40px ${FONT}`; p.sides.flatMap(x => x.tracks).slice(0, 14).forEach((t, i) => g.fillText(t.title, 80, 130 + i * 62)); map = canvasTex(c); }
   // 薄纸贴着唱片：盘面处顶起来，边上塌下去，封底一侧两角剪圆
-  const R = dimsOf(p).far, round = 0.075, rims = [rimOf(w, [0.012, 0.012, round, round]), rimOf(w, [round, round, 0.012, 0.012])], wave = (y: number, q: number) => 0.0016 * Math.sin(y * 5 + q) * Math.sin(y * 2.3 + q * 2), skin = (q: number): Lift => (x, y) => 0.0115 + 0.0045 * (1 - ease(Math.hypot(x, y), R - 0.05, R + 0.035)) + wave(y, q) * ease(x, h * 0.5, h);
+  const R = dimsOf(p).far, round = 0.075, rims = [rimOf(w, [0.012, 0.012, round, round]), rimOf(w, [round, round, 0.012, 0.012])], wave = (y: number, q: number) => 0.0016 * Math.sin(y * 5 + q) * Math.sin(y * 2.3 + q * 2), lid = thickOf(p) + 0.0022, skin = (q: number): Lift => (x, y) => lid + 0.003 * (1 - ease(Math.hypot(x, y), R, R + 0.06)) + wave(y, q) * ease(x, h * 0.5, h);
   const m = new THREE.MeshStandardMaterial({ map, bumpMap: pm.bump, bumpScale: 1.6, roughness: 0.86 }), dim = new THREE.MeshStandardMaterial({ map: pm.map, roughness: 0.92, color: '#e2ded6' });
   for (const [q, turn, rim] of [[0.4, 0, rims[0]], [2.1, Math.PI, rims[1]]] as const) { const z = skin(q), g = new THREE.Group(); for (const o of [new THREE.Mesh(panel(rim, w, z, { hole: hole ? lr * 0.98 : 0 }), m), new THREE.Mesh(panel(rim, w, z, { hole: hole ? lr * 0.98 : 0, back: true, inset: 0.0012 }), hole ? dim : m), new THREE.Mesh(lip(rim, w, z, 0.0012), m)]) { o.castShadow = o.receiveShadow = true; g.add(o); } g.rotation.y = turn; root.add(g); }
   for (const side of ['left', 'top', 'bottom'] as const) { const o = new THREE.Mesh(fold(w, side, (x, y) => -skin(2.1)(-x, y), skin(0.4), 0.002, round), m), uv = o.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5, 0.01); root.add(o); }

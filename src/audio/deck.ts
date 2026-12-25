@@ -25,6 +25,8 @@ export class Deck {
   groove: GrooveMap | null = null; discRpm: Rpm = 33;
   job: ArmJob | null = null;
   onDrop?: () => void;
+  /** 这一面放到头了：针走到过尾槽，还没有重新放 */
+  ended = false;
   /** 机型参数 */
   up = 62; brake = 40; autoReturn = false; autoStart = false;
 
@@ -76,7 +78,8 @@ export class Deck {
     }
     if (this.down && this.groove && this.rpm !== 0) {
       const from = this.armR; this.armR = advance(this.groove, from, dt * this.rate);
-      if (this.autoReturn && this.spot.zone === 'locked') { this.park(); this.stopWhenParked = true; }
+      this.ended = this.spot.zone === 'locked';
+      if (this.autoReturn && this.ended) { this.park(); this.stopWhenParked = true; }
     }
     if (this.stopWhenParked && this.atRest) { this.stopWhenParked = false; this.motor = false; }
   }

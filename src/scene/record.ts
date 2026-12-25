@@ -7,6 +7,8 @@ import { scratchTexture } from './extras';
 import { drawLabel, drawVinyl, grooveProfile } from './art';
 
 export const HALF = 0.011;
+/** 半个胶厚：越重越厚 */
+export const thickOf = (p: Pressing) => HALF * (0.75 + Math.min(200, p.weight || 140) / 560);
 const HOLE_45 = 0.191;
 
 function polarRing(r0: number, r1: number, y0: number, y1: number, R: number, seg = SEG): THREE.BufferGeometry {
@@ -56,7 +58,7 @@ export const canvasTex = (c: HTMLCanvasElement) => { const t = new THREE.CanvasT
 
 /** 原点在碟片中心，+y 为奇数面（A/C…），-y 为背面 */
 export function buildRecord(a: Album, p: Pressing, discIndex: number, grooves: [GrooveMap, GrooveMap], cover?: CanvasImageSource): THREE.Group {
-  const root = new THREE.Group(), D = dimsOf(p), thick = HALF * (0.75 + Math.min(200, p.weight || 140) / 560), L = p.looks?.[discIndex] ?? p.look;
+  const root = new THREE.Group(), D = dimsOf(p), thick = thickOf(p), L = p.looks?.[discIndex] ?? p.look;
   const see = L.opacity < 1 || L.colors.includes('#dfe6e4'), hole = p.largeHole ? HOLE_45 : D.hole;
   const vinyl = canvasTex(drawVinyl(1536, L, p.id, a, cover)); vinyl.channel = 1;
   // 两面各一种颜色的，背面另画一张

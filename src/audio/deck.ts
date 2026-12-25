@@ -17,12 +17,12 @@ export class Deck {
   armR = REST_R;
   /** 0 = 针在槽里，1 = 完全抬起 */
   lift = 1;
-  cueUp = true; held = false; private stopWhenParked = false;
+  cueUp = true; held = false; hand = false; private stopWhenParked = false;
   groove: GrooveMap | null = null; discRpm: Rpm = 33;
   job: ArmJob | null = null;
   onDrop?: () => void;
   /** 机型参数 */
-  up = 62; brake = 40; autoReturn = false;
+  up = 62; brake = 40; autoReturn = false; autoStart = false;
   /** 划痕：到这个半径时跳回一圈，left 次后才过得去 */
   scratches: { r: number; left: number }[] = [];
   onSkip?: () => void;
@@ -38,21 +38,23 @@ export class Deck {
     if (!up && !this.overDisc && !this.atRest) return false;
     this.cueUp = up; return true;
   }
+  /** 手按住唱片，唱盘停住；松开继续转 */
+  touch(on: boolean) { this.hand = on; }
   grab() { this.job = null; this.held = true; }
-  drag(r: number) { if (this.lift > 0.3) this.armR = Math.min(REST_R, Math.max(0.52, r)); }
+  drag(r: number) { if (this.lift <= 0.3) return; this.armR = Math.min(REST_R, Math.max(0.52, r)); if (this.autoStart && this.armR < 1.85) this.motor = true; }
   release() {
     this.held = false;
-    if (this.armR > 1.78) this.armR = REST_R;
-    // 下面没有唱片时不让针砸到垫子
-    if (!this.overDisc && !this.atRest) this.cueUp = true;
+    if (this.armR > 1.78) { this.armR = REST_R; if (this.autoStart) this.motor = false; }
+    // 松手就落针；下面没有唱片时停在半空，不让针砸到垫子
+    this.cueUp = !this.overDisc;
   }
   moveTo(r: number, lower: boolean) { this.stopWhenParked = false; this.cueUp = true; this.job = { r, lower }; }
   park() { this.moveTo(REST_R, false); }
 
   step(dt: number) {
-    const target = this.motor ? RPM_VALUE[this.speed] * (1 + this.pitch) : 0;
+    const target = this.motor && !this.hand ? RPM_VALUE[this.speed] * (1 + this.pitch) : 0;
     // 直驱电机：约 0.7 秒到速，刹车略慢
-    const acc = (this.motor ? this.up : this.brake) * dt, d = target - this.rpm;
+    const acc = (this.hand ? 260 : this.motor ? this.up : this.brake) * dt, d = target - this.rpm;
     this.rpm = Math.abs(d) <= acc ? target : this.rpm + Math.sign(d) * acc;
     this.angle = (this.angle + (this.rpm / 60) * Math.PI * 2 * dt) % (Math.PI * 2);
 

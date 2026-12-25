@@ -1,3 +1,4 @@
+import { L } from '../i18n';
 import type { Album, CoverArt, Pressing, Side, VinylLook } from '../catalog/types';
 import { rng } from '../audio/synth';
 import { fmt, type GrooveMap } from '../audio/groove';
@@ -93,7 +94,7 @@ export function drawBack(g: Ctx, size: number, a: Album, p: Pressing) {
   const cols = 2, rows = Math.ceil(p.sides.length / cols), rh = 600 / rows;
   p.sides.forEach((s, i) => {
     const x = 60 + (i % cols) * 450, y = 246 + Math.floor(i / cols) * rh, lh = Math.min(38, (rh - 60) / Math.max(1, s.tracks.length));
-    g.font = `800 26px ${FONT}`; g.fillText(`${s.name} 面`, x, y);
+    g.font = `800 26px ${FONT}`; g.fillText(L(`${s.name} 面`, `Side ${s.name}`), x, y);
     s.tracks.forEach((t, k) => { g.font = `500 ${Math.min(24, lh * 0.72)}px ${FONT}`; let n = `${k + 1}  ${t.title}`; while (g.measureText(n).width > 330 && n.length > 4) n = n.slice(0, -2) + '…'; g.fillText(n, x, y + 14 + lh * (k + 1)); g.textAlign = 'right'; g.fillText(t.duration ? fmt(t.duration) : '', x + 410, y + 14 + lh * (k + 1)); g.textAlign = 'left'; });
   });
   g.font = `600 20px ${FONT}`; g.fillText([p.label, p.catno, p.year, p.country].filter(Boolean).join('   '), 60, 920);
@@ -108,8 +109,8 @@ export function drawLabel(a: Album, p: Pressing, side: Side, sideIndex: number):
   const kind = Math.floor(R() * 3);
   if (kind === 0) { g.save(); g.beginPath(); g.arc(h, h, h, 0, 7); g.clip(); g.fillStyle = acc; g.fillRect(0, h - 26, S, 52); g.restore(); } else if (kind === 1) { g.strokeStyle = acc; g.lineWidth = 40; g.beginPath(); g.arc(h, h, h - 46, 0, 7); g.stroke(); } else { g.save(); g.beginPath(); g.arc(h, h, h, 0, 7); g.clip(); g.fillStyle = acc; g.fillRect(0, 0, S, 300); g.restore(); }
   g.textAlign = 'center'; const topInk = kind === 2 ? (lum(acc) > 0.5 ? '#161616' : '#f5f1e6') : ink;
-  g.fillStyle = topInk; const lb = p.label || '自主发行'; fit(g, lb, 560, 104, 900, 120); g.fillText(lb, h, 232);
-  g.fillStyle = ink; g.font = `600 30px ${FONT}`; g.fillText(p.catno, 190, h - 52); g.fillText(`${p.rpm === 33 ? '33⅓' : p.rpm} 转`, 836, h - 52); g.font = `800 58px ${FONT}`; g.fillText(side.name, 836, h + 92); g.font = `500 24px ${FONT}`; g.fillText(sideIndex % 2 ? '反面' : '正面', 836, h + 126); g.fillText(p.year, 190, h + 84);
+  g.fillStyle = topInk; const lb = p.label || L('自主发行', 'Self-released'); fit(g, lb, 560, 104, 900, 120); g.fillText(lb, h, 232);
+  g.fillStyle = ink; g.font = `600 30px ${FONT}`; g.fillText(p.catno, 190, h - 52); g.fillText(`${p.rpm === 33 ? '33⅓' : p.rpm} ${L('转', 'RPM')}`, 836, h - 52); g.font = `800 58px ${FONT}`; g.fillText(side.name, 836, h + 92); g.font = `500 24px ${FONT}`; g.fillText(sideIndex % 2 ? '反面' : '正面', 836, h + 126); g.fillText(p.year, 190, h + 84);
   const n = side.tracks.length, lh = Math.min(32, 150 / n); g.font = `500 ${lh * 0.84}px ${FONT}`; side.tracks.forEach((t, i) => { let s = `${i + 1}. ${t.title}`; while (g.measureText(s).width > 520) s = s.slice(0, -2) + '…'; g.fillText(s, h, 672 + i * lh); });
   fit(g, a.title, 560, 44, 800); g.fillText(a.title, h, 866); fit(g, a.artist, 430, 32, 500); g.fillText(a.artist, h, 910);
   // 压制留下的浅圈

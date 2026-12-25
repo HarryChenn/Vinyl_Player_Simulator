@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import type { Source } from '../catalog';
+import { L, useLang } from '../i18n';
 import { Browse } from './Browse';
 import { Shelf } from './Shelf';
 import { AlbumPage } from './AlbumPage';
@@ -7,10 +8,11 @@ const Player = lazy(() => import('./Player'));
 
 const read = () => location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
 export function App() {
+  useLang();
   const [r, set] = useState(read);
   useEffect(() => { const f = () => { set(read()); if (!location.hash.startsWith('#/play')) scrollTo(0, 0); }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
   if (r[0] === 'album' && r[2]) return <AlbumPage key={r[2]} src={r[1] as Source} id={r[2]} />;
-  if (r[0] === 'play' && r[3]) return <Suspense fallback={<p className="note pad">正在搬唱机…</p>}><Player key={r[2] + r[3]} src={r[1] as Source} id={r[2]} pid={r[3]} /></Suspense>;
+  if (r[0] === 'play' && r[3]) return <Suspense fallback={<p className="note pad">{L('正在搬唱机…', 'Setting up the turntable…')}</p>}><Player key={r[2] + r[3]} src={r[1] as Source} id={r[2]} pid={r[3]} /></Suspense>;
   if (r[0] === 'shelf') return <Shelf />;
   return <Browse />;
 }

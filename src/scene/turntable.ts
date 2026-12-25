@@ -11,7 +11,7 @@ export const Y0 = 1.3;
 const PIVOT = new THREE.Vector3(1.75, 0, -1.25), BASE = Math.atan2(PIVOT.z * -1, PIVOT.x * -1);
 const ARM_Y = 0.2;
 
-export interface TurntableRig { root: THREE.Group; platter: THREE.Group; stylus: THREE.Object3D; hits: THREE.Object3D[]; update(d: Deck, power: boolean, adaptor: boolean): void; radiusFromPoint(p: THREE.Vector3): number; armPlaneY: number }
+export interface TurntableRig { root: THREE.Group; platter: THREE.Group; stylus: THREE.Object3D; hits: THREE.Object3D[]; controls: Record<string, THREE.Object3D>; light(id: string, k: number): void; update(d: Deck, power: boolean, adaptor: boolean): void; radiusFromPoint(p: THREE.Vector3): number; armPlaneY: number }
 
 const std = (color: string, metalness = 0, roughness = 0.5, extra: THREE.MeshPhysicalMaterialParameters = {}) => new THREE.MeshPhysicalMaterial({ color, metalness, roughness, ...extra });
 function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; return m; }
@@ -64,6 +64,8 @@ export function buildTurntable(spec: TurntableSpec): TurntableRig {
   const start = mesh(round ? cyl(0.17, 0.18, 0.08, 40) : new RoundedBoxGeometry(0.42, 0.07, 0.3, 4, 0.02), btn, -1.42, 1.16, 1.5); root.add(hit(start, 'start')); const sl = round ? lab('ON', 0.2, 0.09, -1.42, 1.5, 100) : lab('START·STOP', 0.4, 0.1, -1.42, 1.5, 34); sl.position.y = 1.203; start.attach(sl);
   const speed: Record<number, THREE.Mesh> = {}, lamps: Record<number, THREE.MeshStandardMaterial> = {};
   spec.speeds.forEach((r, i) => { const x = 1.12 + i * 0.27, m = mesh(round ? cyl(0.095, 0.1, 0.05, 32) : new RoundedBoxGeometry(0.2, 0.05, 0.15, 3, 0.015), btn, x, 1.155, 1.575); speed[r] = m; root.add(hit(m, `rpm${r}`)); const t = lab(String(r), 0.18, 0.1, x, 1.575, 88); t.position.y = 1.182; m.attach(t); const l = new THREE.MeshStandardMaterial({ color: '#3a1410', emissive: spec.accent, emissiveIntensity: 0 }); lamps[r] = l; root.add(mesh(new THREE.SphereGeometry(0.017, 12, 8), l, x, 1.147, 1.46)); });
+  const zone = (o: THREE.Object3D, w: number, h: number, d: number) => { const z = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ visible: false })); z.userData.hit = o.userData.hit; o.add(z); };
+  zone(start, 0.56, 0.2, 0.46); for (const r of spec.speeds) zone(speed[r], 0.27, 0.16, 0.42);
   const strobe = new THREE.Group(); strobe.position.set(-1.55, 1.14, 1.02); strobe.add(mesh(cyl(0.11, 0.12, 0.2), steel, 0, 0.1, 0)); const lamp = new THREE.MeshStandardMaterial({ color: '#4a1510', emissive: '#ff4a26', emissiveIntensity: 0 }); const win = mesh(new RoundedBoxGeometry(0.1, 0.09, 0.03, 2, 0.01), lamp, 0.075, 0.11, -0.08); win.rotation.y = 0.8; strobe.add(win); if (B === 'dj') root.add(hit(strobe, 'power'));
   const glow = new THREE.PointLight('#ff5a30', 0, 1.4, 2); glow.position.set(-1.36, 1.28, 0.88); root.add(glow);
 
@@ -96,8 +98,11 @@ export function buildTurntable(spec: TurntableSpec): TurntableRig {
   const cue = new THREE.Group(); cue.position.set(2.32, 1.24, -0.98); const lev = mesh(cyl(0.02, 0.02, 0.42), steel, 0, 0, 0.2); lev.rotation.x = Math.PI / 2; cue.add(lev, mesh(new THREE.SphereGeometry(0.045, 16, 12), black, 0, 0, 0.42), mesh(cyl(0.05, 0.05, 0.14), steel, 0, -0.04, 0)); const cz = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.7), new THREE.MeshBasicMaterial({ visible: false })); cz.position.z = 0.22; cue.add(cz); root.add(hit(cue, 'cue'));
   const lab2 = lab('CUE', 0.24, 0.1, 2.32, -0.42, 80, ink); void lab2;
 
+  const controls: Record<string, THREE.Object3D> = { start, arm: head, cue: cue.children[1], pitch }; for (const r of spec.speeds) controls[`rpm${r}`] = speed[r];
+  for (const o of hits) if (o !== platter && o !== strobe) { const own = new Map<THREE.Material, THREE.Material>(); o.traverse(n => { const m = n as THREE.Mesh, k = m.material as THREE.MeshPhysicalMaterial; if (!m.isMesh || !k.isMeshPhysicalMaterial) return; if (!own.has(k)) own.set(k, k.clone()); m.material = own.get(k)!; }); }
+  const light = (id: string, k: number) => { for (const o of hits) if (o.userData.hit === id && o !== platter && o !== strobe) o.traverse(n => { const m = (n as THREE.Mesh).material as THREE.MeshPhysicalMaterial | undefined; if (m?.isMeshPhysicalMaterial) { m.emissive.set('#ffffff'); m.emissiveIntensity = k; } }); };
   return {
-    root, platter, stylus, hits, armPlaneY: armTop,
+    root, platter, stylus, hits, controls, light, armPlaneY: armTop,
     radiusFromPoint(p) { const a = Math.atan2(p.z - PIVOT.z, p.x - PIVOT.x); let t = BASE - a; if (t < -Math.PI) t += Math.PI * 2; const th = Math.min(armAngle(2.04), Math.max(armAngle(0.52), t)); return Math.sqrt(2.15 ** 2 + ARM_LEN ** 2 - 2 * 2.15 * ARM_LEN * Math.cos(th)); },
     update(d, power, ad) {
       platter.rotation.y = -d.angle; swing.rotation.y = -(BASE - armAngle(d.armR)); arm.rotation.z = d.lift * 0.042;

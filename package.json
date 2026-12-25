@@ -9,12 +9,13 @@
     "preview": "vite preview",
     "start": "node server/index.mjs",
     "test": "vitest run",
-    "smoke": "node tests/smoke.mjs"
+    "smoke": "node tests/smoke-all.mjs"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.1",
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource-variable/noto-sans-sc": "^5.3.2",
+    "lucide-react": "^1.96.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.188.0"

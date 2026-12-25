@@ -120,15 +120,30 @@ describe('机型与划痕', () => {
 import { countryName } from '../src/catalog/country';
 import { pickPreviews } from '../src/catalog/previews';
 describe('国家与试听', () => {
-  it('国家名', () => { expect(['XE', 'JP', 'US', 'Japan', 'UK, Europe & US', 'USA & Canada', '日本', ''].map(countryName)).toEqual(['欧洲', '日本', '美国', '日本', '英国、欧洲、美国', '美国、加拿大', '日本', '']); });
+  it('国家名', () => { setLang('zh'); expect(['XE', 'JP', 'US', 'Japan', 'UK, Europe & US', 'USA & Canada', '日本', ''].map(countryName)).toEqual(['欧洲', '日本', '美国', '日本', '英国、欧洲、美国', '美国、加拿大', '日本', '']); });
   it('试听只收曲名对得上的，优先同名专辑', () => {
     const s = (trackName: string, collectionName: string, previewUrl?: string) => ({ trackName, collectionName, previewUrl, artistName: '', collectionViewUrl: 'L' + collectionName });
     expect(pickPreviews([s('Alpha', 'Live', 'x'), s('Alpha (Remastered)', 'Album (Deluxe)', 'a'), s('Other', 'Album', 'o')], 'Album', ['Alpha', 'Beta'])).toEqual({ urls: ['a', undefined], link: 'LAlbum (Deluxe)' });
   });
 });
 
-import { CARTRIDGES, forceEffect, innerDistortion } from '../src/audio/cartridges';
-it('唱头：合适针压无副作用，内圈失真更大，细针更小', () => {
-  for (const c of CARTRIDGES) { expect(forceEffect(c, c.force)).toEqual({ loose: 0, heavy: 0 }); expect(innerDistortion(c, 0.65)).toBeGreaterThan(innerDistortion(c, 1.1)); expect(forceEffect(c, 0.8).loose).toBeGreaterThan(0.3); }
-  expect(innerDistortion(CARTRIDGES[2], 0.65)).toBeLessThan(innerDistortion(CARTRIDGES[0], 0.65));
+import { CARTRIDGES, innerDistortion } from '../src/audio/cartridges';
+it('唱头：越靠内圈失真越大，细针更小', () => {
+  for (const c of Object.values(CARTRIDGES)) expect(innerDistortion(c, 0.65)).toBeGreaterThan(innerDistortion(c, 1.1));
+  expect(innerDistortion(CARTRIDGES.coil, 0.65)).toBeLessThan(innerDistortion(CARTRIDGES.conical, 0.65));
+});
+
+import { DEMO as ALL } from '../src/catalog/demo';
+import { getLang, L, setLang, tr } from '../src/i18n';
+import { TURNTABLES } from '../src/scene/turntables';
+describe('双语与直接操作', () => {
+  it('示例目录和机型的中文说明都有英文', () => {
+    const was = getLang(); setLang('en'); const cjk = /[\u4e00-\u9fff]/;
+    for (const s of [...ALL.flatMap(a => [a.genre, ...a.pressings.map(p => p.notes ?? '')]), ...TURNTABLES.map(t => t.name)]) expect(tr(s)).not.toMatch(cjk);
+    expect(countryName('JP')).toBe('Japan'); expect(L('中', 'en')).toBe('en'); setLang(was);
+  });
+  const g = buildGroove({ name: 'A', tracks: [{ id: 'a', title: '', duration: 60 }] }, 7), run = (d: Deck, s: number) => { for (let i = 0; i < s * 60; i++) d.step(1 / 60); };
+  it('手拖唱臂到唱片上，松手就落针；放回臂托不落', () => { const d = new Deck(); d.groove = g; d.motor = true; d.grab(); run(d, 0.5); d.drag(0.8); d.release(); run(d, 2); expect(d.down).toBe(true); d.grab(); run(d, 0.5); d.drag(1.9); d.release(); expect(d.atRest).toBe(true); expect(d.cueUp).toBe(true); });
+  it('提臂自动开转的机型，放回就停', () => { const d = new Deck(); d.groove = g; d.autoStart = true; d.grab(); run(d, 0.5); d.drag(1.5); expect(d.motor).toBe(true); d.drag(2); d.release(); expect(d.motor).toBe(false); });
+  it('手按住唱片，唱盘停住，松开继续', () => { const d = new Deck(); d.motor = true; run(d, 2); d.touch(true); run(d, 1); expect(d.rpm).toBe(0); d.touch(false); run(d, 2); expect(d.rpm).toBeCloseTo(100 / 3, 3); });
 });

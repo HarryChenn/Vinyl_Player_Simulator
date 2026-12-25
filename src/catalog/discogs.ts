@@ -37,5 +37,5 @@ export async function fillDiscogs(p: Pressing): Promise<Pressing> {
   if (p.sides.length) return p; const r = await get<Release>(`/releases/${p.id}`), fs = (r.formats ?? []).filter(x => /vinyl/i.test(x.name)), f = fs[0];
   const texts = [...new Set(fs.map(x => x.text).filter(Boolean))].join(', '), qty = fs.reduce((n, x) => n + (Number(x.qty) || 1), 0);
   const full = f ? fromFormat(p, [texts, ...(f.descriptions ?? [])].filter(Boolean).join(', '), texts) : p;
-  return { ...full, notes: [qty > 1 ? `${qty} 张` : '', full.notes].filter(Boolean).join(', '), sides: discogsSides(r.tracklist), barcode: r.identifiers?.find(x => x.type === 'Barcode')?.value, coverUrl: r.images?.[0]?.uri, backUrl: r.images?.[1]?.uri };
+  return { ...full, notes: [qty > 1 ? `${qty} ×` : '', full.notes].filter(Boolean).join(', '), sides: discogsSides(r.tracklist), barcode: r.identifiers?.find(x => x.type === 'Barcode')?.value, coverUrl: r.images?.[0]?.uri, backUrl: r.images?.[1]?.uri };
 }

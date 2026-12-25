@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Album, Pressing } from '../catalog/types';
 import { DIMS, type GrooveMap } from '../audio/groove';
-import { buildDust, scratchTexture } from './extras';
+import { scratchTexture } from './extras';
 import { drawLabel, drawVinyl, grooveProfile } from './art';
 
 export const HALF = 0.011;
@@ -33,8 +33,7 @@ export function buildRecord(a: Album, p: Pressing, discIndex: number, grooves: [
     lab.receiveShadow = true; lab.castShadow = true; lab.renderOrder = 3; const sm = new THREE.Mesh(polarRing(D.label, D.radius - 0.02, thick + 0.0008, thick + 0.0008, D.radius), scratch); sm.renderOrder = 4; face.add(ring, bead, lab, sm); if (k) face.rotation.z = Math.PI; root.add(face);
   }
   const wall = new THREE.Mesh(new THREE.CylinderGeometry(hole, hole, thick * 2, 48, 1, true), new THREE.MeshStandardMaterial({ color: '#222', side: THREE.BackSide })); root.add(wall);
-  const dust = buildDust(D.radius - 0.03, D.label, thick, p.id); root.add(dust);
-  Object.assign(root.userData, { scratch, glows, dust });
+  Object.assign(root.userData, { scratch, glows });
   root.userData.half = thick; return root;
 }
 export function disposeTree(o: THREE.Object3D) {

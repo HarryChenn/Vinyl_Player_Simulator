@@ -1,28 +1,48 @@
-// 真实浏览器走一遍完整仪式。用法：npm run build && npm run smoke
+// 真实浏览器走一遍，全部用鼠标在 3D 里拖。用法：npm run build && npm run smoke（分 pages / ritual / play 三段，同时跑）
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { preview } from 'vite';
 const req = createRequire(import.meta.url); let pw; try { pw = req('playwright'); } catch { pw = req(execSync('npm root -g').toString().trim() + '/playwright'); }
 const out = process.env.SMOKE_OUT ?? '.smoke'; mkdirSync(out, { recursive: true });
-const srv = await preview({ preview: { port: Number(process.env.PORT ?? 4199) } }), url = srv.resolvedUrls.local[0];
+const srv = await preview({ preview: { port: 4200 + process.pid % 700 } }), url = srv.resolvedUrls.local[0];
 const b = await pw.chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), errs = [];
-const page = await b.newPage({ viewport: { width: 760, height: 480 } }); page.on('pageerror', e => errs.push(e.message)); page.on('console', m => { if (m.type() === 'error' || /THREE|shader/i.test(m.text())) errs.push(m.text()); });
-const shot = n => page.screenshot({ path: `${out}/${n}.png` }), ck = (c, m) => { if (!c) throw new Error('失败：' + m); console.log('✓', m); };
-const st = f => page.evaluate(f), until = (f, t = 25000) => page.waitForFunction(f, null, { timeout: t, polling: 200 });
-try {
+const ctx = await b.newContext({ viewport: { width: 760, height: 480 }, locale: 'zh-CN' }), page = await ctx.newPage(); page.on('pageerror', e => errs.push(e.message)); page.on('console', m => { if (m.type() === 'error' || /THREE|shader/i.test(m.text())) errs.push(m.text()); });
+const shot = n => page.screenshot({ path: `${out}/${part ?? ''}-${n}.png` }), ck = (c, m) => { if (!c) throw new Error('失败：' + m); console.log('✓', part, m); };
+const st = (f, a) => page.evaluate(f, a), until = (f, t = 25000) => page.waitForFunction(f, null, { timeout: t, polling: 150 });
+const at = n => st(n => window.stage.spotOf(n), n), drag = async ([x, y], dx, dy) => { await page.mouse.move(x, y); await page.mouse.down(); for (let i = 1; i <= 6; i++) await page.mouse.move(x + dx * i / 6, y + dy * i / 6); await page.waitForTimeout(150); await page.mouse.up(); };
+const settle = async () => { await until(() => window.stage.T === window.stage.Tgoal && window.stage.flip === window.stage.flipGoal); await st(() => window.stage.warp(2)); };
+const open = async h => { await page.goto(url + '?debug#' + h); page.setDefaultTimeout(25000); await until(() => !!window.stage?.sleeve && !!document.querySelector('.deck .go')); await settle(); };
+const PARTS = {
+ async pages() {
   await page.goto(url + '?debug'); page.setDefaultTimeout(25000); await page.waitForSelector('.crate li'); await page.waitForTimeout(500); ck(await page.locator('.crate li').count() === 8, '示例目录 8 张');
   await page.fill('input[type=search]', '复刻室'); await page.waitForTimeout(300); ck(await page.locator('.crate li').count() === 2, '按厂牌搜索'); await page.fill('input[type=search]', '');
-  await page.click('.crate li:nth-child(2) a'); await page.waitForSelector('.versions li'); await page.waitForTimeout(300); await page.selectOption('select[aria-label="胶色"]', '泼溅'); ck(await page.locator('.versions li').count() === 1, '按胶色筛选');
-  await page.locator('button', { hasText: '收藏' }).click(); await page.click('text=放上唱机'); await until(() => !!window.stage?.sleeve); 
-  await page.locator('button', { hasText: '拆开塑封' }).click(); await page.locator('button', { hasText: '抽出内袋' }).click(); await until(() => window.stage.T >= 1); await page.waitForTimeout(400);
-  await page.locator('button', { hasText: '取出唱片' }).click(); await until(() => window.stage.T >= 2); 
-  await page.locator('button', { hasText: '翻到 B 面' }).click(); await until(() => window.stage.flip === window.stage.flipGoal); ck(await st(() => window.stage.side) === 1, '翻到 B 面'); await page.locator('button', { hasText: '翻到 A 面' }).click(); await until(() => window.stage.flip === window.stage.flipGoal);
-  await page.locator('button', { hasText: '放上唱盘' }).click(); await until(() => window.stage.T >= 3); 
-  await page.locator('button', { hasText: '开始转动' }).click(); await page.locator('button', { hasText: '从头放针' }).click(); await until(() => window.stage.deck.down && window.stage.deck.spot.zone === 'track'); ck(true, '落针并进入第一曲'); 
-  const rms = await page.evaluate(async () => { const n = window.stage.audio.analyser, d = new Float32Array(n.fftSize); let m = 0; for (let i = 0; i < 25; i++) { n.getFloatTimeDomainData(d); m = Math.max(m, Math.hypot(...d) / Math.sqrt(d.length)); await new Promise(r => setTimeout(r, 100)); } return m; }); if (rms <= 0.01) console.log(await page.evaluate(() => { const s = window.stage, a = s.audio; return JSON.stringify({ ctx: a.ctx.state, spot: s.deck.spot, down: s.deck.down, rate: s.deck.rate, v: [...a.voices].map(([i, v]) => [i, v.el.currentTime, v.el.paused, v.el.readyState, v.el.duration, v.gain.gain.value, v.el.error?.message]) }); })); ck(rms > 0.01, `有声音输出（RMS ${rms.toFixed(3)}）`);
-  
-  await page.locator('button', { hasText: '曲目与声音' }).click(); await page.waitForTimeout(300); await page.locator('button', { hasText: '曲目与声音' }).click();
-  await page.locator('button', { hasText: '唱臂归位' }).click(); await until(() => window.stage.deck.atRest); await page.locator('button', { hasText: '收回包装' }).click(); await until(() => window.stage.T === 0); ck(true, '倒放收回包装');
-  await page.goto(url + '?debug#/shelf'); await page.waitForSelector('.crate li'); ck(await page.locator('.crate li').count() === 2, '收藏和最近播放'); ck(!errs.length, '控制台没有错误 ' + errs.slice(0, 4).join(' | '));
-} catch (e) { console.error(e.message, errs.slice(0, 5)); await shot('fail').catch(() => {}); process.exitCode = 1; } finally { await b.close(); await srv.close(); }
+  await page.click('.lang'); ck(await page.getAttribute('input[type=search]', 'placeholder') === 'What shall we play?' && await page.title() === 'Vinyl Simulator', '切到英文');
+  await page.click('.crate li:nth-child(2) a'); await page.waitForSelector('.versions li'); await page.click('.versions li:nth-child(3) button'); ck(!/[\u4e00-\u9fff]/.test((await page.locator('.spec, .bar, .meta').allInnerTexts()).join('').replace(/晚安盒带|回路/g, '')), '英文界面的版本说明没有漏翻'); await page.click('.lang');
+  await page.click('.pick .ic'); await page.click('.pick .go'); await until(() => !!window.stage?.sleeve && !!document.querySelector('.deck .go'));
+  await page.goto(url + '?debug#/shelf'); await page.waitForSelector('.crate li'); ck(await page.locator('.crate li').count() === 2, '收藏和最近播放');
+ },
+ async ritual() {
+  await open('/play/demo/static-garden/static-garden-2');
+  await drag(await at('pull'), 260, 0); await settle(); ck(await st(() => window.stage.T) >= 1, '从封套口拖出内袋'); if (await st(() => window.stage.T) < 2) { await drag(await at('take'), 110, 0); await settle(); } ck(await st(() => window.stage.T) === 2, '抽出唱片');
+  await drag(await at('seat'), 200, 0); await settle(); ck(await st(() => window.stage.side) === 1, '左右拖翻到 B 面'); await drag(await at('seat'), -200, 0); await settle(); ck(await st(() => window.stage.side) === 0, '翻回 A 面');
+  await drag(await at('seat'), 0, 150); await until(() => window.stage.T >= 3); await settle(); ck(true, '往下拖放上唱盘');
+  await st(() => void window.stage.putAway()); await until(() => window.stage.T === 0); ck(true, '收回封套');
+ },
+ async play() {
+  await open('/play/demo/static-garden/static-garden-2'); await st(() => { const s = window.stage; s.T = s.Tgoal = 3; s.warp(3); });
+  await page.mouse.click(...await at('start')); await until(() => window.stage.deck.rpm > 33); ck(true, '点唱机上的启动键');
+  const a = await at('arm'); await page.mouse.move(...a); await page.mouse.down(); await until(() => window.stage.deck.lift > 0.9); let n = 0; while (await st(() => window.stage.deck.armR) > 1.35 && n++ < 60) { await page.mouse.move(a[0] - n * 4, a[1]); await page.waitForTimeout(40); }
+  await until(() => document.querySelector('.tag.show')?.textContent.includes('A1')); await shot('arm'); await page.mouse.up(); await until(() => window.stage.deck.down && window.stage.deck.spot.zone === 'track'); ck(true, '拖唱针到唱片上，松手落针');
+  const rms = await page.evaluate(async () => { const n = window.stage.audio.analyser, d = new Float32Array(n.fftSize); let m = 0; for (let i = 0; i < 25; i++) { n.getFloatTimeDomainData(d); m = Math.max(m, Math.hypot(...d) / Math.sqrt(d.length)); await new Promise(r => setTimeout(r, 100)); } return m; }); ck(rms > 0.01, `有声音输出（RMS ${rms.toFixed(3)}）`);
+  await page.mouse.move(300, 200); await st(() => { const s = window.stage; const v = s.record.position.clone(); v.x -= 0.9; v.project(s.cam); window.P = [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }); const q = await st(() => window.P); await page.mouse.move(...q); await page.mouse.down(); await until(() => window.stage.deck.rpm < 1); await page.mouse.up(); await until(() => window.stage.deck.rpm > 33); ck(true, '手按住唱片停转，松开继续');
+  await page.mouse.click(...await at('lever')); await until(() => window.stage.deck.lift > 0.9); ck(true, '点抬臂杆抬针');
+  await drag([30, 200], 120, 20); ck(await st(() => window.stage.view) === 'free', '拖空白处转视角'); await page.click('.cluster .ic:nth-last-child(3)');
+  await page.click('.deck .go'); await until(() => window.stage.deck.atRest && window.stage.deck.rpm < 1); ck(true, '停下，唱臂归位'); await settle();
+  await page.click('.cluster .ic:nth-last-child(2)'); await page.click('.decks li:nth-child(2) button'); ck(await st(() => window.stage.state().table.id) === 'walnut', '看图换唱机'); await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+ },
+};
+const part = process.argv[2];
+try {
+  await PARTS[part](); ck(!errs.length, '控制台没有错误 ' + errs.slice(0, 4).join(' | '));
+} catch (e) { console.error(e.message, errs.slice(0, 5), await st(() => { const s = window.stage; return s && JSON.stringify({ T: s.T, G: s.Tgoal, flip: s.flip, side: s.side, armR: s.deck.armR, lift: s.deck.lift, m: s.deck.motor, v: s.view }); }).catch(() => '')); await shot('fail').catch(() => {}); process.exitCode = 1; } finally { await b.close(); await srv.close(); }

@@ -24,7 +24,10 @@ export class DeckAudio {
   private bus!: GainNode; private tone!: BiquadFilterNode; private wow!: OscillatorNode; private wowDepth!: GainNode; private master!: GainNode;
   private hiss!: AudioBufferSourceNode; private hissGain!: GainNode; private crackle!: AudioBufferSourceNode; private crackleGain!: GainNode;
   private lastAngle = 0;
-  grade: Grade = 'NM';
+  private rumbleGain!: GainNode; private hp!: BiquadFilterNode; private lp!: BiquadFilterNode;
+  grade: Grade = 'NM'; dust = 0;
+  /** 机型的声音特征 */
+  voice = { wow: 1, rumble: 0.25, hi: 16000, lo: 20 };
   volume = 0.8;
   analyser?: AnalyserNode;
 
@@ -32,7 +35,7 @@ export class DeckAudio {
   unlock() {
     if (this.ctx) { void this.ctx.resume(); return; }
     const c = this.ctx = new AudioContext();
-    this.master = c.createGain(); this.master.gain.value = this.volume; this.analyser = c.createAnalyser(); this.master.connect(this.analyser); this.analyser.connect(c.destination);
+    this.master = c.createGain(); this.master.gain.value = this.volume; this.analyser = c.createAnalyser(); this.hp = c.createBiquadFilter(); this.hp.type = 'highpass'; this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.master.connect(this.hp).connect(this.lp).connect(this.analyser); this.analyser.connect(c.destination);
     this.bus = c.createGain(); this.tone = c.createBiquadFilter(); this.tone.type = 'lowpass'; this.tone.frequency.value = 15500;
     const low = c.createBiquadFilter(); low.type = 'lowshelf'; low.frequency.value = 140; low.gain.value = 2;
     const sat = c.createWaveShaper(); const curve = new Float32Array(1025); for (let i = 0; i < 1025; i++) { const x = i / 512 - 1; curve[i] = Math.tanh(x * 1.25) / Math.tanh(1.25); } sat.curve = curve;
@@ -44,6 +47,7 @@ export class DeckAudio {
       const s = c.createBufferSource(); s.buffer = b; s.loop = true; const g = c.createGain(); g.gain.value = 0; s.connect(g).connect(this.master); s.start(); return [s, g] as const;
     };
     [this.hiss, this.hissGain] = loop(5, (l, r) => { let a = 0, b = 0; for (let i = 0; i < l.length; i++) { a = a * 0.93 + (Math.random() * 2 - 1) * 0.07; b = b * 0.93 + (Math.random() * 2 - 1) * 0.07; l[i] = a * 0.10; r[i] = b * 0.10; } });
+    [, this.rumbleGain] = loop(7, (l, r) => { let a = 0, b = 0; for (let i = 0; i < l.length; i++) { a = a * 0.997 + (Math.random() * 2 - 1) * 0.003; b = b * 0.996 + a * 0.004; l[i] = r[i] = b * 6; } });
     [this.crackle, this.crackleGain] = loop(11, (l, r, sr) => {
       const R = rng('crackle');
       for (let n = 0; n < 190; n++) {
@@ -60,6 +64,7 @@ export class DeckAudio {
     o.connect(g).connect(this.master); o.start(t); o.stop(t + len);
   }
   needleDrop() { this.thump(0.5, 110, 0.16); this.thump(0.12, 900, 0.03); }
+  skip() { this.thump(0.45, 240, 0.05); this.thump(0.3, 1500, 0.015); }
   click() { this.thump(0.12, 420, 0.04); }
 
   async loadSide(side: Side | null, onDuration: (i: number, d: number) => void) {
@@ -79,14 +84,15 @@ export class DeckAudio {
 
   tick(deck: Deck) {
     const c = this.ctx; if (!c) return;
-    const t = c.currentTime, s = deck.spot, on = deck.down && deck.rpm > 1.5, rate = deck.rate, wear = WEAR[this.grade];
+    const t = c.currentTime, s = deck.spot, on = deck.down && deck.rpm > 1.5, rate = deck.rate, wear = WEAR[this.grade] + this.dust * 1.6;
     this.master.gain.setTargetAtTime(this.volume, t, 0.03);
     const inGroove = on && s.zone !== 'label' && s.zone !== 'off';
     this.hissGain.gain.setTargetAtTime(inGroove ? 0.22 + wear * 0.12 : 0, t, 0.02);
     this.crackleGain.gain.setTargetAtTime(inGroove ? 0.16 + wear * 0.2 : 0, t, 0.02);
+    this.rumbleGain.gain.setTargetAtTime(inGroove ? this.voice.rumble * 0.5 : 0, t, 0.05); this.hp.frequency.value = this.voice.lo; this.lp.frequency.value = this.voice.hi;
     this.hiss.playbackRate.value = this.crackle.playbackRate.value = Math.max(0.05, Math.min(3, rate));
     this.wow.frequency.value = Math.max(0.05, deck.rpm / 60);
-    this.wowDepth.gain.value = 0.00025 + wear * 0.00015;
+    this.wowDepth.gain.value = (0.00025 + wear * 0.0001) * this.voice.wow;
     // 越靠内圈线速度越低，高频越少
     this.tone.frequency.setTargetAtTime(Math.min(16000, (6500 + 7500 * Math.min(1, deck.armR / 1.4)) * Math.max(0.2, rate)), t, 0.05);
     if (inGroove && s.zone === 'locked' && deck.angle < this.lastAngle) this.thump(0.16, 90, 0.07);

@@ -109,3 +109,10 @@ describe('示例乐曲合成', () => {
     expect(synthesize(`${name}:t1`, 16000).L[20000]).toBe(a.L[20000]);
   });
 });
+
+describe('机型与划痕', () => {
+  const g = buildGroove({ name: 'A', tracks: [{ id: 'a', title: '', duration: 60 }] }, 7), run = (d: Deck, s: number) => { for (let i = 0; i < s * 60; i++) d.step(1 / 60); };
+  it('全自动：放完一面自己归位停转', () => { const d = new Deck(); d.groove = g; d.autoReturn = true; d.motor = true; d.moveTo(0.85, true); run(d, 110); expect(d.atRest).toBe(true); expect(d.motor).toBe(false); });
+  it('划痕会让针跳回一圈，次数用完后继续', () => {
+    const d = new Deck(); d.groove = g; d.motor = true; const b = g.bands[0], r = (b.r0 + b.r1) / 2; d.scratches = [{ r, left: 3 }]; let n = 0; d.onSkip = () => { n++; }; d.moveTo(0.85, true); run(d, 60); expect(n).toBe(3); expect(d.armR).toBeLessThan(r); });
+});

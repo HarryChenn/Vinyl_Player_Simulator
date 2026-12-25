@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Album, Pressing } from '../catalog/types';
 import { DIMS } from '../audio/groove';
 import { canvasTex } from './record';
+import { obiCanvas, wearTexture } from './extras';
 import { canvas, drawBack, drawCover, FONT, lum } from './art';
 
 const paper = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ roughness: 0.62, ...o });
@@ -37,7 +38,13 @@ export function buildSleeve(a: Album, p: Pressing, cover?: CanvasImageSource, ba
     const [c, g] = canvas(360); g.fillStyle = '#d6452b'; g.beginPath(); g.arc(180, 180, 176, 0, 7); g.fill(); g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = `800 40px ${FONT}`; const ws = p.look.text.split(/\s+/), ls: string[] = []; for (const x of ws) { const l = ls.length - 1; if (l >= 0 && (ls[l] + ' ' + x).length < 13) ls[l] += ' ' + x; else ls.push(x); } ls.slice(0, 4).forEach((l, i) => g.fillText(l, 180, 196 + (i - (Math.min(4, ls.length) - 1) / 2) * 46));
     const st = new THREE.Mesh(new THREE.CircleGeometry(0.25, 40), paper({ map: canvasTex(c), roughness: 0.3 })); st.position.set(w / 2 - 0.36, 0.36 - w / 2, T / 2 + 0.002); if (flap) flap.children[0].add(st); else { st.position.z += gap; root.add(st); }
   }
-  root.userData = { w, flap }; return root;
+  const lid: THREE.Object3D = flap ? flap.children[0] : root, zf = (flap ? 0 : gap) + T / 2;
+  const wear = new THREE.MeshBasicMaterial({ map: wearTexture(p.id), transparent: true, opacity: 0, depthWrite: false }); const wp = new THREE.Mesh(new THREE.PlaneGeometry(w, w), wear); wp.position.z = zf + 0.0015; wp.visible = p.packaging !== 'paper'; lid.add(wp);
+  if (/日本|japan|^JP$/i.test(p.country) && p.packaging !== 'paper') {
+    const ow = 0.46, m = paper({ map: canvasTex(obiCanvas(a, p)), roughness: 0.7 }), f = new THREE.Mesh(new THREE.PlaneGeometry(ow, w), m), b = new THREE.Mesh(new THREE.PlaneGeometry(ow * 0.7, w), paper({ color: '#efece4' })), e = new THREE.Mesh(new THREE.PlaneGeometry(depth + 0.03, w), paper({ color: '#efece4' }));
+    f.position.set(-w / 2 + ow / 2 - 0.004, 0, zf + 0.004); b.position.set(-w / 2 + ow * 0.35 - 0.004, 0, -gap - T / 2 - 0.004); b.rotation.y = Math.PI; e.position.x = -w / 2 - 0.006; e.rotation.y = -Math.PI / 2; lid.add(f); root.add(b, e);
+  }
+  root.userData = { w, flap, wear, depth: depth + (flap ? 0.06 : 0.02) }; return root;
 }
 
 export function buildInner(p: Pressing, a: Album) {

@@ -17,10 +17,15 @@ export class Deck {
   armR = REST_R;
   /** 0 = 针在槽里，1 = 完全抬起 */
   lift = 1;
-  cueUp = true; held = false;
+  cueUp = true; held = false; private stopWhenParked = false;
   groove: GrooveMap | null = null; discRpm: Rpm = 33;
   job: ArmJob | null = null;
   onDrop?: () => void;
+  /** 机型参数 */
+  up = 62; brake = 40; autoReturn = false;
+  /** 划痕：到这个半径时跳回一圈，left 次后才过得去 */
+  scratches: { r: number; left: number }[] = [];
+  onSkip?: () => void;
 
   get overDisc() { return !!this.groove && this.armR < this.groove.dims.radius; }
   get down() { return this.lift < 0.02 && this.overDisc; }
@@ -41,13 +46,13 @@ export class Deck {
     // 下面没有唱片时不让针砸到垫子
     if (!this.overDisc && !this.atRest) this.cueUp = true;
   }
-  moveTo(r: number, lower: boolean) { this.cueUp = true; this.job = { r, lower }; }
+  moveTo(r: number, lower: boolean) { this.stopWhenParked = false; this.cueUp = true; this.job = { r, lower }; }
   park() { this.moveTo(REST_R, false); }
 
   step(dt: number) {
     const target = this.motor ? RPM_VALUE[this.speed] * (1 + this.pitch) : 0;
     // 直驱电机：约 0.7 秒到速，刹车略慢
-    const acc = (this.motor ? 62 : 40) * dt, d = target - this.rpm;
+    const acc = (this.motor ? this.up : this.brake) * dt, d = target - this.rpm;
     this.rpm = Math.abs(d) <= acc ? target : this.rpm + Math.sign(d) * acc;
     this.angle = (this.angle + (this.rpm / 60) * Math.PI * 2 * dt) % (Math.PI * 2);
 
@@ -62,6 +67,12 @@ export class Deck {
       if (Math.abs(e) <= m) { this.armR = this.job.r; const lower = this.job.lower; this.job = null; if (lower) this.cueUp = false; }
       else this.armR = armRadius(a + Math.sign(e) * Math.min(m, Math.max(Math.abs(e) * 2.5 * dt, m * 0.15)));
     }
-    if (this.down && this.groove && this.rpm > 0) this.armR = advance(this.groove, this.armR, dt * this.rate);
+    if (this.down && this.groove && this.rpm > 0) {
+      const from = this.armR; this.armR = advance(this.groove, from, dt * this.rate);
+      const hit = this.scratches.find(s => s.left > 0 && from > s.r && this.armR <= s.r);
+      if (hit && this.spot.zone === 'track') { hit.left--; const b = this.groove.bands[this.spot.track]; this.armR = Math.min(b.r0 - 1e-6, hit.r + (b.r0 - b.r1) / b.play * (60 / RPM_VALUE[this.discRpm])); this.onSkip?.(); }
+      if (this.autoReturn && this.spot.zone === 'locked') { this.park(); this.stopWhenParked = true; }
+    }
+    if (this.stopWhenParked && this.atRest) { this.stopWhenParked = false; this.motor = false; }
   }
 }

@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { matchPick, searchOnline } from '../catalog';
-import { find, GENRES, loadAll, useAll } from '../catalog/all';
+import { addCovers, discogsQuery, find, GENRES, loadAll, useAll } from '../catalog/all';
 import { loadCovers } from '../catalog/apple';
-import { discogsToken } from '../catalog/discogs';
+import { discogsToken, listCovers } from '../catalog/discogs';
 import { picks } from '../catalog/picks';
 import type { Album } from '../catalog/types';
 import { getLang, L, tr, useLang } from '../i18n';
@@ -13,6 +13,7 @@ const TABS: ('all' | 'picks' | number)[] = ['all', 'picks', 15, 16, 0, 1, 2, 3, 
 /** 分类栏里用短一点的名字，一行放得下 */
 const SHORT: Partial<Record<number, [string, string]>> = { 15: ['华语', 'Chinese pop'], 16: ['日本', 'Japanese pop'], 4: ['灵魂乐', 'Soul'], 7: ['民谣', 'Folk'], 11: ['影视', 'Screen'] };
 const DECADES = [2020, 2010, 2000, 1990, 1980, 1970, 1960, 1950], STEP = 48;
+const asked = new Set<string>();
 /** 看完一张退回来，还是原来的列表 */
 const memo = { tab: 'all' as typeof TABS[number], q: '', dec: '', n: STEP, pk: [] as Album[], more: [] as Album[] };
 export function Browse() {
@@ -32,6 +33,8 @@ export function Browse() {
     else if (tab === 'picks') l = pk; else if (tab === 'all') l = [...pk, ...rest(all.list.map(e => e.a))]; else l = all.list.filter(e => e.bits >> tab & 1).map(e => mine.get(e.a.id) ?? e.a);
     return dec ? l.filter(a => dec === '1950' ? a.year && +a.year < 1960 : +a.year >= +dec && +a.year < +dec + 10) : l;
   }, [text, tab, dec, pk, all, more]);
+  // 连了 Discogs 时，翻到哪里就把那一段的备用封面取来
+  useEffect(() => { if (!tok || text || typeof tab !== 'number' || !all.done) return; for (let p = 1; p <= Math.ceil(n / 100); p++) for (const c of discogsQuery(tab)) { const k = `${c}/${p}`; if (asked.has(k)) continue; asked.add(k); listCovers(c, p).then(addCovers, () => asked.delete(k)); } }, [tok, text, tab, all.done, n]);
   useEffect(() => { const el = end.current; if (!el || n >= list.length) return; const o = new IntersectionObserver(e => { if (e.some(x => x.isIntersecting)) setN(k => k + STEP); }, { rootMargin: '1400px' }); o.observe(el); return () => o.disconnect(); }, [list, n]);
   const name = (t: typeof tab) => t === 'all' ? L('全部', 'All') : t === 'picks' ? L('精选', 'Picks') : SHORT[t] ? L(...SHORT[t]) : tr(GENRES[t]), count = list.length.toLocaleString(getLang() === 'zh' ? 'zh-CN' : 'en'), waiting = !all.done && tab !== 'picks';
   return <main><Nav on="find" />

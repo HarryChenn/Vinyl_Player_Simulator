@@ -78,6 +78,8 @@ export interface Album {
   year: string;
   genre: string;
   coverUrl?: string;
+  /** coverUrl 打不开时改用的 */
+  spareUrl?: string;
   /** 译名等，只用于搜索 */
   alias?: string;
   /** 封面的主要颜色，书脊和标芯跟着它走 */

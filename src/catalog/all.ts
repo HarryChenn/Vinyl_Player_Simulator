@@ -33,5 +33,9 @@ const load = async (n: string) => { const r = await fetch(`catalog/${n}.json`); 
 /** 先取最热门的几百张，其余随后补上 */
 export const loadAll = () => job ??= (async () => { const rest = load('rest'); rest.catch(() => {}); const top = await load('top'); set({ list: top, done: false }); set({ list: [...top, ...await rest], done: true }); })().catch(() => { job = undefined; set({ ...state, done: true, bad: true }); });
 export const useAll = () => useSyncExternalStore(f => { subs.add(f); return () => { subs.delete(f); }; }, () => state);
+/** 流派对应的 Discogs 查询条件 */
+export const discogsQuery = (t: number) => t === 15 ? ['style=Cantopop', 'style=Mandopop'] : t === 16 ? ['style=City+Pop', 'style=J-pop'] : ['genre=' + encodeURIComponent(NAMES[t])];
+/** 补上备用封面：没有封面，或封面库里没有图时用 */
+export function addCovers(l: [id: string, url: string][]) { let n = 0; for (const [id, url] of l) { const a = byId.get(id); if (a && url && !a.spareUrl) { a.spareUrl = url; n++; } } if (n) set({ ...state }); }
 export const peekRow = (id: string) => byId.get(id);
 export const rowOf = async (id: string) => { if (!byId.has(id)) await loadAll(); return byId.get(id); };

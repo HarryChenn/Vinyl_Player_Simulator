@@ -10,9 +10,9 @@ import { discogsToken } from '../catalog/discogs';
 /** 首页滚到了哪里：从专辑页退回来还在原处，点左上角的标志才回到顶上 */
 export const place = { y: 0 };
 export function Cover({ a, size = 480, url }: { a: Album; size?: number; url?: string }) {
-  const ref = useRef<HTMLCanvasElement>(null), src = url ?? a.coverUrl, [bad, setBad] = useState(false), alt = L(`${a.title} 封面`, `${a.title} cover`);
-  useEffect(() => { const c = ref.current; if (!c) return; const go = () => { c.width = c.height = size; drawCover(c.getContext('2d')!, size, a); }; go(); void loadArtFont(a.title + a.artist).then(go); }, [a, size, bad, src]);
-  return src && !bad ? <img className="cover" src={src} alt={alt} loading="lazy" onError={() => setBad(true)} /> : <canvas ref={ref} className="cover" role="img" aria-label={alt} />;
+  const ref = useRef<HTMLCanvasElement>(null), [bad, setBad] = useState<string[]>([]), src = [url, a.coverUrl, a.spareUrl].find(u => u && !bad.includes(u)), alt = L(`${a.title} 封面`, `${a.title} cover`);
+  useEffect(() => { const c = ref.current; if (!c) return; const go = () => { c.width = c.height = size; drawCover(c.getContext('2d')!, size, a); }; go(); void loadArtFont(a.title + a.artist).then(go); }, [a, size, src]);
+  return src ? <img className="cover" src={src} alt={alt} loading="lazy" onError={() => setBad(l => [...l, src])} /> : <canvas ref={ref} className="cover" role="img" aria-label={alt} />;
 }
 export function DiscIcon({ p, a, size = 56 }: { p: Pressing; a: Album; size?: number }) {
   const ref = useRef<HTMLCanvasElement>(null), look = p.look;

@@ -132,6 +132,7 @@ describe('国家与试听', () => {
     const s = (trackName: string, i: number) => ({ trackName, collectionName: 'Z', previewUrl: `${i}`, artistName: 'X', collectionViewUrl: 'L' }), al = { title: 'Z', artist: 'X' };
     expect(pickPreviews([s('プラスティック・ラヴ', 0), s('もう一度', 1)], al, ['もう一度 = Once Again', 'プラスティック・ラヴ = Plastic Love']).urls).toEqual(['1', '0']);
     expect(pickPreviews([s('Sometimes', 0), s('Time', 1)], al, ['Time']).urls).toEqual(['1']);
+    const art = { ...s('Time', 1), artworkUrl100: 'https://x/100x100bb.jpg' }; expect([pickPreviews([{ ...art, collectionName: 'Best Of' }], al, ['Time']).cover, pickPreviews([{ ...art, collectionName: al.title, artistName: 'Someone Else' }], al, ['Time']).cover, pickPreviews([{ ...art, collectionName: al.title, artistName: al.artist }], al, ['Time']).cover]).toEqual([undefined, undefined, 'https://x/1200x1200bb.jpg']);
     expect(pickPreviews([s('Uno', 0), s('Dos', 1)], al, ['One', 'Dos'], true).urls).toEqual(['0', '1']);
     expect(pickPreviews([s('Uno', 0), s('Dos', 1)], al, ['One', 'Dos']).urls).toEqual([undefined, '1']);
   });

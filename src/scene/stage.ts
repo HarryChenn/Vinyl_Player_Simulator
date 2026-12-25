@@ -84,9 +84,10 @@ export class Stage {
   }
 
   // ---------- 装载 ----------
-  async load(a: Album, p: Pressing) {
+  /** spare：版本自己的封面贴不上时改用的图，比如没有图片转发的静态托管 */
+  async load(a: Album, p: Pressing, spare?: Promise<string | undefined>) {
     const id = ++this.loadId; this.stopAuto(); this.album = a; this.pressing = p; this.T = this.Tgoal = 0; this.flip = this.flipGoal = 0; this.gate = this.gateGoal = 0; this.yaw = this.yawGoal = 0; this.discIndex = this.side = 0; this.deck.groove = null; this.deck.motor = false; this.deck.armR = REST_R; this.deck.cueUp = true; this.deck.job = null; this.deck.pitch = 0; this.camInit = false;
-    const [cover, back] = await Promise.all([loadImg(p.coverUrl ?? (a.plain ? undefined : a.coverUrl?.replace('600x600bb', '1200x1200bb'))), loadImg(p.backUrl)]); if (id !== this.loadId || this.dead) return; this.cover = cover;
+    const [cover, back] = await Promise.all([loadImg(p.coverUrl ?? (a.plain ? undefined : a.coverUrl?.replace('600x600bb', '1200x1200bb'))).then(async i => i ?? loadImg(await spare)), loadImg(p.backUrl)]); if (id !== this.loadId || this.dead) return; this.cover = cover;
     if (cover && !a.palette) { const [, g] = canvas(48); g.drawImage(cover, 0, 0, 48, 48); try { a.palette = paletteFrom(g.getImageData(0, 0, 48, 48).data); } catch { /* 跨域图片读不了像素 */ } }
     await loadArtFont([a.title, a.artist, p.label, p.catno, p.country, p.look.text, ...p.sides.flatMap(s => s.tracks.map(t => t.title))].join('')); if (id !== this.loadId || this.dead) return;
     for (const o of [this.sleeve, this.inner]) if (o) disposeTree(o);

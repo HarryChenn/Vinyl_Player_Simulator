@@ -1,7 +1,8 @@
 import { L } from '../i18n';
 import type { Album, Pressing, Side, VinylLook } from '../catalog/types';
 import { rng } from '../rng';
-import { fmt, type GrooveMap } from '../audio/groove';
+import { dimsOf, fmt, type GrooveMap } from '../audio/groove';
+import { outline } from '../catalog/shape';
 
 export const FONT = '"Archivo Variable", "Noto Sans SC Variable", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "WenQuanYi Zen Hei", sans-serif';
 /** 中文字体按字分包，画进画布前要先把用到的字载入 */
@@ -112,17 +113,18 @@ export function drawVinyl(S: number, look: VinylLook, seed: string, a?: Album, c
 
 /** 数据库里用的平面小图：唱片俯视 */
 export function drawDiscIcon(S: number, p: Pressing, a?: Album): HTMLCanvasElement {
-  const [c, g] = canvas(S), h = S / 2; g.beginPath(); g.arc(h, h, h - 1, 0, 7); g.clip(); g.drawImage(drawVinyl(S, p.look, p.id, a), 0, 0);
-  g.strokeStyle = lum(p.look.colors[0]) > 0.4 ? 'rgba(0,0,0,.13)' : 'rgba(255,255,255,.10)'; g.lineWidth = Math.max(0.6, S / 220); for (let r = 0.42; r < 0.96; r += 0.09) { g.beginPath(); g.arc(h, h, h * r, 0, 7); g.stroke(); }
-  g.globalAlpha = 0.28; g.globalCompositeOperation = 'screen'; for (const t of [-0.9, 2.24]) { const q = g.createConicGradient(t - 0.3, h, h); q.addColorStop(0, 'transparent'); q.addColorStop(0.05, '#fff'); q.addColorStop(0.1, 'transparent'); g.fillStyle = q; g.fillRect(0, 0, S, S); } g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
-  const pal = paletteOf(a), R = rng(p.label); disc(g, h, h, h * (p.size === 7 ? 0.5 : p.size === 10 ? 0.4 : 0.335), pal[Math.floor(R() * pal.length)]); disc(g, h, h, h * (p.largeHole ? 0.2 : 0.035), '#e6e8e1'); return c;
+  const D = dimsOf(p), [c, g] = canvas(S), h = S / 2, k = (h - 1) / D.far, o = p.shape && outline(p.shape), q = D.radius * k; g.beginPath(); if (o) { for (const e of o.rim) g.lineTo(h + Math.cos(e.a) * e.r * (h - 1), h - Math.sin(e.a) * e.r * (h - 1)); g.closePath(); } else g.arc(h, h, h - 1, 0, 7); g.clip(); g.drawImage(drawVinyl(S, p.look, p.id, a), 0, 0);
+  g.strokeStyle = lum(p.look.colors[0]) > 0.4 ? 'rgba(0,0,0,.13)' : 'rgba(255,255,255,.10)'; g.lineWidth = Math.max(0.6, S / 220); for (let r = 0.42; r < 0.96; r += 0.09) { g.beginPath(); g.arc(h, h, q * r, 0, 7); g.stroke(); } if (o) { g.beginPath(); g.arc(h, h, q, 0, 7); g.stroke(); }
+  g.globalAlpha = 0.28; g.globalCompositeOperation = 'screen'; for (const t of [-0.9, 2.24]) { const q = g.createConicGradient(t - 0.3, h, h); q.addColorStop(0, 'transparent'); q.addColorStop(0.05, '#fff'); q.addColorStop(0.1, 'transparent'); g.fillStyle = q; g.fillRect(0, 0, S, S); } if (p.holo && p.holo.kind !== 'etched') { const w = p.holo.kind === 'hologram' ? Math.min(q, D.label * k + h * 0.13) : q, z = g.createConicGradient(0.4, h, h); for (let i = 0; i <= 18; i++) z.addColorStop(i / 18, `hsl(${i * 100 % 360} 90% 60% / ${i % 3 ? 0.95 : 0.1})`); g.globalAlpha = 0.75; g.fillStyle = z; g.beginPath(); g.arc(h, h, w, 0, 7); g.fill(); }
+  g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+  const pal = paletteOf(a), R = rng(p.label); disc(g, h, h, D.label * k, pal[Math.floor(R() * pal.length)]); disc(g, h, h, p.largeHole ? 0.2 * h : D.hole * 1.5 * k, '#e6e8e1'); return c;
 }
 
 /** 沿半径的一维法线 + 粗糙度（透明通道是声槽疏密；外缘略微隆起），竖向为半径（0 = 标芯边缘，1 = 外缘） */
 export function grooveProfile(map: GrooveMap, seed: string): { normal: Uint8Array; rough: Uint8Array; n: number } {
   const n = 4096, normal = new Uint8Array(n * 4), rough = new Uint8Array(n * 4), { label, radius, locked } = map.dims, R = rng(seed), N = noise(seed);
   for (let i = 0; i < n; i++) {
-    const r = label + (i + 0.5) / n * (radius - label), inBand = map.bands.some(b => r <= b.r0 && r >= b.r1), wide = !inBand && r > locked && r < map.dims.outer;
+    const r = label + (i + 0.5) / n * (radius - label), inBand = map.bands.some(b => r <= b.r0 && r >= b.r1), wide = !inBand && !!map.bands.length && r > locked && r < map.dims.outer;
     // 响度起伏在实物上是肉眼可见的深浅环纹
     const loud = N(r * 34, 3), fine = Math.sin(i * 1.45) * (0.35 + loud * 0.5) + (R() - 0.5) * 0.3;
     const lip = (r - map.dims.outer) / (radius - map.dims.outer), ny = inBand ? fine * 0.55 : wide ? (Math.sin(i * 0.16) > 0.9 ? 0.5 : 0) : lip > 0 && lip < 0.45 ? -0.2 * Math.sin(lip / 0.45 * Math.PI) : 0;

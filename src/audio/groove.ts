@@ -1,4 +1,5 @@
-import type { DiscSize, Side } from '../catalog/types';
+import { outline } from '../catalog/shape';
+import type { DiscSize, Shape, Side } from '../catalog/types';
 
 /** 单位 dm（1 = 10 cm），对应 RIAA/IEC 尺寸 */
 export interface DiscDims { radius: number; outer: number; inner: number; locked: number; label: number; hole: number }
@@ -7,6 +8,15 @@ export const DIMS: Record<DiscSize, DiscDims> = {
   10: { radius: 1.25, outer: 1.206, inner: 0.603, locked: 0.553, label: 0.5, hole: 0.0362 },
   7: { radius: 0.873, outer: 0.842, inner: 0.54, locked: 0.495, label: 0.44, hole: 0.0362 },
 };
+
+/** 异形的胶边不算，刻槽的圆至少要这么大才放得下标芯和声槽，所以“7 寸心形”本身有 10 寸宽 */
+const NEED: Record<DiscSize, number> = { 7: 0.8, 10: 0.9, 12: 0.95 };
+/** far：主轴到最远处的边。圆形唱片就是半径；异形的 radius 是能刻槽的圆 */
+export interface FullDims extends DiscDims { far: number }
+export function dimsOf(p: { size: DiscSize; shape?: Shape }): FullDims {
+  const D = DIMS[p.size]; if (!p.shape) return { ...D, far: D.radius };
+  const { inner } = outline(p.shape), far = Math.min(DIMS[12].radius, Math.max(D.radius, NEED[p.size] / inner)), radius = far * inner - 0.016; return { ...D, radius, outer: radius - 0.04, far };
+}
 
 /** 沟槽一面能装满的参考时长（秒） */
 const FULL: Record<DiscSize, number> = { 12: 22 * 60, 10: 14 * 60, 7: 4.5 * 60 };
@@ -17,11 +27,11 @@ export interface GrooveMap { dims: DiscDims; bands: Band[]; end: number }
 export type NeedleZone = 'off' | 'leadIn' | 'track' | 'gap' | 'runOut' | 'locked' | 'label';
 export interface NeedleSpot { zone: NeedleZone; track: number; time: number }
 
-export function buildGroove(side: Side, size: DiscSize): GrooveMap {
-  const dims = DIMS[size];
+export function buildGroove(side: Side, size: DiscSize, shape?: Shape): GrooveMap {
+  const dims = dimsOf({ size, shape }), D = DIMS[size], full = FULL[size] * (dims.outer - dims.inner) / (D.outer - D.inner);
   const total = side.tracks.reduce((s, t) => s + t.duration, 0);
   // 短的一面不会切到最里圈，这是实物上能看见的差别
-  const fill = Math.min(1, Math.max(0.42, total / FULL[size]));
+  const fill = Math.min(1, Math.max(0.42, total / full));
   const usable = (dims.outer - dims.inner) * fill - GAP * Math.max(0, side.tracks.length - 1);
   const bands: Band[] = [];
   let r = dims.outer;

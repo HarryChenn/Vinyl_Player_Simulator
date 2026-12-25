@@ -1,6 +1,4 @@
 import * as THREE from 'three';
-import { DIMS } from '../audio/groove';
-import type { DiscSize } from '../catalog/types';
 import { Y0 } from './turntable';
 import { HALF } from './record';
 
@@ -9,7 +7,7 @@ import { HALF } from './record';
  * 0 拿着封套 → 1 内袋抽出 → 2 唱片取出、包装靠墙 → 3 唱片放上唱盘
  */
 export interface Pose { p: THREE.Vector3; q: THREE.Quaternion }
-export interface RitualInput { T: number; flip: number; gate: number; yaw: number; pitch: number; platter: number; size: DiscSize; aspect: number }
+export interface RitualInput { T: number; flip: number; gate: number; yaw: number; pitch: number; platter: number; /** 主轴到唱片最远处的边 */ R: number; aspect: number }
 export interface RitualPose { sleeve: Pose; inner: Pose; disc: Pose; gate: number }
 
 const X = new THREE.Vector3(1, 0, 0), Yv = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
@@ -22,7 +20,7 @@ const TILT = -0.12;
 export const WALL_Z = -3.4;
 
 export function ritualPose(i: RitualInput): RitualPose {
-  const { T, size } = i, R = DIMS[size].radius, near = (1.508 - R) * 2.6, C = HELD.clone().add(V(0, 0, near)), off = R * 1.12;
+  const { T, R } = i, near = (1.508 - R) * 2.6, C = HELD.clone().add(V(0, 0, near)), off = R * 1.12;
   const a = seg(T, 0, 1), b = seg(T, 1, 1.62), c = seg(T, 1.44, 2), away = seg(T, 0.98, 1.55), d = clamp(T - 2);
   const face = rot(X, TILT), look = rot(Yv, i.yaw).multiply(rot(X, i.pitch));
   const stand = (x: number, z: number): Pose => ({ p: V(x, R * 0.99 + 0.02, WALL_Z + 0.42 + z), q: rot(X, -0.17) });

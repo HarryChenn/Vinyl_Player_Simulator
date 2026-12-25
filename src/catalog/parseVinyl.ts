@@ -69,7 +69,11 @@ export function parseVinylLook(raw: string | undefined): VinylLook {
 export function parseSize(s: string): DiscSize {
   if (/\b7\s*(?:"|''|″|inch)/i.test(s)) return 7;
   if (/\b10\s*(?:"|''|″|inch)/i.test(s)) return 10;
-  return 12;
+  const n = Number(parseInch(s)?.replace('½', '.5')); return n ? n < 8 ? 7 : n < 11 ? 10 : 12 : 12;
+}
+/** 7、10、12 寸以外的尺寸，如 8″、6½″ */
+export function parseInch(s: string): string | undefined {
+  const m = /(?<![\d.])(\d{1,2} ?½?)\s*(?:"|″)/.exec(s.replace(/\d+\s*[x×]\s*(?=\d)/g, '')), v = m?.[1].replace(' ', ''); return v && !['7', '10', '12'].includes(v) && parseFloat(v) >= 5 && parseFloat(v) <= 12 ? v : undefined;
 }
 
 export function parseRpm(s: string, size: DiscSize): Rpm {

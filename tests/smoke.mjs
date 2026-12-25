@@ -1,4 +1,4 @@
-// 真实浏览器走一遍，全部用鼠标在 3D 里拖。用法：npm run build && npm run smoke（分 pages / ritual / play / views / hifi / day 六段，同时跑）
+// 真实浏览器走一遍，全部用鼠标在 3D 里拖。用法：npm run build && npm run smoke（分 pages / ritual / play / views / hifi / day / shape 七段，同时跑）
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -12,7 +12,8 @@ const ctx = await b.newContext({ viewport: { width: 760, height: 480 }, locale: 
 const shot = n => page.screenshot({ path: `${out}/${part ?? ''}-${n}.png` }), ck = (c, m) => { if (!c) throw new Error('失败：' + m); console.log('✓', part, m); };
 const st = (f, a) => page.evaluate(f, a), until = (f, t = 25000) => page.waitForFunction(f, null, { timeout: t, polling: 150 });
 const at = n => st(n => window.stage.spotOf(n), n), drag = async ([x, y], dx, dy) => { await page.mouse.move(x, y); await page.mouse.down(); for (let i = 1; i <= 6; i++) await page.mouse.move(x + dx * i / 6, y + dy * i / 6); await page.waitForTimeout(150); await page.mouse.up(); };
-const loud = ms => page.evaluate(async ms => { const n = window.stage.audio.analyser; if (!n) return 0; const d = new Float32Array(n.fftSize); let m = 0; for (const end = performance.now() + ms; performance.now() < end;) { n.getFloatTimeDomainData(d); m = Math.max(m, Math.hypot(...d) / Math.sqrt(d.length)); await new Promise(r => setTimeout(r, 25)); } return m; }, ms);
+/** 一段时间里最响的一刻；back 表示一直听到收回包装为止 */
+const loud = (ms, back = false) => page.evaluate(async ([ms, back]) => { const n = window.stage.audio.analyser; if (!n) return 0; const d = new Float32Array(n.fftSize); let m = 0; for (const end = performance.now() + ms; performance.now() < end && !(back && window.stage.T === 0);) { n.getFloatTimeDomainData(d); m = Math.max(m, Math.hypot(...d) / Math.sqrt(d.length)); await new Promise(r => setTimeout(r, 25)); } return m; }, [ms, back]);
 const settle = async () => { await until(() => window.stage.T === window.stage.Tgoal && window.stage.flip === window.stage.flipGoal); await st(() => window.stage.warp(2)); };
 const open = async h => { await page.goto(url + '?debug#' + h); page.setDefaultTimeout(25000); await until(() => !!window.stage?.sleeve && !!document.querySelector('.deck .go')); await settle(); };
 // 一张 12 寸单碟彩胶
@@ -33,7 +34,7 @@ const PARTS = {
   await drag(await at('pull'), 260, 0); await settle(); ck(await st(() => window.stage.T) >= 1, '从封套口拖出内袋'); if (await st(() => window.stage.T) < 2) { await drag(await at('take'), 110, 0); await settle(); } ck(await st(() => window.stage.T) === 2, '抽出唱片');
   await drag(await at('seat'), 200, 0); await settle(); ck(await st(() => window.stage.side) === 1, '左右拖翻到 B 面'); await drag(await at('seat'), -200, 0); await settle(); ck(await st(() => window.stage.side) === 0, '翻回 A 面');
   await drag(await at('seat'), 0, 150); await until(() => window.stage.T >= 3); await settle(); ck(true, '往下拖放上唱盘');
-  await page.waitForTimeout(600); const quiet = await loud(500); await st(() => void window.stage.goto(2)); await until(() => window.stage.T === 2); await st(() => void window.stage.goto(0)); const slide = await loud(1800); await until(() => window.stage.T === 0); ck(slide > 0.002 && slide > quiet * 3, `装回时有纸的摩擦声，静止时没有（${slide.toFixed(4)} / ${quiet.toFixed(4)}）`);
+  await page.waitForTimeout(600); const quiet = await loud(500); await st(() => void window.stage.goto(2)); await until(() => window.stage.T === 2); await st(() => void window.stage.goto(0)); const slide = await loud(20000, true); await until(() => window.stage.T === 0); ck(slide > 0.002 && slide > quiet * 3, `装回时有纸的摩擦声，静止时没有（${slide.toFixed(4)} / ${quiet.toFixed(4)}）`);
   await st(() => void window.stage.putAway()); await until(() => window.stage.T === 0); ck(true, '收回封套');
  },
  async play() {
@@ -73,6 +74,24 @@ const PARTS = {
   await page.mouse.click(...c); await st(() => window.stage.warp(4)); ck(near(await hour(), 10.5), '点一下座钟回到现在');
   await ctx.clock.setFixedTime(new Date(2026, 5, 1, 22, 0)); await until(() => window.stage.light.lamp === 1); const night = await mean(); ck(night[1] < noon[1] * 0.7, `到了晚上自己变暗、开灯（${night}）`); await shot('night');
   await page.click('.cluster .ic:last-child'); await page.locator('.vol.day input').fill('7'); ck(near(await hour(), 7), '面板里的时间滑杆'); ck(await st(() => window.stage.r.getContext().getError()) === 0, '没有图形错误');
+ },
+ async shape() {
+  await page.goto(url + '?debug#/album/picks/105024'); page.setDefaultTimeout(25000); await page.waitForSelector('.versions li'); ck((await page.locator('.spec').innerText()).includes('心形'), '版本页写明外形，先展示心形那版'); await shot('album');
+  await page.setViewportSize({ width: 900, height: 520 }); await open(play(105024, p => /heart/i.test(p.t))); await st(() => { const s = window.stage; s.T = s.Tgoal = 2; s.warp(2); });
+  // 心形影子：瓣里染红，同样远的凹口上方不染
+  const c = await st(() => { const s = window.stage, V = s.record.position.constructor, gl = s.r.getContext(), px = new Uint8Array(4), hide = [s.rig.root, s.hifi.root, s.sleeve, s.inner]; hide.forEach(o => { o.visible = false; });
+    const key = s.scene.children.find(o => o.isDirectionalLight && o.castShadow), L = key.position.clone().sub(key.target.position).normalize(); s.record.updateMatrixWorld();
+    const look = (x, z) => { const p = s.record.localToWorld(new V(x, 0, z)); p.addScaledVector(L, -p.y / L.y); const cam = s.cam.clone(); cam.position.set(p.x + 1, 6, p.z + 5); cam.lookAt(p); cam.updateMatrixWorld(); s.stain.follow(s.record, cam, s.light); s.r.render(s.scene, cam); const v = p.project(cam), e = s.r.domElement; gl.readPixels((v.x + 1) / 2 * e.width, (v.y + 1) / 2 * e.height, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return px[0] / px[2]; };
+    const o = { lobe: look(0.66, -0.75), notch: look(0, -1.0) }; hide.forEach(x => { x.visible = true; }); return o; });
+  ck(c.lobe > c.notch * 1.15, `影子是心形的（瓣里红/蓝 ${c.lobe.toFixed(2)}，凹口 ${c.notch.toFixed(2)}）`);
+  await st(() => { const s = window.stage; s.T = s.Tgoal = 3; s.warp(1); s.cueTrack(0); s.warp(8); }); await until(() => window.stage.deck.down); const r = await st(() => window.stage.deck.armR); ck(r < 0.8, `针落在心形里面的圆形声槽上（半径 ${(r * 10).toFixed(1)} 厘米）`); await shot('heart');
+  await open(play(7315, p => /hologram/i.test(p.t))); await st(() => { const s = window.stage; s.T = s.Tgoal = 3; s.warp(1); });
+  // 引带空白环上的最亮、最艳的颜色；换面、转动唱片时要变
+  const ring = () => st(() => { const s = window.stage, V = s.record.position.constructor, gl = s.r.getContext(), px = new Uint8Array(4), e = s.r.domElement; s.record.updateMatrixWorld(); s.stain.follow(s.record, s.cam, s.light); s.r.render(s.scene, s.cam); const o = [];
+    for (let i = 0; i < 240; i++) { const a = i / 240 * Math.PI * 2, v = new V(Math.cos(a) * 0.62, s.record.userData.half, Math.sin(a) * 0.62); s.record.localToWorld(v.setY(v.y * (s.side % 2 ? -1 : 1))).project(s.cam); gl.readPixels((v.x + 1) / 2 * e.width, (v.y + 1) / 2 * e.height, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); o.push(Math.max(px[0], px[1], px[2]) - Math.min(px[0], px[1], px[2])); } return o; });
+  const vivid = l => l.filter(x => x > 40).length, A = vivid(await ring()); await st(() => { const s = window.stage; s.flip = s.flipGoal = Math.PI; s.faceUp(); s.warp(1); }); const B = await ring(); await shot('holo'); await st(() => { window.stage.deck.angle += 0.5; window.stage.warp(0.02); }); const C = await ring();
+  ck(vivid(B) > A + 8, `全息只在 B 面（鲜艳的点 A 面 ${A}、B 面 ${vivid(B)}）`); ck(B.filter((x, i) => Math.abs(x - C[i]) > 25).length > 8, '转动唱片，全息跟着变');
+  await open(play(115927, p => /laser/i.test(p.t))); await st(() => { const s = window.stage; s.T = s.Tgoal = 3; s.flip = s.flipGoal = Math.PI; s.faceUp(); s.warp(1); }); await page.waitForTimeout(600); await shot('laser'); ck(await st(() => window.stage.r.getContext().getError()) === 0, '激光刻纹，没有图形错误');
  },
 };
 const part = process.argv[2];

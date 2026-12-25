@@ -26,7 +26,7 @@ export function Browse() {
     {state === 'idle' && src !== 'picks' && (src !== 'discogs' || saved) && <p className="note">{L('输入专辑或艺人名，按回车搜索。', 'Type an album or artist and press Enter.')}</p>}
     {state === 'done' && !list.length && <p className="note">{L('没有找到。换个写法，或试试另一个来源。', 'Nothing found. Try another spelling or source.')}</p>}
     {!['busy', 'idle', 'done'].includes(state) && <p className="note bad" role="alert">{state}</p>}
-    <ul className="crate">{list.map(a => <li key={a.id}><a href={`#/album/${a.source}/${encodeURIComponent(a.id)}`}><Sleeve a={a} p={a.pressings.find(p => p.look.style !== 'black') ?? a.pressings[0]} /><strong>{a.title}</strong><span>{a.artist}</span></a></li>)}</ul>
+    <ul className="crate">{list.map(a => <li key={a.id}><a href={`#/album/${a.source}/${encodeURIComponent(a.id)}`}><Sleeve a={a} p={a.pressings.find(p => p.id === a.star) ?? a.pressings.find(p => p.look.style !== 'black') ?? a.pressings[0]} /><strong>{a.title}</strong><span>{a.artist}</span></a></li>)}</ul>
     {src === 'picks' && <p className="fine">{import.meta.env.MODE === 'artifact' ? L('版本资料来自 Discogs。这个试玩页不能连外网，所以没有真封面和试听；播放页的“曲目”里可以放自己的音频。', 'Pressing data from Discogs. This preview page cannot reach other sites, so real covers and song previews are missing. You can add your own audio under Tracks in the player.') : L('版本资料来自 Discogs，封面和 30 秒试听来自 Apple Music。', 'Pressing data from Discogs. Covers and 30-second previews from Apple Music.')}</p>}
   </main>;
 }

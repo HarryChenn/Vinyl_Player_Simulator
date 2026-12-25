@@ -1,22 +1,27 @@
 /** 首页精选。master 是 Discogs 专辑号，apple 是 Apple 专辑号（封面和试听用），store 是 Apple 的地区，
- *  alias 是搜索用的别名，plain 表示当年没有画封面（只用试听，不用 Apple 的合辑封面）。
+ *  star 是先展示的版本号（不写就从最早的开始），alias 是搜索用的别名，plain 表示当年没有画封面（只用试听，不用 Apple 的合辑封面）。
  *  改了名单后运行 node tools/fetch-picks.mjs 重新生成 src/catalog/picks.json。 */
 export const LIST = [
   { master: 5460, apple: 268443092, artist: 'Miles Davis', title: 'Kind of Blue', alias: '迈尔斯·戴维斯', genre: '爵士' },
   { master: 24047, apple: 1441164426, artist: 'The Beatles', title: 'Abbey Road', alias: '披头士 甲壳虫', genre: '摇滚' },
   { master: 10362, apple: 1065973699, artist: 'Pink Floyd', title: 'The Dark Side of the Moon', alias: '平克·弗洛伊德 月之暗面', genre: '摇滚' },
+  { master: 105024, apple: 1606064414, artist: 'Bobby Caldwell', title: "What You Won't Do for Love", alias: '鲍比·考德威尔 心形', genre: '灵魂乐', plain: true, star: 545791 },
   { master: 607118, apple: 1442447205, store: 'hk', artist: '鄧麗君', title: '淡淡幽情', alias: '邓丽君 Teresa Teng', genre: '华语流行' },
   { master: 556257, apple: 617154241, artist: 'Daft Punk', title: 'Random Access Memories', alias: '蠢朋克', genre: '电子' },
   { master: 38722, apple: 594061854, artist: 'Fleetwood Mac', title: 'Rumours', alias: '佛利伍麦克', genre: '摇滚' },
+  { master: 7315, apple: 1445876680, artist: 'Rush', title: '2112', alias: '匆促乐队 全息', genre: '摇滚', star: 12403279 },
   { master: 4805, apple: 1476702180, artist: 'Joy Division', title: 'Unknown Pleasures', alias: '快乐分裂', genre: '后朋克' },
   { master: 2831825, apple: 1645937249, artist: 'Taylor Swift', title: 'Midnights', alias: '泰勒·斯威夫特 霉霉', genre: '流行' },
   { master: 85178, apple: 1422655717, artist: 'Stan Getz & João Gilberto', title: 'Getz/Gilberto', genre: '波萨诺瓦' },
+  { master: 2805398, apple: 1626955993, artist: 'Vince Guaraldi', title: "It's the Great Pumpkin, Charlie Brown", alias: '文斯·葛拉迪 史努比 花生漫画 南瓜', genre: '爵士', star: 24450275 },
   { master: 606606, apple: 1591437245, store: 'jp', artist: '竹内まりや', title: 'Variety', alias: 'Mariya Takeuchi 竹内玛利亚 Plastic Love', genre: '城市流行' },
   { master: 13814, apple: 1440783617, artist: 'Nirvana', title: 'Nevermind', alias: '涅槃乐队', genre: '摇滚' },
+  { master: 115927, apple: 1746840073, artist: 'Styx', title: 'Paradise Theatre', alias: '冥河乐队 激光', genre: '摇滚', star: 577786 },
   { master: 8883, apple: 269572838, artist: 'Michael Jackson', title: 'Thriller', alias: '迈克尔·杰克逊', genre: '流行' },
   { master: 4010, apple: 726157248, artist: 'Kraftwerk', title: 'The Man-Machine', alias: '发电站乐队 Die Mensch-Maschine', genre: '电子' },
   { master: 1009524, apple: 1443280730, store: 'hk', artist: '張國榮', title: "Summer Romance '87", alias: '张国荣 Leslie Cheung', genre: '华语流行' },
   { master: 32208, apple: 1468202477, artist: 'John Coltrane', title: 'Blue Train', alias: '约翰·柯川', genre: '爵士' },
+  { master: 85339, apple: 1474887183, artist: 'Gil Mellé', title: 'The Andromeda Strain', alias: 'Gil Melle 吉尔·梅莱 天外来菌 六边形', genre: '电子', star: 669736 },
   { master: 21491, apple: 1097861387, artist: 'Radiohead', title: 'OK Computer', alias: '电台司令', genre: '摇滚' },
   { master: 1561, apple: 1039796877, artist: 'David Bowie', title: 'The Rise and Fall of Ziggy Stardust and the Spiders from Mars', alias: '大卫·鲍伊', genre: '摇滚' },
   { master: 299354, apple: 1078914477, store: 'jp', artist: 'Nujabes', title: 'Modal Soul', genre: '嘻哈' },

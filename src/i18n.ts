@@ -13,7 +13,7 @@ export const L = (zh: string, en: string) => lang === 'zh' ? zh : en;
 const EN: Record<string, string> = {
   爵士: 'Jazz', 摇滚: 'Rock', 华语流行: 'Mandopop & Cantopop', 电子: 'Electronic', 后朋克: 'Post-punk', 流行: 'Pop', 波萨诺瓦: 'Bossa nova', 城市流行: 'City pop', 嘻哈: 'Hip-hop', 迷幻: 'Psychedelic', 灵魂乐: 'Soul',
   直驱: 'Direct drive', 胡桃木: 'Walnut', 玻璃盘: 'Glass', 手提箱: 'Suitcase', 全自动: 'Automatic', 留声机: 'Gramophone',
-  胶色: 'color', 克重: 'weight', 转速: 'speed', 没有这张专辑: 'Album not found', 没有这个版本: 'Pressing not found',
+  胶色: 'color', 外形: 'shape', 克重: 'weight', 转速: 'speed', 没有这张专辑: 'Album not found', 没有这个版本: 'Pressing not found',
 };
 export const tr = (s: string) => lang === 'zh' ? s : EN[s] ?? s;
 mark();

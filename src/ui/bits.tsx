@@ -2,6 +2,7 @@ import type React from 'react';
 import { Heart, Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { Album, Packaging, Pressing, VinylStyle } from '../catalog/types';
+import { DIMS, dimsOf } from '../audio/groove';
 import { drawCover, drawDiscIcon, loadArtFont } from '../scene/art';
 import { getLang, L, setLang, tr } from '../i18n';
 
@@ -13,7 +14,7 @@ export function Cover({ a, size = 480, url }: { a: Album; size?: number; url?: s
 export function DiscIcon({ p, a, size = 56 }: { p: Pressing; a: Album; size?: number }) {
   const ref = useRef<HTMLCanvasElement>(null), look = p.look;
   useEffect(() => { const c = ref.current!, s = size * 2; c.width = c.height = s; c.getContext('2d')!.drawImage(drawDiscIcon(s, p, a), 0, 0); }, [p, look, a, size]);
-  const k = p.size === 12 ? 1 : p.size === 10 ? 0.86 : 0.64; return <span className="disc-icon" style={{ width: size, height: size }}><canvas ref={ref} style={{ width: size * k, height: size * k }} /></span>;
+  const k = Math.max(0.64, dimsOf(p).far / DIMS[12].radius); return <span className={p.shape ? 'disc-icon cut' : 'disc-icon'} style={{ width: size, height: size }}><canvas ref={ref} style={{ width: size * k, height: size * k }} /></span>;
 }
 const STYLE: Record<VinylStyle, [string, string]> = { black: ['黑胶', 'Black'], solid: ['纯色', 'Solid'], translucent: ['半透明', 'Translucent'], clear: ['透明', 'Clear'], marble: ['大理石纹', 'Marble'], splatter: ['泼溅', 'Splatter'], swirl: ['漩涡', 'Swirl'], half: ['双拼', 'Split'], tri: ['三色', 'Tri-color'], colorInColor: ['套色', 'Color in color'], smoke: ['烟雾', 'Smoke'], picture: ['画胶', 'Picture disc'], glow: ['夜光', 'Glow'], galaxy: ['星云', 'Galaxy'] };
 const PACK: Record<Packaging, [string, string]> = { single: ['单封套', 'Single sleeve'], gatefold: ['折门封套', 'Gatefold'], paper: ['开窗纸套', 'Paper sleeve'] };

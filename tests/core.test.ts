@@ -55,7 +55,7 @@ describe('精选目录', () => {
     for (const p of PICKS.flatMap(a => a.pressings)) { expect(p.sides.length % 2).toBe(0); expect(p.sides.length).toBeGreaterThan(0); for (const s of p.sides) { expect(s.tracks.length).toBeGreaterThan(0); for (const t of s.tracks) expect(t.duration, t.title).toBeGreaterThan(5); } }
   });
   it('每面时长放得下，版本够挑，有彩胶、7 寸和 78 转', () => {
-    for (const a of PICKS) { expect(a.pressings.length, a.title).toBeGreaterThan(0); expect(a.apple!.id).toBeGreaterThan(0); for (const p of a.pressings) for (const s of p.sides) expect(s.tracks.reduce((n, t) => n + t.duration, 0), `${a.title} ${p.id} ${s.name}`).toBeLessThan(p.size === 12 ? 2000 : 420); }
+    for (const a of PICKS) { expect(a.pressings.length, a.title).toBeGreaterThan(0); expect(a.apple!.id).toBeGreaterThan(0); for (const p of a.pressings) for (const s of p.sides) expect(s.tracks.reduce((n, t) => n + t.duration, 0), `${a.title} ${p.id} ${s.name}`).toBeLessThan(p.size === 12 ? 2000 : p.rpm === 33 ? 900 : 420); }
     const ps = PICKS.flatMap(a => a.pressings); expect(new Set(ps.map(p => p.look.style)).size).toBeGreaterThan(4); expect(ps.some(p => p.size === 7)).toBe(true); expect(ps.some(p => p.rpm === 78 && p.packaging === 'paper')).toBe(true);
   });
 });
@@ -106,7 +106,7 @@ describe('外部数据转换', () => {
   it('音频文件匹配', () => { expect(matchFiles(['02 beta.mp3', '01 alpha.mp3', '10 x.mp3', '9 y.mp3'], ['Alpha', 'Beta', 'Gamma', 'Delta'])).toEqual([1, 0, 3, 2]); });
 });
 describe('仪式时间轴', () => {
-  const at = (T: number, flip = 0) => ritualPose({ T, flip, gate: 0, yaw: 0, pitch: 0, platter: 1, size: 12, aspect: 1.6 });
+  const at = (T: number, flip = 0) => ritualPose({ T, flip, gate: 0, yaw: 0, pitch: 0, platter: 1, R: 1.508, aspect: 1.6 });
   it('全程连续，不跳变', () => { let q = at(0); for (let T = 0.005; T <= 3; T += 0.005) { const n = at(T); for (const k of ['sleeve', 'inner', 'disc'] as const) { expect(n[k].p.distanceTo(q[k].p), `${k}@${T.toFixed(3)}`).toBeLessThan(0.12); expect(n[k].q.angleTo(q[k].q), `${k}@${T.toFixed(3)}`).toBeLessThan(0.12); } q = n; } });
   it('结束时平放在主轴上，翻面后仍然平', () => { for (const f of [0, Math.PI]) { const d = at(3, f).disc; expect(Math.hypot(d.p.x, d.p.z)).toBeLessThan(1e-6); expect(d.p.y).toBeCloseTo(1.311, 2); } });
   it('抽内袋时唱片一直在袋里', () => { for (const T of [0, 0.4, 0.9]) expect(at(T).disc.p.distanceTo(at(T).inner.p)).toBeLessThan(1e-6); });

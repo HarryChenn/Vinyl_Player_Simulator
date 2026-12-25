@@ -13,6 +13,11 @@ export interface VinylLook {
   text: string;
 }
 
+/** 圆形以外的外形 */
+export type Shape = 'heart' | 'star' | 'square' | 'triangle' | 'hexagon' | 'octagon' | 'nonagon' | 'decagon' | 'saw' | 'pumpkin' | 'egg' | 'flower' | 'cloud' | 'cross';
+/** 盘面上的光学图案。hologram：浮在盘面上的立体图像；laser：激光刻在整个盘面上的彩虹花纹；foil：整面镭射膜；etched：空白面上的蚀刻，没有彩虹。side 是第几面（0 起），资料没写时为空 */
+export interface Holo { kind: 'hologram' | 'laser' | 'foil' | 'etched'; side?: number }
+
 export type DiscSize = 7 | 10 | 12;
 export type Rpm = 33 | 45 | 78;
 export type Packaging = 'single' | 'gatefold' | 'paper';
@@ -43,6 +48,10 @@ export interface Pressing {
   catno: string;
   barcode?: string;
   size: DiscSize;
+  /** 资料写的尺寸不是 7/10/12 寸时，照原样显示 */
+  inch?: string;
+  shape?: Shape;
+  holo?: Holo;
   rpm: Rpm;
   weight: number;
   look: VinylLook;
@@ -77,5 +86,7 @@ export interface Album {
   plain?: boolean;
   apple?: { id: number; store: string };
   link?: string;
+  /** 先展示哪个版本 */
+  star?: string;
   pressings: Pressing[];
 }

@@ -1,5 +1,6 @@
 import type { Album, Pressing, Side, Track } from './types';
 import { parsePackaging, parseRpm, parseSize, parseVinylLook, parseWeight } from './parseVinyl';
+import { parseHolo, parseShape } from './shape';
 
 const API = 'https://musicbrainz.org/ws/2', CAA = 'https://coverartarchive.org';
 /** MusicBrainz 要求每秒不超过一次请求 */
@@ -28,9 +29,9 @@ export async function loadMusicBrainz(id: string): Promise<Album> {
 }
 export function toPressing(r: MbRelease): Pressing | null {
   const media = (r.media ?? []).filter(isVinyl); if (!media.length) return null;
-  const fm = media[0].format ?? '', note = r.disambiguation ?? '', size = parseSize(fm), li = r['label-info']?.[0], assumed: string[] = [], look = parseVinylLook(note), w = parseWeight(note);
-  if (look.style === 'black' && !/black/i.test(note)) assumed.push('胶色'); if (!w) assumed.push('克重'); if (!/\b(33|45|78)\b/.test(note)) assumed.push('转速');
-  return { id: r.id, title: r.title, year: (r.date ?? '').slice(0, 4), country: r.country ?? '', label: li?.label?.name ?? '', catno: li?.['catalog-number'] ?? '', barcode: r.barcode || undefined, size, rpm: /shellac/i.test(fm) ? 78 : parseRpm(note, size), weight: w ?? (size === 7 ? 40 : 140), look: { ...look, text: look.style === 'black' ? 'Black' : look.text }, packaging: parsePackaging(r.packaging ?? ''), inner: 'white', notes: [media.length > 1 ? `${media.length}×LP` : '', note].filter(Boolean).join('，'), sides: media[0].tracks ? toSides(media) : [], assumed };
+  const fm = media[0].format ?? '', note = r.disambiguation ?? '', shape = parseShape(fm, note), holo = parseHolo(note), size = parseSize(fm), li = r['label-info']?.[0], assumed: string[] = [], look = parseVinylLook(note), w = parseWeight(note);
+  if (shape === 'unknown') assumed.push('外形'); if (look.style === 'black' && !/black/i.test(note)) assumed.push('胶色'); if (!w) assumed.push('克重'); if (!/\b(33|45|78)\b/.test(note)) assumed.push('转速');
+  return { id: r.id, title: r.title, year: (r.date ?? '').slice(0, 4), country: r.country ?? '', label: li?.label?.name ?? '', catno: li?.['catalog-number'] ?? '', barcode: r.barcode || undefined, size, rpm: /shellac/i.test(fm) ? 78 : parseRpm(note, size), weight: w ?? (size === 7 ? 40 : 140), look: { ...look, text: look.style === 'black' ? 'Black' : look.text }, ...(shape && shape !== 'unknown' ? { shape } : {}), holo, packaging: parsePackaging(r.packaging ?? ''), inner: 'white', notes: [media.length > 1 ? `${media.length}×LP` : '', note].filter(Boolean).join('，'), sides: media[0].tracks ? toSides(media) : [], assumed };
 }
 /** A1/B2 式编号直接分面；没有字母时按时长对半分 */
 export function toSides(media: MbMedium[]): Side[] {

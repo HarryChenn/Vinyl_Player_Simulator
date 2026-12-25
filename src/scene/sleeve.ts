@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Album, Pressing } from '../catalog/types';
-import { DIMS } from '../audio/groove';
+import { dimsOf } from '../audio/groove';
 import { canvasTex } from './record';
 import { obiCanvas, paperMaps, wearTexture } from './extras';
 import { canvas, drawBack, drawCover, FONT, inkOn, lum, paletteOf } from './art';
@@ -9,12 +9,12 @@ const paper = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandar
 
 /** 封套：右侧开口，正面朝 +z，中心在原点 */
 export function buildSleeve(a: Album, p: Pressing, cover?: CanvasImageSource, back?: CanvasImageSource) {
-  const root = new THREE.Group(), w = DIMS[p.size].radius * 2 + (p.packaging === 'paper' ? 0.06 : 0.13), T = 0.012, gap = 0.021;
+  const root = new THREE.Group(), w = dimsOf(p).far * 2 + (p.packaging === 'paper' ? 0.06 : 0.13), T = 0.012, gap = 0.021;
   const tex = (draw: (g: CanvasRenderingContext2D) => void) => { const [c, g] = canvas(1400); draw(g); return canvasTex(c); };
   const front = tex(g => cover ? g.drawImage(cover, 0, 0, 1400, 1400) : drawCover(g, 1400, a));
   const rear = tex(g => back ? g.drawImage(back, 0, 0, 1400, 1400) : drawBack(g, 1400, a, p));
   const raw = p.packaging === 'paper' ? '#c9ad7d' : '#ece8dd', inner = paper({ color: raw, roughness: 0.9 });
-  const die = p.packaging === 'paper' ? DIMS[p.size].label + 0.05 : 0;
+  const die = p.packaging === 'paper' ? dimsOf(p).label + 0.05 : 0;
   const board = (z: number, outside: THREE.Texture, dir: 1 | -1, insideTex?: THREE.Texture) => {
     const g = new THREE.Group(), s = new THREE.Shape([new THREE.Vector2(-w / 2, -w / 2), new THREE.Vector2(w / 2, -w / 2), new THREE.Vector2(w / 2, w / 2), new THREE.Vector2(-w / 2, w / 2)]);
     if (die) s.holes.push(new THREE.Path().absarc(0, 0, die, 0, Math.PI * 2, true));
@@ -48,12 +48,12 @@ export function buildSleeve(a: Album, p: Pressing, cover?: CanvasImageSource, ba
 }
 
 export function buildInner(p: Pressing, a: Album) {
-  const root = new THREE.Group(), w = DIMS[p.size].radius * 2 + (p.packaging === 'paper' ? 0.02 : 0.06), hole = p.inner !== 'printed', lr = DIMS[p.size].label;
+  const root = new THREE.Group(), w = dimsOf(p).far * 2 + (p.packaging === 'paper' ? 0.02 : 0.06), hole = p.inner !== 'printed', lr = dimsOf(p).label;
   const color = { white: '#f3f1ec', kraft: '#c6a77a', black: '#1b1b1d', printed: '#ffffff' }[p.inner], s = new THREE.Shape();
   const h = w / 2; s.moveTo(-h, -h); s.lineTo(h, -h); s.lineTo(h, h); s.lineTo(-h, h); s.closePath();
   if (hole) s.holes.push(new THREE.Path().absarc(0, 0, lr * 0.98, 0, Math.PI * 2, true));
   const geo = new THREE.ShapeGeometry(s, 48), uv = geo.attributes.uv, ps = geo.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, ps.getX(i) / w + 0.5, ps.getY(i) / w + 0.5);
-  const pm = paperMaps(color, p.id, DIMS[p.size].radius / w); let map = pm.map;
+  const pm = paperMaps(color, p.id, p.shape ? 0 : dimsOf(p).far / w); let map = pm.map;
   if (!hole) { map.dispose(); const [c, g] = canvas(1024); drawCover(g, 1024, a, true); g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(0, 0, 1024, 1024); g.fillStyle = '#1b1b1b'; g.font = `700 40px ${FONT}`; p.sides.flatMap(x => x.tracks).slice(0, 14).forEach((t, i) => g.fillText(t.title, 80, 130 + i * 62)); map = canvasTex(c); }
   for (const z of [-0.0145, 0.0145]) { const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map, bumpMap: pm.bump, bumpScale: 1.6, roughness: 0.86, side: THREE.DoubleSide })); m.position.z = z; m.castShadow = m.receiveShadow = true; root.add(m); }
   const sp = new THREE.Mesh(new THREE.PlaneGeometry(0.029, w), new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide })); sp.rotation.y = Math.PI / 2; sp.position.x = -h; root.add(sp); root.userData = { w }; return root;

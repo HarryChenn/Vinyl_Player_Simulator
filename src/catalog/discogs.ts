@@ -1,6 +1,7 @@
 import type { Album, Pressing, Side } from './types';
 import { getJson } from './musicbrainz';
-import { parsePackaging, parseRpm, parseSize, parseVinylLook, parseWeight } from './parseVinyl';
+import { holoNotes, parseHolo, parseShape } from './shape';
+import { parseInch, parsePackaging, parseRpm, parseSize, parseVinylLook, parseWeight } from './parseVinyl';
 
 const API = 'https://api.discogs.com', KEY = 'discogs-token';
 export const discogsToken = { get: () => localStorage.getItem(KEY) ?? '', set: (t: string) => t ? localStorage.setItem(KEY, t.trim()) : localStorage.removeItem(KEY) };
@@ -25,12 +26,12 @@ export async function loadDiscogs(id: string): Promise<Album> {
 const bareName = (s: string) => s.replace(/ \(\d+\)$/, '');
 export const withQty = (q: number, s?: string) => [q > 1 ? `${q} ×` : '', s].filter(Boolean).join(' ');
 /** 一个版本的格式：全部文字、专写胶色工艺的那段、张数 */
-export function readFormats(all: Fmt[]) { const fs = all.filter(x => /vinyl|shellac/i.test(x.name)), text = [...new Set(fs.map(x => x.text?.trim()).filter(Boolean))].join(', '); const discs = fs.flatMap(x => Array<string>(Number(x.qty) || 1).fill(x.text?.trim() ?? '')); return { text, discs: new Set(discs.filter(Boolean)).size > 1 ? discs : undefined, full: [...new Set([text, ...fs.flatMap(x => x.descriptions ?? []), ...fs.filter(x => x.name === 'Shellac').map(x => x.name)].filter(Boolean))].join(', '), qty: fs.reduce((n, x) => n + (Number(x.qty) || 1), 0) }; }
+export function readFormats(all: Fmt[]) { const fs = all.filter(x => /vinyl|shellac/i.test(x.name)), text = [...new Set(fs.map(x => x.text?.trim()).filter(Boolean))].join(', '); const discs = fs.flatMap(x => Array<string>(Number(x.qty) || 1).fill(x.text?.trim() ?? '')); return { text, discs: new Set(discs.filter(Boolean)).size > 1 ? discs : undefined, full: [...new Set([text, ...fs.flatMap(x => x.descriptions ?? []).map((d, _, l) => { const n = l.filter(e => e === 'Shape').length; return d === 'Shape' && n < fs.length ? `Shape (${n} of ${fs.length})` : d; }), ...fs.filter(x => x.name === 'Shellac').map(x => x.name)].filter(Boolean))].join(', '), qty: fs.reduce((n, x) => n + (Number(x.qty) || 1), 0) }; }
 type Base = Pick<Pressing, 'id' | 'title' | 'year' | 'country' | 'label' | 'catno'>;
 /** f 是完整格式文字；detail 是版本详情里专写胶色和工艺的那一段；discs 是每张碟各自的说明 */
 export function fromFormat(b: Base, f: string, detail?: string, discs?: string[]): Pressing {
-  const size = parseSize(f), w = parseWeight(f), old = /shellac/i.test(f), words = colorWords(detail ?? f), look = parseVinylLook(words), rpm = old ? 78 : parseRpm(f, size), each = discs?.map(colorWords);
-  return { ...b, size, rpm, weight: w ?? (old ? 200 : size === 7 ? 40 : 140), look: words ? look : { ...look, text: 'Black' }, ...(each && new Set(each).size > 1 && each.every(Boolean) ? { looks: each.map(parseVinylLook) } : {}), packaging: old ? 'paper' : parsePackaging(f), inner: old ? 'kraft' : 'white', ...(size === 7 && rpm === 45 && BIG_HOLE.test(b.country) ? { largeHole: true } : {}), notes: f, sides: [], assumed: [old || words ? '' : '胶色', w || old || size === 7 ? '' : '克重'].filter(Boolean) };
+  const size = parseSize(f), w = parseWeight(f), old = /shellac/i.test(f), shape = parseShape(f), holo = parseHolo(f), words = colorWords(detail ?? f), look = parseVinylLook(words), rpm = old ? 78 : parseRpm(f, size), each = discs?.map(colorWords);
+  return { ...b, size, rpm, weight: w ?? (old ? 200 : size === 7 ? 40 : 140), look: words ? look : { ...look, text: 'Black' }, ...(each && new Set(each).size > 1 && each.every(Boolean) ? { looks: each.map(parseVinylLook) } : {}), packaging: old ? 'paper' : parsePackaging(f), inner: old ? 'kraft' : 'white', ...(size === 7 && rpm === 45 && BIG_HOLE.test(b.country) && !shape ? { largeHole: true } : {}), inch: parseInch(f), ...(shape && shape !== 'unknown' ? { shape } : {}), holo, notes: f, sides: [], assumed: [shape === 'unknown' ? '外形' : '', old || words ? '' : '胶色', w || old || size === 7 ? '' : '克重'].filter(Boolean) };
 }
 /** 从格式文字里留下真正说胶色和工艺的几段 */
 const colorWords = (t: string) => t.split(',').map(x => x.trim()).filter(x => x && !NOT_COLOR.test(x) && !NOT_DISC.test(x) && (/black/i.test(x) || parseVinylLook(x).style !== 'black')).join(', ');
@@ -48,7 +49,22 @@ export function discogsSides(list: Release['tracklist']): Side[] {
   const m = new Map<string, Side>(); for (const t of flat) { const k = sideOf(t.position) ?? (lettered ? undefined : 'A'); if (!k) continue; if (!m.has(k)) m.set(k, { name: k, tracks: [] }); m.get(k)!.tracks.push({ id: `${t.position}-${t.title}`, title: t.title, duration: sec(t.duration), ...(t.duration ? {} : { assumed: true }) }); }
   const out = [...m.values()]; if (out.length % 2) out.push({ name: String.fromCharCode(65 + out.length), tracks: [] }); return out;
 }
+/** 格式里只写“红”，备注写明“透明红胶”的，按备注 */
+export function seeNotes(l: Pressing['look'], notes = ''): string | undefined {
+  if (l.style !== 'solid') return undefined; const m = /\b(clear|transparent|translucent)[ -](\w+)[ -](coloured |colored )?vinyl|\b(\w+) (transparent|translucent|clear) vinyl/i.exec(notes)?.[0], x = m && parseVinylLook(m); return x && x.style === 'translucent' && x.colors[0] === l.colors[0] ? m : undefined;
+}
+export const withNotes = (p: Pressing, see?: string): Pressing => see ? { ...p, look: { ...parseVinylLook(see), text: p.look.text } } : p;
+/** 盘面图案：格式文字说有什么，备注说在哪一面；有整面空白又写了 Etched 的，是蚀刻 */
+export function findHolo(p: Pressing, sides: Side[], notes = ''): Pressing['holo'] {
+  const blank = sides.findIndex(s => !s.tracks.length), f = parseHolo(p.notes ?? '', blank >= 0), n = f?.kind === 'foil' || f?.kind === 'etched' ? undefined : holoNotes(notes); if (!f && !n) return undefined;
+  const side = n?.side ?? (f?.kind === 'foil' ? undefined : blank >= 0 ? blank : undefined), kind = f?.kind ?? n!.kind; return { kind, ...(side !== undefined && side < sides.length ? { side } : {}) };
+}
+/** 没登记时长的曲目先按 3 分半估；一面装不下时，把剩下的时间平分给它们 */
+export function fitSides(sides: Side[], size: Pressing['size']): Side[] {
+  const room = { 12: 1320, 10: 840, 7: 330 }[size];
+  return sides.map(s => { const u = s.tracks.filter(t => t.assumed).length, known = s.tracks.reduce((n, t) => n + (t.assumed ? 0 : t.duration), 0), d = u ? Math.max(30, Math.min(210, Math.round((room - known) / u))) : 210; return d === 210 ? s : { ...s, tracks: s.tracks.map(t => t.assumed ? { ...t, duration: d } : t) }; });
+}
 export async function fillDiscogs(p: Pressing): Promise<Pressing> {
   if (p.sides.length) return p; const r = await get<Release>(`/releases/${p.id}`), { full, text, qty, discs } = readFormats(r.formats ?? []), x = full ? fromFormat(p, full, text, discs) : p;
-  return { ...x, notes: withQty(qty, x.notes), sides: discogsSides(r.tracklist), barcode: r.identifiers?.find(i => i.type === 'Barcode')?.value, coverUrl: r.images?.[0]?.uri, backUrl: r.images?.[1]?.uri };
+  const sides = fitSides(discogsSides(r.tracklist), x.size); return { ...withNotes(x, seeNotes(x.look, r.notes)), holo: findHolo(x, sides, r.notes), notes: withQty(qty, x.notes), sides, barcode: r.identifiers?.find(i => i.type === 'Barcode')?.value, coverUrl: r.images?.[0]?.uri, backUrl: r.images?.[1]?.uri };
 }

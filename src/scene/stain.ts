@@ -7,15 +7,16 @@ import type { Light } from './day';
  * 窗格和灯罩——白天的窗影、晚上灯下的光圈，边缘是柔的。
  */
 export class Stain {
-  private u = { stainMap: { value: null as THREE.Texture | null }, stainC: { value: new THREE.Vector3() }, stainN: { value: new THREE.Vector3() }, stainX: { value: new THREE.Vector3() }, stainZ: { value: new THREE.Vector3() }, stainR: { value: new THREE.Vector2() },
+  private round = Object.assign(new THREE.DataTexture(new Uint8Array([255]), 1, 1, THREE.RedFormat), { needsUpdate: true });
+  private u = { stainEdge: { value: this.round as THREE.Texture }, stainMap: { value: null as THREE.Texture | null }, stainC: { value: new THREE.Vector3() }, stainN: { value: new THREE.Vector3() }, stainX: { value: new THREE.Vector3() }, stainZ: { value: new THREE.Vector3() }, stainR: { value: new THREE.Vector2() },
     paneO: { value: new THREE.Vector3() }, paneU: { value: new THREE.Vector3() }, paneV: { value: new THREE.Vector3() }, paneK: { value: new THREE.Vector3() } };
   private static HEAD = `#include <common>
-    uniform sampler2D stainMap; uniform vec3 stainC, stainN, stainX, stainZ; uniform vec2 stainR; uniform vec3 paneO, paneU, paneV, paneK;
+    uniform sampler2D stainMap, stainEdge; uniform vec3 stainC, stainN, stainX, stainZ; uniform vec2 stainR; uniform vec3 paneO, paneU, paneV, paneK;
     vec3 stain(vec3 P, vec3 L) {
-      float R = stainR.x, nl = dot(L, stainN); if (stainR.y < .5 || abs(nl) < .02) return vec3(1.);
+      float F = stainR.x, nl = dot(L, stainN); if (stainR.y < .5 || abs(nl) < .02) return vec3(1.);
       float t = dot(stainC - P, stainN) / nl; if (t < .004) return vec3(1.);
-      vec3 h = P + L * t - stainC; float r = length(h), soft = .004 + t * .025, k = 1. - smoothstep(R - soft, R + soft, r); if (k <= 0.) return vec3(1.);
-      vec4 c = textureLod(stainMap, .5 + .5 * vec2(dot(h, stainX), -dot(h, stainZ)) / R, max(0., log2(soft / R * 300.)));
+      vec3 h = P + L * t - stainC; vec2 q = vec2(dot(h, stainX), -dot(h, stainZ)); float r = length(h), R = F * textureLod(stainEdge, vec2(atan(q.y, q.x) / 6.2831853, .5), 0.).r, soft = .004 + t * .025, k = 1. - smoothstep(R - soft, R + soft, r); if (k <= 0.) return vec3(1.);
+      vec4 c = textureLod(stainMap, .5 + .5 * q / F, max(0., log2(soft / F * 300.)));
       vec3 d = pow(c.rgb, vec3(1. / 2.2)); float m = max(d.r, max(d.g, d.b)); d = mix(d, d / max(m, .01) * .96, .65 * smoothstep(.1, .4, m));
       // 直射光比环境光强得多，胶的本色几乎全透过来；烟黑色的胶照旧暗
       d = pow(d, vec3(2.2)); d *= mix(1., .92 / max(max(d.r, max(d.g, d.b)), .01), .8 * smoothstep(.1, .4, m));
@@ -38,8 +39,8 @@ export class Stain {
   follow(record: THREE.Object3D | undefined, cam: THREE.Camera, l: Light) {
     const u = this.u; cam.updateMatrixWorld(); const v = cam.matrixWorldInverse; u.paneO.value.set(0.3, 1, 0).applyMatrix4(v); u.paneK.value.set(l.pane, l.drift, l.lamp);
     u.paneU.value.set(0, 1, 0).cross(l.dir).normalize(); u.paneV.value.copy(l.dir).cross(u.paneU.value).transformDirection(v); u.paneU.value.transformDirection(v);
-    const d = (record?.visible ? record.userData.film : undefined) as { map: THREE.Texture; R: number } | undefined; u.stainR.value.set(d?.R ?? 1, d ? 1 : 0); if (!d || !record) return;
-    record.updateMatrixWorld(); u.stainMap.value = d.map; u.stainC.value.setFromMatrixPosition(record.matrixWorld).applyMatrix4(v);
+    const d = (record?.visible ? record.userData.film : undefined) as { map: THREE.Texture; R: number; edge?: THREE.Texture } | undefined; u.stainR.value.set(d?.R ?? 1, d ? 1 : 0); if (!d || !record) return;
+    record.updateMatrixWorld(); u.stainMap.value = d.map; u.stainEdge.value = d.edge ?? this.round; u.stainC.value.setFromMatrixPosition(record.matrixWorld).applyMatrix4(v);
     [u.stainX, u.stainN, u.stainZ].forEach((a, i) => a.value.setFromMatrixColumn(record.matrixWorld, i).transformDirection(v));
   }
 }

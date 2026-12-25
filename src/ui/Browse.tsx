@@ -18,15 +18,15 @@ const asked = new Set<string>();
 const memo = { tab: 'all' as typeof TABS[number], q: '', dec: '', n: STEP, pk: [] as Album[], more: [] as Album[] };
 export function Browse() {
   useLang();
-  const all = useAll(), [tab, setTab] = useState(memo.tab), [q, setQ] = useState(memo.q), [dec, setDec] = useState(memo.dec), [n, setN] = useState(memo.n), [pk, setPk] = useState(memo.pk), [more, setMore] = useState(memo.more), [net, setNet] = useState(''), [tok, setTok] = useState(!!discogsToken.get()), run = useRef(0), end = useRef<HTMLDivElement>(null);
+  const all = useAll(), [tab, setTab] = useState(memo.tab), [q, setQ] = useState(memo.q), [dec, setDec] = useState(memo.dec), [n, setN] = useState(memo.n), [pk, setPk] = useState(memo.pk), [more, setMore] = useState(memo.more), [net, setNet] = useState(''), [tok, setTok] = useState(!!discogsToken.get()), run = useRef(0), timer = useRef(0), end = useRef<HTMLDivElement>(null);
   Object.assign(memo, { tab, q, dec, n, pk, more });
   useEffect(() => { void loadAll(); let on = true; void picks().then(l => { if (on) setPk(l); void loadCovers(l).then(() => { if (on) setPk([...l]); }); }); return () => { on = false; }; }, []);
   useLayoutEffect(() => { if (place.y) scrollTo(0, place.y); }, []);
   const text = q.trim();
   // 目录里有的马上出来；停下来不打字了，再到数据库里找目录以外的
-  const online = async () => { const id = ++run.current; if (text.length < 2 && !/[^\x00-\x7f]/.test(text)) return; setNet('busy'); try { const r = await searchOnline(text); if (id === run.current) { setMore(r); setNet(''); } } catch (e) { if (id === run.current) setNet(errText(e)); } };
+  const online = async () => { clearTimeout(timer.current); const id = ++run.current; if (text.length < 2 && !/[^\x00-\x7f]/.test(text)) return; setNet('busy'); try { const r = await searchOnline(text); if (id === run.current) { setMore(r); setNet(''); } } catch (e) { if (id === run.current) setNet(errText(e)); } };
   const first = useRef(true);
-  useEffect(() => { if (first.current) { first.current = false; if (!text || memo.more.length) return; } run.current++; setMore([]); setNet(''); if (!text) return; const t = setTimeout(() => void online(), 800); return () => clearTimeout(t); }, [text, tok]);
+  useEffect(() => { if (first.current) { first.current = false; if (!text || memo.more.length) return; } run.current++; setMore([]); setNet(''); if (!text) return; timer.current = window.setTimeout(() => void online(), 800); return () => clearTimeout(timer.current); }, [text, tok]);
   const list = useMemo(() => {
     const mine = new Map(pk.map(a => [a.id, a])), rest = (l: Album[]) => l.filter(a => !mine.has(a.id)); let l: Album[];
     if (text) { const a = pk.filter(x => matchPick(x, text)), b = rest(find(all.list, text)), ids = new Set([...a, ...b].flatMap(x => [x.id, x.mb])); l = [...a, ...b, ...more.filter(x => !ids.has(x.id) && !ids.has(x.mb) && !mine.has(x.id))]; }

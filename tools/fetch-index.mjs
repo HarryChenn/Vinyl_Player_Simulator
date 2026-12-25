@@ -28,7 +28,7 @@ const t2s = JSON.parse(readFileSync('src/catalog/t2s.json', 'utf8')), T2S = new 
 const fold = s => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\x00-\x7f]/gu, c => T2S.get(c) ?? c).replace(/['’]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const split = r => { const i = r.title.indexOf(' - '); return { title: r.title.slice(i + 3).trim(), artist: bare(r.title.slice(0, i)) }; }, lost = new Map();
 for (const r of list) if (!mb.has(r.id)) { const { artist } = split(r); if (!/^(Various|Unknown Artist|No Artist)/.test(artist)) lost.set(artist, [...lost.get(artist) ?? [], r]); }
-const asia = l => l.some(r => r.flag & (ZH | JA)), who = [...lost].filter(([, l]) => asia(l) || l.length > 3).sort((a, b) => asia(b[1]) - asia(a[1]) || b[1].length - a[1].length).slice(0, Number(process.env.ARTISTS ?? 1500)), total = who.length;
+const asia = l => l.some(r => r.flag & (ZH | JA)), who = [...lost].filter(([, l]) => asia(l) || l.length > 3).sort((a, b) => asia(b[1]) - asia(a[1]) || b[1].length - a[1].length).slice(0, Number(process.env.ARTISTS ?? 200)), total = who.length;
 await Promise.all(Array.from({ length: 4 }, async () => { for (let x; (x = who.shift());) {
   const [artist, l] = x, q = artist.split(' = ').map(a => `artist:"${a.replace(/["\\]/g, ' ')}"`).join(' OR '), key = 'ar-' + Buffer.from(artist).toString('base64url').slice(0, 120);
   const gs = await get(key, 'https://musicbrainz.org/ws/2/release-group?limit=100&fmt=json&query=' + encodeURIComponent(q), mbz, H, j => (j['release-groups'] ?? []).map(g => [g.id, g.title, g['first-release-date']?.slice(0, 4) ?? '', g['primary-type'] ?? ''])).catch(() => []);

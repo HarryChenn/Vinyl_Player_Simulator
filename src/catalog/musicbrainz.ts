@@ -7,7 +7,7 @@ const API = 'https://musicbrainz.org/ws/2', CAA = 'https://coverartarchive.org';
 /** 每家数据库排一条队，每秒不超过一次请求；MusicBrainz 忙的时候会随机回 503，隔一秒多再问就好 */
 const queues = new Map<string, Promise<unknown>>();
 export function getJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const host = new URL(url).host, run = (queues.get(host) ?? Promise.resolve()).then(async () => { let r = await fetch(url, init); for (let n = 0; n < 6 && (r.status === 503 || r.status === 429); n++) { await new Promise(ok => setTimeout(ok, r.status === 429 ? 3000 * (n + 1) : 1050 + 350 * n)); r = await fetch(url, init); } if (!r.ok) throw new Error(`HTTP ${r.status}`); return await r.json() as T; });
+  const host = new URL(url).host, run = (queues.get(host) ?? Promise.resolve()).then(async () => { let r = await fetch(url, init).catch(() => new Promise(ok => setTimeout(ok, 1100)).then(() => fetch(url, init))); for (let n = 0; n < 6 && (r.status === 503 || r.status === 429); n++) { await new Promise(ok => setTimeout(ok, r.status === 429 ? 3000 * (n + 1) : 1050 + 350 * n)); r = await fetch(url, init); } if (!r.ok) throw new Error(`HTTP ${r.status}`); return await r.json() as T; });
   queues.set(host, run.catch(() => {}).then(() => new Promise(ok => setTimeout(ok, 1050)))); return run;
 }
 interface Credit { name: string; joinphrase?: string }

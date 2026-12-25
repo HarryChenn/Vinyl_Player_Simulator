@@ -1,3 +1,4 @@
+declare const process: { env: Record<string, string | undefined> };
 import { describe, expect, it } from 'vitest';
 import { fillMusicBrainz, loadMusicBrainz, searchMusicBrainz } from '../src/catalog/musicbrainz';
 // 联网检查，平时跳过：LIVE=1 NODE_USE_ENV_PROXY=1 npx vitest run tests/live.test.ts

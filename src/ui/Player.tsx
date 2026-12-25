@@ -1,10 +1,11 @@
+import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ExternalLink, Library, Lightbulb, ListMusic, Play, Plus, RotateCw, Square, SwitchCamera, Turntable, Volume2, X } from 'lucide-react';
 import { getAlbum, getPressing, type Source } from '../catalog';
 import type { Album, Pressing } from '../catalog/types';
 import { loadCovers, loadPreviews, untitled } from '../catalog/apple';
 import { picks } from '../catalog/picks';
-import { matchFiles, restoreAudio, saveAudio } from '../catalog/localAudio';
+import { audioOnly, filesIn, lengthOf, listFrom, planFiles, restoreAudio, saveAudio, saveList, saveLong, spread } from '../catalog/localAudio';
 import { fetchFull } from '../catalog/old';
 import { addRecent, readShelf } from '../catalog/shelf';
 import { fmt } from '../audio/groove';
@@ -34,7 +35,7 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
   useEffect(() => {
     if (!st) return; let on = true; const x = st, quit = new AbortController(); setPart(0); setErr(''); setStore(''); setMsg(''); setReady(false); setSeek(false); setLost(false);
     (async () => {
-      const get = async () => { const al = await getAlbum(src, id, again > 0); return [al, await getPressing(al, pid)] as const; }, [[al, pr]] = await Promise.all([get(), x.away()]); if (!on) return; const art = al.source === 'picks' ? Promise.race([picks().then(loadCovers), new Promise(r => setTimeout(r, 3500))]) : null; await restoreAudio(`${src}/${id}`, pr).catch(() => {}); await art; if (!on) return; setA(al); setP(pr); setReady(false); addRecent(al, pr); setSeek(true);
+      const get = async () => { const al = await getAlbum(src, id, again > 0); return [al, await getPressing(al, pid)] as const; }, [[al, pr]] = await Promise.all([get(), x.away()]); if (!on) return; const art = al.source === 'picks' ? Promise.race([picks().then(loadCovers), new Promise(r => setTimeout(r, 3500))]) : null; await restoreAudio(`${src}/${id}`, pr, untitled(pr)).catch(() => {}); await art; if (!on) return; setA(al); setP(pr); setReady(false); addRecent(al, pr); setSeek(true);
       if (al.source === 'archive') {
         x.coming = true; const full = (async () => { for (const [i, sd] of pr.sides.entries()) for (const [j, t] of sd.tracks.entries()) if (t.full && !t.audioUrl) { setPart(0); const u = await fetchFull(t, k => { if (on) setPart(k); }, quit.signal); if (!on) return; x.setTrackAudio(i, j, u); } })().then(() => true, () => false);
         await x.load(al, pr); if (!on) return; setS(x.state()); setReady(true); const ok = await full; if (!on) return; x.coming = false; setSeek(false); setLost(!ok); return;
@@ -56,20 +57,27 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
   }, [st, panel, p, ready]);
   const apply = (x: Stage, pr: Pressing, r: { urls: (string | undefined)[]; link?: string }) => { let k = 0, n = 0; pr.sides.forEach((sd, i) => sd.tracks.forEach((t, j) => { const u = r.urls[k++]; if (u && !t.audioUrl) { x.setTrackAudio(i, j, u); n++; } })); if (r.link) setStore(r.link); return n; };
   const flash = (m: string) => { setMsg(m); setTimeout(() => setMsg(''), 4000); };
-  const add = async (files: FileList | null) => {
-    if (!files?.length || !p || !st) return; const all = p.sides.flatMap((x, i) => x.tracks.map((t, j) => ({ i, j, title: t.title }))), m = matchFiles([...files].map(f => f.name), all.map(x => x.title)); let n = 0;
-    for (const [k, x] of all.entries()) { const f = files[m[k]]; if (!f) continue; st.setTrackAudio(x.i, x.j, URL.createObjectURL(f)); void saveAudio(`${src}/${id}`, x.i, x.j, f).catch(() => {}); n++; } flash(L(`已配上 ${n} 首`, `Matched ${n} ${n === 1 ? 'track' : 'tracks'}`));
+  const add = async (files: File[]) => {
+    if (!files.length || !p || !st) return; const key = `${src}/${id}`, say = (m: string) => { flash(m); st.say(m); }; setMsg(L('正在读文件…', 'Reading files…'));
+    const names = files.map(f => f.name), lens = await Promise.all(files.map(lengthOf));
+    if (untitled(p) && files.length > p.sides.length) { const { sides, order } = listFrom(names, lens, Math.ceil(p.sides.length / 2)); let k = 0; try { await saveList(key, sides); for (const [i, x] of sides.entries()) for (const j of x.tracks.keys()) await saveAudio(key, i, j, files[order[k++]]); setAgain(n => n + 1); setPanel(''); } catch { say(L('这台设备存不下这些文件', 'These files could not be stored on this device')); } return; }
+    const { long, songs } = planFiles(names, lens, p.sides), by = new Map<number, typeof long>(); for (const l of long) by.set(l.file, [...by.get(l.file) ?? [], l]);
+    for (const [f, l] of by) { const url = URL.createObjectURL(files[f]); for (const x of l) { spread(p.sides[x.side], url, x.from, x.dur); st.relay(x.side); } void saveLong(key, files[f], l, p.sides).catch(() => {}); }
+    for (const x of songs) { st.setTrackAudio(x.side, x.track, URL.createObjectURL(files[x.file])); void saveAudio(key, x.side, x.track, files[x.file]).catch(() => {}); }
+    const n = songs.length, m = long.length; say([m && L(`配上 ${m} 整面`, `${m} full ${m === 1 ? 'side' : 'sides'} matched`), n && L(`配上 ${n} 首`, `${n} ${n === 1 ? 'track' : 'tracks'} matched`)].filter(Boolean).join(L('，', ', ')) || L('没有配上', 'Nothing matched')); setStore('');
   };
+  // 文件、文件夹直接拖到唱机上
+  const [over, setOver] = useState(false), drop = { onDragOver: (e: React.DragEvent) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true); } }, onDragLeave: (e: React.DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }, onDrop: (e: React.DragEvent) => { if (!e.dataTransfer.types.includes('Files')) return; e.preventDefault(); setOver(false); void filesIn(e.dataTransfer).then(l => { if (l.length) void add(l); else st?.say(L('没有认出音频文件', 'No audio files found')); }); } };
   const previews = async () => {
     if (!a || !p || !st || seek) return; if (untitled(p)) return setAgain(x => x + 1); setMsg(L('正在找试听…', 'Looking for previews…')); setLost(false);
     try { const n = apply(st, p, await loadPreviews(a, p)); flash(n ? L(`找到 ${n} 首，每首约 30 秒`, `Found ${n}, about 30 seconds each`) : L('没有找到对得上的试听', 'No matching previews')); } catch { flash(L('连不上 Apple 的试听服务，稍后再试。', 'Could not reach Apple previews. Try again later.')); }
   };
   const T = s?.T ?? 0, onDeck = T >= 3, side = p?.sides[s?.sideIndex ?? 0], sound = side?.tracks.some(t => t.audioUrl), old = src === 'archive', track = onDeck && s && s.spot.track >= 0 && s.down ? side?.tracks[s.spot.track] : undefined, running = !!s && (s.auto || (onDeck && (s.motor || !s.atRest)));
-  const note = !s || !p ? '' : s.message || (onDeck && !s.table.speeds.includes(p.rpm) ? L(`这台唱机放不了 ${spinText(p.rpm)}的唱片`, `This turntable cannot play ${spinText(p.rpm)} records`) : s.down && s.speed !== p.rpm ? L(`唱片是 ${spinText(p.rpm)}，现在是 ${spinText(s.speed)}`, `This record is ${spinText(p.rpm)}, playing at ${spinText(s.speed)}`) : (s.down || onDeck && s.auto && s.motor) && !sound && seek ? old ? L(`正在取整首录音… ${Math.floor(part * 100)}%`, `Loading the full recording… ${Math.floor(part * 100)}%`) : L('正在取试听…', 'Loading previews…') : s.down && !sound ? old ? L('录音没有取到，Internet Archive 没有回应。在曲目里点“再取一次”', 'The recording did not load; the Internet Archive did not respond. Tap “Try again” under Tracks') : untitled(p) ? L('没查到这张的曲目，配不上试听，现在只有底噪', 'No track list found, so no previews. Only surface noise for now') : lost ? L('Apple 的试听服务没有回应，稍后在曲目里点“30 秒试听”', 'Apple previews did not respond. Try “30-second previews” under Tracks later') : L('这一面还没有音频，现在只有底噪', 'No audio on this side yet, only surface noise') : '');
+  const note = !s || !p ? '' : s.message || (onDeck && !s.table.speeds.includes(p.rpm) ? L(`这台唱机放不了 ${spinText(p.rpm)}的唱片`, `This turntable cannot play ${spinText(p.rpm)} records`) : s.down && s.speed !== p.rpm ? L(`唱片是 ${spinText(p.rpm)}，现在是 ${spinText(s.speed)}`, `This record is ${spinText(p.rpm)}, playing at ${spinText(s.speed)}`) : (s.down || onDeck && s.auto && s.motor) && !sound && seek ? old ? L(`正在取整首录音… ${Math.floor(part * 100)}%`, `Loading the full recording… ${Math.floor(part * 100)}%`) : L('正在取试听…', 'Loading previews…') : s.down && !sound ? old ? L('录音没有取到，Internet Archive 没有回应。在曲目里点“再取一次”', 'The recording did not load; the Internet Archive did not respond. Tap “Try again” under Tracks') : untitled(p) ? L('没查到这张的曲目，配不上试听。把自己的音频拖到唱机上就能放', 'No track list found, so no previews. Drop your own audio files on the turntable to play them') : lost ? L('Apple 的试听服务没有回应，稍后在曲目里点“30 秒试听”', 'Apple previews did not respond. Try “30-second previews” under Tracks later') : L('Apple Music 上没有这一面的试听。把自己的音频拖到唱机上就能放', 'Apple Music has no previews for this side. Drop your own audio files on the turntable to play them') : '');
   const view = s?.view ?? 'auto', toggle = (k: 'tracks' | 'table' | 'crate') => setPanel(panel === k ? '' : k);
   // 画面上看得到的进展，念给用读屏的人
   const at = Math.floor(T + 0.001), up = side && L(`${side.name} 面`, `side ${side.name}`), say = !ready || !s ? '' : track ? L(`正在播放 ${side!.name}${s.spot.track + 1} ${track.title}`, `Playing ${side!.name}${s.spot.track + 1}, ${track.title}`) : onDeck ? L(`唱片在唱盘上，${up}朝上${s.motor ? '，唱盘在转' : ''}`, `The record is on the platter, ${up} up${s.motor ? ', spinning' : ''}`) : at === 2 ? L(`唱片拿出来了，${up}朝前`, `The record is out, ${up} facing you`) : at === 1 ? L('内袋拿出来了', 'The inner sleeve is out') : L('封套拿在手里', 'You are holding the sleeve');
-  return <div role="main" className={s?.dark ? 'player dark' : 'player'} data-t={T.toFixed(2)} data-zone={s?.spot.zone}><div className="gl" ref={host} />
+  return <div role="main" className={s?.dark ? 'player dark' : 'player'} data-t={T.toFixed(2)} data-zone={s?.spot.zone} {...drop}><div className="gl" ref={host} />
     {st && ready && <Overlay st={st} p={p!} onShelf={() => setPanel('crate')} />}
     <header role="group" aria-label={L('唱机页工具', 'Player tools')} className="top"><a className="ic" href={`#/album/${src}/${encodeURIComponent(id)}/${encodeURIComponent(pid)}`} aria-label={L('返回', 'Back')} title={L('返回', 'Back')}><ChevronLeft /></a>
       <div className="cluster">
@@ -89,8 +97,8 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
       {panel === 'table' ? <ul className="decks">{TURNTABLES.map(t => <li key={t.id}><button aria-pressed={s.table.id === t.id} onClick={() => st!.setTurntable(t.id)}><img src={THUMB[`./tt/${t.id}.webp`]} alt="" width="320" height="220" /><span>{tr(t.name)}</span></button></li>)}</ul> : <>
         <Songs p={p} s={s} play={(i, j) => void st!.playAt(i, j)} />
         <label className="vol"><Volume2 aria-label={L('音量', 'Volume')} /><input type="range" min="0" max="1" step="0.01" value={s.volume} onChange={e => st!.setVolume(+e.target.value)} /></label>
-        <div className="own"><label><Plus />{L('用自己的音频', 'Use your own audio')}<input type="file" accept="audio/*" multiple onChange={e => { void add(e.target.files); e.target.value = ''; }} /></label>{old ? lost && <button onClick={() => setAgain(n => n + 1)}><RotateCw />{L('再取一次', 'Try again')}</button> : !store && <button onClick={() => void previews()}><Play />{L('30 秒试听', '30-second previews')}</button>}</div>
-        <p role="status">{msg || L('按曲名配对，文件只留在这台设备上。', 'Matched by track name. Files stay on this device.')}</p>
+        <div className="own"><label><Plus />{L('用自己的音频', 'Use your own audio')}<input type="file" accept="audio/*" multiple onChange={e => { void add(audioOnly([...e.target.files ?? []])); e.target.value = ''; }} /></label>{old ? lost && <button onClick={() => setAgain(n => n + 1)}><RotateCw />{L('再取一次', 'Try again')}</button> : !store && <button onClick={() => void previews()}><Play />{L('30 秒试听', '30-second previews')}</button>}</div>
+        <p role="status">{msg || L('一首一个文件，或整面一个文件都行，也可以直接拖到唱机上。文件只留在这台设备上。', 'One file per track or per side. You can also drop them on the turntable. Files stay on this device.')}</p>
         {old && <a className="store" href={a?.link} target="_blank" rel="noreferrer">{L('整首录音和标芯照片来自 Internet Archive', 'Full recording and label photo from the Internet Archive')}<ExternalLink /></a>}
         {store && <a className="store" href={store} target="_blank" rel="noreferrer">{L('试听由 Apple Music 提供', 'Previews from Apple Music')}<ExternalLink /></a>}</>}
     </aside>}
@@ -99,6 +107,7 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
       <div className={track ? 'info on' : 'info'}><strong>{track?.title ?? a?.title ?? (err ? '' : L('正在取唱片…', 'Fetching the record…'))}</strong><span>{track && s ? `${side!.name}${s.spot.track + 1}  ${fmt(s.spot.time)} / ${fmt(s.plays[s.spot.track] ?? track.duration)}` : a?.artist}</span></div>
       {ready && T === 0 && p && p.sides.length > 2 && <div className="seg discs" role="group" aria-label={L('第几张', 'Disc')}>{p.sides.filter((_, i) => i % 2 === 0).map((x, i) => <button key={i} aria-pressed={s?.disc === i} onClick={() => st!.pickDisc(i)}>{x.name}/{p.sides[i * 2 + 1]?.name ?? ''}</button>)}</div>}
     </footer>
+    {over && <div className="dropzone"><p>{L('松手，放到这张唱片上', 'Drop to play on this record')}</p></div>}
     <p className="toast" role="status">{note}</p><p className="sr" role="status">{say}</p>
   </div>;
 }

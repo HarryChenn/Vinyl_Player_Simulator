@@ -3,7 +3,7 @@ import type { Deck } from './deck';
 import { rng } from '../rng';
 import { CARTRIDGES, crosstalk, innerDistortion, type Cartridge } from './cartridges';
 
-interface Voice { el: HTMLAudioElement; gain: GainNode; node: MediaElementAudioSourceNode }
+interface Voice { el: HTMLAudioElement; gain: GainNode; node: MediaElementAudioSourceNode; /** 从文件的第几秒开始 */ from: number }
 
 /** 唱针听到的一切。每帧由 Deck 状态驱动。 */
 export class DeckAudio {
@@ -95,10 +95,10 @@ export class DeckAudio {
       const url = side.tracks[i].audioUrl;
       if (!url || !this.ctx) continue;
       const el = new Audio(); el.crossOrigin = 'anonymous'; el.preload = 'auto'; el.src = url; el.preservesPitch = false;
-      el.addEventListener('loadedmetadata', () => { if (this.voices === mine && isFinite(el.duration)) onDuration(i, el.duration); });
+      el.addEventListener('loadedmetadata', () => { if (this.voices === mine && isFinite(el.duration) && side.tracks[i].audioFrom === undefined) onDuration(i, el.duration); });
       el.addEventListener('error', () => { if (this.voices === mine) this.onError?.(); });
       const node = this.ctx.createMediaElementSource(el), gain = this.ctx.createGain(); gain.gain.value = 0; node.connect(gain).connect(this.bus);
-      mine.set(i, { el, gain, node });
+      mine.set(i, { el, gain, node, from: side.tracks[i].audioFrom ?? 0 });
     }
   }
 
@@ -124,8 +124,8 @@ export class DeckAudio {
       v.gain.gain.setTargetAtTime(active ? 1 : 0, t, 0.012);
       if (active) {
         v.el.playbackRate = Math.min(8, rate);
-        if (Math.abs(v.el.currentTime - s.time) > 0.25) v.el.currentTime = s.time;
-        if (v.el.paused && s.time < (v.el.duration || 1e9) - 0.05) v.el.play().catch(() => {});
+        const at = s.time + v.from; if (Math.abs(v.el.currentTime - at) > 0.25) v.el.currentTime = at;
+        if (v.el.paused && at < (v.el.duration || 1e9) - 0.05) v.el.play().catch(() => {});
       } else if (!v.el.paused) v.el.pause();
     }
   }

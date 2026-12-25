@@ -1,4 +1,4 @@
-// 真实浏览器走一遍，全部用鼠标在 3D 里拖。用法：npm run build && npm run smoke（分 pages / catalog / old / ritual / play / set / touch / views / hifi / day / shape 十一段，同时跑）
+// 真实浏览器走一遍，全部用鼠标在 3D 里拖。用法：npm run build && npm run smoke（分 pages / catalog / old / own / ritual / play / set / touch / views / hifi / day / shape 十二段，同时跑）
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -11,7 +11,7 @@ const b = await pw.chromium.launch({ args: ['--autoplay-policy=no-user-gesture-r
 const ctx = await b.newContext({ viewport: { width: 760, height: 480 }, locale: 'zh-CN' }), page = await ctx.newPage(); await fakeApple(ctx); page.on('pageerror', e => errs.push(e.message)); page.on('console', m => { if (m.type() === 'error' || /THREE|shader/i.test(m.text())) errs.push(m.text()); });
 const shot = n => page.screenshot({ path: `${out}/${part ?? ''}-${n}.png` }), ck = (c, m) => { if (!c) throw new Error('失败：' + m); console.log('✓', part, m); };
 /** 只看手势和状态的几段用低分辨率画，快得多；看颜色和画面的几段照常画 */
-const DBG = ['ritual', 'play', 'set', 'touch', 'pages', 'catalog', 'old'].includes(process.argv[2]) ? '?debug=fast' : '?debug';
+const DBG = ['ritual', 'play', 'set', 'touch', 'pages', 'catalog', 'old', 'own'].includes(process.argv[2]) ? '?debug=fast' : '?debug';
 const st = (f, a) => page.evaluate(f, a), until = (f, t = 25000) => page.waitForFunction(f, null, { timeout: t, polling: 150 });
 const at = n => st(n => window.stage.spotOf(n), n), drag = async ([x, y], dx, dy) => { await page.mouse.move(x, y); await page.mouse.down(); for (let i = 1; i <= 6; i++) await page.mouse.move(x + dx * i / 6, y + dy * i / 6); await page.waitForTimeout(150); await page.mouse.up(); };
 /** 一段时间里最响的一刻；back 表示一直听到收回包装为止 */
@@ -92,6 +92,21 @@ const PARTS = {
   await page.unroute('**/download/**.mp3'); errs.length = 0; await page.click('.cluster .ic:last-child'); await page.click('.own button'); await until(() => window.stage.T === 0 && window.stage.pressing?.sides.every(s => s.tracks[0].audioUrl?.startsWith('blob:'))); ck(true, '点“再取一次”，两面的整首都取下来了'); await page.keyboard.press('Escape');
   await until(() => !!document.querySelector('.deck .go')); await settle(); await st(() => { window.stage.setTurntable('horn'); return window.stage.rig.ready; }); await page.click('.deck .go'); ck(await st(async () => { const s = window.stage; for (let i = 0; i < 600 && !s.deck.down; i++) { s.warp(0.3); await new Promise(r => setTimeout(r, 25)); } return s.deck.down && s.deck.speed === 78; }), '留声机上自动放，78 转'); ck(await loud(2500) > 0.01, '整首有声音'); ck((await page.locator('.deck .info').innerText()).includes('A1'), '写着放到哪里'); await shot('horn');
   ck(await st(async () => { const s = window.stage, g = s.deck.groove; s.deck.armR = g.dims.locked + 0.004; for (let i = 0; i < 900 && !(s.side === 1 && s.deck.down); i++) { s.warp(0.3); await new Promise(r => setTimeout(r, 25)); } return s.side === 1 && s.deck.down; }), 'A 面放完接着放 B 面');
+ },
+ /** 用自己的音频：整面一个文件、拖到唱机上、刷新后还在、没有曲目的唱片拿文件名排曲目 */
+ async own() {
+  const tone = (sec, hz) => { const sr = 8000, n = sr * sec, b = Buffer.alloc(44 + n, 128); b.write('RIFF', 0); b.writeUInt32LE(36 + n, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(sr, 24); b.writeUInt32LE(sr, 28); b.writeUInt16LE(1, 32); b.writeUInt16LE(8, 34); b.write('data', 36); b.writeUInt32LE(n, 40); for (let i = 0; i < n; i++) b[44 + i] = 128 + Math.round(70 * Math.sin(i / sr * hz * 6.283)); return b; };
+  await open(DISC); const tr = i => st(i => window.stage.pressing.sides[i].tracks.map(t => ({ from: t.audioFrom, len: t.audioDuration, own: !!t.audioUrl?.startsWith('blob:') })), i), len = await st(() => window.stage.pressing.sides[0].tracks.reduce((n, t) => n + t.duration, 0));
+  await page.click('.cluster .ic:last-child'); await page.setInputFiles('.own input', [{ name: 'my rip side A.wav', mimeType: 'audio/wav', buffer: tone(Math.round(len), 440) }]); await until(() => window.stage.pressing.sides[0].tracks.every(t => t.audioUrl?.startsWith('blob:'))); const A = await tr(0);
+  ck(A[0].from === 0 && Math.abs(A[1].from - A[0].len) < 0.1 && Math.abs(A.reduce((n, t) => n + t.len, 0) - len) < 1.5, '整面一个文件，按曲目时长分给每首'); await page.keyboard.press('Escape');
+  await st(async () => { const s = window.stage; void s.playAt(0, 1); for (let i = 0; i < 600 && !s.deck.down; i++) { s.warp(0.3); await new Promise(r => setTimeout(r, 25)); } }); ck(await loud(2000) > 0.01, '从第二首落针有声音'); const at = await st(() => window.stage.audio.voices.get(1).el.currentTime); ck(at >= A[1].from && at < A[1].from + 30, `从文件的第 ${at.toFixed(0)} 秒放起`);
+  const drag = async (sel, files) => page.evaluate(async ([sel, files]) => { const d = new DataTransfer(); for (const [n, b] of files) d.items.add(new File([Uint8Array.from(atob(b), c => c.charCodeAt(0))], n, { type: /wav$/.test(n) ? 'audio/wav' : 'text/plain' })); const e = document.querySelector(sel); e.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: d })); await new Promise(r => setTimeout(r, 200)); window.SHOWN = !!document.querySelector('.dropzone'); e.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: d })); }, [sel, files]), b64 = (s, h) => tone(s, h).toString('base64');
+  const name = await st(() => window.stage.pressing.sides[1].tracks[0].title.replace(/[/:]/g, ' ')); await drag('.gl', [[`01 ${name}.wav`, b64(20, 330)], ['readme.txt', b64(1, 1)]]); await until(() => window.stage.pressing.sides[1].tracks[0].audioUrl?.startsWith('blob:')); ck(await st(() => window.SHOWN), '拖文件到唱机上：有提示，松手配好那一首');
+  await page.waitForTimeout(500); await page.reload(); await until(() => !!window.stage?.sleeve && !!document.querySelector('.deck .go')); const B = await tr(0), C = await tr(1); ck(B.every(t => t.own) && Math.abs(B[1].from - A[1].from) < 0.1 && C[0].own && C[0].from === undefined, '刷新后还在');
+  // 哪里都没有曲目的：文件名就是曲目
+  await ctx.route(/musicbrainz\.org/, r => r.fulfill({ json: { releases: [], artists: [] }, headers: { 'access-control-allow-origin': '*' } })); await ctx.route(/itunes\.apple\.com/, r => r.fulfill({ json: { results: [] }, headers: { 'access-control-allow-origin': '*' } })); const id = ROWS.find(x => !x[5] && x[4] >> 15 & 1 && !x[1].includes(' / '))[0];
+  await page.goto(url + DBG + '#/album/discogs/' + id); await page.reload(); await page.waitForSelector('.pick .go'); await page.waitForSelector('.songs li'); await page.click('.pick .go'); await until(() => !!window.stage?.sleeve && !!document.querySelector('.deck .go')); ck(await st(() => window.stage.pressing.sides.every(s => /^Side/.test(s.tracks[0].title))), '没有曲目的唱片每面一整段');
+  await drag('.gl', [['A1 Morning.wav', b64(12, 300)], ['A2 Noon.wav', b64(12, 400)], ['B1 Night.wav', b64(12, 500)]]); await until(() => window.stage.pressing?.sides[0].tracks[1]?.title === 'Noon' && window.stage.T === 0 && !!document.querySelector('.deck .go')); ck(await st(() => window.stage.pressing.sides.map(s => s.tracks.map(t => t.title + !!t.audioUrl).join()).join('|')) === 'Morningtrue,Noontrue|Nighttrue', '拖进来的文件名排成了曲目，声音也配好了'); await shot('own');
  },
  /** 双碟：翻面、换碟、点歌、整套放下去 */
  async set() {

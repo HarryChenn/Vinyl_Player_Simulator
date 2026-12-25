@@ -42,6 +42,8 @@ export interface Track {
   full?: { url: string; size: number };
   /** 音频本身的时长（试听片段会比曲目短） */
   audioDuration?: number;
+  /** 整面录成一个文件时，这首从文件的第几秒开始 */
+  audioFrom?: number;
 }
 
 /** label：真标芯的照片，只有老唱片有 */

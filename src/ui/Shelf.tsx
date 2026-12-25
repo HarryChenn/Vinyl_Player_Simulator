@@ -1,0 +1,10 @@
+import { readShelf, type ShelfItem } from '../catalog/shelf';
+import type { Album } from '../catalog/types';
+import { Nav, Sleeve } from './bits';
+const Row = ({ list }: { list: ShelfItem[] }) => <ul className="crate">{list.map(x => { const a = { ...x, source: x.src, year: '', genre: '', pressings: [] } as Album; return <li key={x.src + x.id + x.pid}><a href={`#/play/${x.src}/${encodeURIComponent(x.id)}/${encodeURIComponent(x.pid)}`}><Sleeve a={a} p={x.pressing} /><strong>{x.title}</strong><span>{x.artist}</span><span>{[x.pressing.look.text, x.pressing.year].filter(Boolean).join('，')}</span></a></li>; })}</ul>;
+export function Shelf() {
+  const saved = readShelf('saved'), recent = readShelf('recent');
+  return <main><Nav on="shelf" /><h1 className="title">收藏</h1>
+    {saved.length ? <Row list={saved} /> : <p className="note">还没有收藏。在专辑页选好版本，点“收藏”就会放在这里。</p>}
+    {recent.length > 0 && <><h2 className="sub">最近播放</h2><Row list={recent} /></>}</main>;
+}

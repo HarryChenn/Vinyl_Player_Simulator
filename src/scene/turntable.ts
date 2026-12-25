@@ -70,7 +70,7 @@ export function buildTurntable(spec: TurntableSpec): TurntableRig {
   root.add(mesh(cyl(0.035, 0.045, 0.3), black, rx, 1.28, rz)); const clip = mesh(new THREE.TorusGeometry(0.052, 0.014, 10, 24, Math.PI), black, rx, armTop - 0.005, rz); clip.rotation.set(0, 0, Math.PI); root.add(clip);
   // 抬臂杆
   const cue = new THREE.Group(); cue.position.set(2.32, 1.24, -0.98); const lev = mesh(cyl(0.02, 0.02, 0.42), steel, 0, 0, 0.2); lev.rotation.x = Math.PI / 2; cue.add(lev, mesh(new THREE.SphereGeometry(0.045, 16, 12), black, 0, 0, 0.42), mesh(cyl(0.05, 0.05, 0.14), steel, 0, -0.04, 0)); const cz = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.7), new THREE.MeshBasicMaterial({ visible: false })); cz.position.z = 0.22; cue.add(cz); root.add(hit(cue, 'cue'));
-  const lab2 = lab('抬 / 落', 0.32, 0.1, 2.32, -0.42, 60); void lab2;
+  const lab2 = lab('CUE', 0.24, 0.1, 2.32, -0.42, 80); void lab2;
 
   return {
     root, platter, stylus, hits, armPlaneY: armTop,

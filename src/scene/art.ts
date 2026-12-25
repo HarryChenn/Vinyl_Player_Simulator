@@ -2,7 +2,9 @@ import type { Album, CoverArt, Pressing, Side, VinylLook } from '../catalog/type
 import { rng } from '../audio/synth';
 import { fmt, type GrooveMap } from '../audio/groove';
 
-export const FONT = '"Archivo Variable", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "WenQuanYi Zen Hei", sans-serif';
+export const FONT = '"Archivo Variable", "Noto Sans SC Variable", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "WenQuanYi Zen Hei", sans-serif';
+/** 中文字体按字分包，画进画布前要先把用到的字载入 */
+export const loadArtFont = (text: string) => Promise.resolve(document.fonts?.load(`700 40px ${FONT}`, text + '面转正反')).catch(() => []);
 type Ctx = CanvasRenderingContext2D;
 export function canvas(w: number, h = w): [HTMLCanvasElement, Ctx] { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')!]; }
 const rgb = (hex: string) => { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };

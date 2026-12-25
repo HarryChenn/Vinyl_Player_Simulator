@@ -9,7 +9,7 @@ import { buildInner, buildSleeve } from './sleeve';
 import { buildRecord, canvasTex, disposeTree } from './record';
 import { buildTurntable, STANDARD, Y0, type TurntableRig } from './turntable';
 import { HELD, ritualPose, WALL_Z } from './ritual';
-import { canvas } from './art';
+import { canvas, loadArtFont } from './art';
 
 export type View = 'auto' | 'top' | 'needle' | 'free';
 export interface StageState {
@@ -41,27 +41,27 @@ export class Stage {
 
   // ---------- 房间 ----------
   private room() {
-    const s = this.scene; s.background = new THREE.Color('#39443f');
+    const s = this.scene; s.background = new THREE.Color('#dddbd5');
     // 反射环境：几条柔光箱，黑胶的高光全靠它
-    const env = new THREE.Scene(); env.background = new THREE.Color('#1b211f'); const box = (x: number, y: number, z: number, w: number, h: number, v: number, c = '#ffffff') => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(v), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); env.add(m); };
+    const env = new THREE.Scene(); env.background = new THREE.Color('#2a2a29'); const box = (x: number, y: number, z: number, w: number, h: number, v: number, c = '#ffffff') => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(v), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); env.add(m); };
     box(-7, 6, 3, 4, 7, 9, '#fff3e0'); box(6, 7, -4, 6, 2, 5, '#dfeaff'); box(0, 9, 0, 5, 5, 1.6); box(3, 3, 9, 8, 3, 0.9, '#ffe9cf'); box(0, -6, 0, 16, 16, 0.25, '#8a5b34');
     const pm = new THREE.PMREMGenerator(this.r); s.environment = pm.fromScene(env, 0.02).texture; s.environmentIntensity = 0.62; pm.dispose();
     // 橡木桌面
-    const [c, g] = canvas(2048, 1024), R = rng('oak'); g.fillStyle = '#9a6b42'; g.fillRect(0, 0, 2048, 1024);
-    for (let b = 0; b < 5; b++) { const y0 = b * 205; g.fillStyle = `rgba(${R() < 0.5 ? '60,34,16' : '205,158,108'},${0.05 + R() * 0.12})`; g.fillRect(0, y0, 2048, 205); for (let i = 0; i < 90; i++) { const y = y0 + R() * 205, amp = 2 + R() * 7, f = 0.002 + R() * 0.003, ph = R() * 9; g.strokeStyle = `rgba(66,37,17,${0.04 + R() * 0.17})`; g.lineWidth = 0.6 + R() * 2.2; g.beginPath(); for (let x = 0; x <= 2048; x += 32) g.lineTo(x, y + Math.sin(x * f + ph) * amp); g.stroke(); } g.fillStyle = 'rgba(30,16,8,.55)'; g.fillRect(0, y0, 2048, 2); }
+    const [c, g] = canvas(2048, 1024), R = rng('oak'); g.fillStyle = '#bda78c'; g.fillRect(0, 0, 2048, 1024);
+    for (let b = 0; b < 5; b++) { const y0 = b * 205; g.fillStyle = `rgba(${R() < 0.5 ? '120,84,52' : '214,198,176'},${0.05 + R() * 0.12})`; g.fillRect(0, y0, 2048, 205); for (let i = 0; i < 90; i++) { const y = y0 + R() * 205, amp = 2 + R() * 7, f = 0.002 + R() * 0.003, ph = R() * 9; g.strokeStyle = `rgba(104,82,60,${0.03 + R() * 0.12})`; g.lineWidth = 0.6 + R() * 2.2; g.beginPath(); for (let x = 0; x <= 2048; x += 32) g.lineTo(x, y + Math.sin(x * f + ph) * amp); g.stroke(); } g.fillStyle = 'rgba(80,52,30,.4)'; g.fillRect(0, y0, 2048, 2); }
     const wood = canvasTex(c); wood.wrapS = wood.wrapT = THREE.MirroredRepeatWrapping; wood.repeat.set(2.7, 2.4);
     const table = new THREE.Mesh(new THREE.PlaneGeometry(44, 26), new THREE.MeshPhysicalMaterial({ map: wood, roughness: 0.5, clearcoat: 0.12, clearcoatRoughness: 0.5 })); table.rotation.x = -Math.PI / 2; table.position.z = WALL_Z + 13; table.receiveShadow = true;
-    const wall = new THREE.Mesh(new THREE.PlaneGeometry(40, 18), new THREE.MeshStandardMaterial({ color: '#7f9186', roughness: 0.95 })); wall.position.set(0, 9, WALL_Z); wall.receiveShadow = true; s.add(table, wall);
-    const key = new THREE.DirectionalLight('#ffe7c8', 2.5); key.position.set(-6, 8.5, 5); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -8, right: 8, top: 7, bottom: -5, near: 1, far: 24 }); key.shadow.radius = 5; key.shadow.bias = -0.0004; key.shadow.normalBias = 0.012; s.add(key, new THREE.HemisphereLight('#dfe9e4', '#6e4a2e', 0.55));
+    const wall = new THREE.Mesh(new THREE.PlaneGeometry(40, 18), new THREE.MeshStandardMaterial({ color: '#cfd1d2', roughness: 0.95 })); wall.position.set(0, 9, WALL_Z); wall.receiveShadow = true; s.add(table, wall);
+    const key = new THREE.DirectionalLight('#fff3e4', 2.3); key.position.set(-6, 8.5, 5); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -8, right: 8, top: 7, bottom: -5, near: 1, far: 24 }); key.shadow.radius = 5; key.shadow.bias = -0.0004; key.shadow.normalBias = 0.012; s.add(key, new THREE.HemisphereLight('#dfe9e4', '#9a8f84', 0.6));
     const fill = new THREE.DirectionalLight('#eef3f0', 0.95); fill.position.set(1.5, 4, 10); s.add(fill);
-    const spot = new THREE.SpotLight('#ffd9a6', 40, 16, 0.55, 0.9, 1.7); spot.position.set(3.5, 7, -1.5); spot.target.position.set(0.6, 1, 0); s.add(spot, spot.target);
+    const spot = new THREE.SpotLight('#ffeedb', 26, 16, 0.55, 0.9, 1.7); spot.position.set(3.5, 7, -1.5); spot.target.position.set(0.6, 1, 0); s.add(spot, spot.target);
   }
 
   // ---------- 装载 ----------
   async load(a: Album, p: Pressing) {
     const id = ++this.loadId; this.stopAuto(); this.album = a; this.pressing = p; this.T = this.Tgoal = 0; this.flip = this.flipGoal = 0; this.gate = this.gateGoal = 0; this.yaw = this.yawGoal = 0; this.discIndex = this.side = 0; this.deck.groove = null; this.deck.motor = false; this.deck.armR = REST_R; this.deck.cueUp = true; this.deck.job = null; this.deck.pitch = 0; this.camInit = false;
     const [cover, back] = await Promise.all([loadImg(p.coverUrl ?? a.coverUrl), loadImg(p.backUrl)]); if (id !== this.loadId || this.dead) return; this.cover = cover;
-    await document.fonts?.load('700 40px "Archivo Variable"').catch(() => {}); if (id !== this.loadId || this.dead) return;
+    await loadArtFont([a.title, a.artist, p.label, p.catno, p.country, p.look.text, ...p.sides.flatMap(s => s.tracks.map(t => t.title))].join('')); if (id !== this.loadId || this.dead) return;
     for (const o of [this.sleeve, this.inner]) if (o) disposeTree(o);
     this.sleeve = buildSleeve(a, p, cover, back); this.inner = buildInner(p, a); this.tag(this.sleeve, 'sleeve'); this.tag(this.inner, 'inner'); this.scene.add(this.sleeve, this.inner); this.makeRecord();
     // 看封套的时候就在后台把示例乐曲算好

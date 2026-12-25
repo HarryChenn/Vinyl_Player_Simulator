@@ -4,6 +4,7 @@ import type { Album, Grade, Pressing } from '../catalog/types';
 import { matchFiles, restoreAudio, saveAudio } from '../catalog/localAudio';
 import { fmt } from '../audio/groove';
 import { Stage, type StageState, type View } from '../scene/stage';
+import { addRecent } from '../catalog/shelf';
 import { errText, rpmText } from './bits';
 
 const GRADES: [Grade, string][] = [['M', '全新 M'], ['NM', '近新 NM'], ['VG+', '很好 VG+'], ['VG', '一般 VG'], ['G', '老旧 G']];
@@ -12,7 +13,7 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
   useEffect(() => {
     let on = true, st: Stage; try { st = new Stage(host.current!); } catch { setErr('这个浏览器打不开 3D（WebGL）。换一个浏览器，或打开硬件加速。'); return; }
     stage.current = st; if (import.meta.env.DEV || location.search.includes('debug')) (window as unknown as { stage: Stage }).stage = st; const un = st.subscribe(x => { if (on) setS(x); });
-    (async () => { const al = await getAlbum(src, id), pr = await getPressing(al, pid); await restoreAudio(`${src}/${id}`, pr).catch(() => {}); if (!on) return; setA(al); setP(pr); await st.load(al, pr); })().catch(e => { if (on) setErr(errText(e)); });
+    (async () => { const al = await getAlbum(src, id), pr = await getPressing(al, pid); await restoreAudio(`${src}/${id}`, pr).catch(() => {}); if (!on) return; setA(al); setP(pr); addRecent(al, pr); await st.load(al, pr); })().catch(e => { if (on) setErr(errText(e)); });
     return () => { on = false; un(); st.dispose(); stage.current = null; };
   }, [src, id, pid]);
   const st = stage.current, back = `#/album/${src}/${encodeURIComponent(id)}`;
@@ -38,7 +39,7 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
   }
   const views: [View, string][] = [['auto', '唱机'], ['top', '俯视'], ['needle', '针尖'], ['free', '自由']];
   return <div className="player" data-t={T.toFixed(2)} data-zone={s?.spot.zone}><div className="gl" ref={host} />
-    <div className="top"><a className="back" href={back}>返回版本</a>{a && p && <div className="now"><strong>{a.title}</strong><span>{a.artist}　{p.look.text}　{[p.label, p.catno].filter(Boolean).join(' ')}</span></div>}<button aria-expanded={panel} onClick={() => setPanel(!panel)}>曲目与声音</button></div>
+    <div className="top"><a className="back" href={back}>返回</a>{a && p && <div className="now"><strong>{a.title}</strong><span>{a.artist}</span></div>}<button aria-expanded={panel} className="text" onClick={() => setPanel(!panel)}>曲目与声音</button></div>
     {err && <p className="sheet bad" role="alert">{err}</p>}{!p && !err && <p className="sheet" role="status">正在取唱片…</p>}
     {panel && p && s && <aside className="panel">
       {p.sides.length > 2 && T < 0.02 && <div className="row">{p.sides.filter((_, i) => i % 2 === 0).map((x, i) => <button key={i} aria-pressed={s.disc === i} onClick={() => st!.pickDisc(i)}>第 {i + 1} 张（{x.name}/{p.sides[i * 2 + 1]?.name}）</button>)}</div>}
@@ -51,7 +52,9 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
     {s && p && <div className="dock">
       <p className="hint" aria-live="polite">{s.message || hint}</p>
       <div className="acts">{acts.map(([n, f, m]) => <button key={n} className={m ? 'primary' : ''} disabled={s.busy && !s.auto} onClick={() => { st!.unlock(); f(); }}>{n}</button>)}{!s.auto && !s.down && !s.moving && T < 3 && <button onClick={() => void st!.autoplay()}>自动演示</button>}</div>
-      {onDeck && <div className="deckbar"><div className="seg" role="group" aria-label="转速">{([33, 45, 78] as const).map(r => <button key={r} aria-pressed={s.speed === r} onClick={() => st!.setSpeed(r)}>{rpmText(r)}</button>)}</div><label>音高 {s.pitch > 0 ? '+' : ''}{(s.pitch * 100).toFixed(1)}%<input type="range" min="-0.08" max="0.08" step="0.001" value={s.pitch} onChange={e => st!.setPitch(+e.target.value)} /></label><span className="rpm">{s.rpm.toFixed(1)} 转/分</span></div>}
-      <div className="seg views" role="group" aria-label="镜头">{views.map(([v, n]) => <button key={v} aria-pressed={s.view === v} onClick={() => st!.setView(v)}>{n}</button>)}</div>
+    </div>}
+    {s && p && <div className="tools">
+      {onDeck ? <div className="deckbar"><div className="seg" role="group" aria-label="转速">{([33, 45, 78] as const).map(r => <button key={r} aria-pressed={s.speed === r} onClick={() => st!.setSpeed(r)}>{rpmText(r)}</button>)}</div><label>音高<input type="range" min="-0.08" max="0.08" step="0.001" value={s.pitch} onChange={e => st!.setPitch(+e.target.value)} /><span>{s.pitch > 0 ? '+' : ''}{(s.pitch * 100).toFixed(1)}%</span></label></div> : <span />}
+      <div className="seg" role="group" aria-label="镜头">{views.map(([v, n]) => <button key={v} aria-pressed={s.view === v} onClick={() => st!.setView(v)}>{n}</button>)}</div>
     </div>}</div>;
 }

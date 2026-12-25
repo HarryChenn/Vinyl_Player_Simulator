@@ -1,5 +1,5 @@
 import { L } from '../i18n';
-import type { Album, Pressing, Side, VinylLook } from '../catalog/types';
+import type { Album, Pressing, VinylLook } from '../catalog/types';
 import { rng } from '../rng';
 import { dimsOf, fmt, type GrooveMap } from '../audio/groove';
 import { outline } from '../catalog/shape';
@@ -7,12 +7,12 @@ import { outline } from '../catalog/shape';
 export const FONT = '"Archivo Variable", "Noto Sans SC Variable", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "WenQuanYi Zen Hei", sans-serif';
 /** 中文字体按字分包，画进画布前要先把用到的字载入 */
 export const loadArtFont = (text: string) => Promise.race([Promise.resolve(document.fonts?.load(`700 40px ${FONT}`, text + '面转正反')).catch(() => []), new Promise(r => setTimeout(r, 4000))]);
-type Ctx = CanvasRenderingContext2D;
+export type Ctx = CanvasRenderingContext2D;
 export function canvas(w: number, h = w): [HTMLCanvasElement, Ctx] { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')!]; }
-const rgb = (hex: string) => { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+export const rgb = (hex: string) => { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
 export const lum = (hex: string) => { const [r, g, b] = rgb(hex); return (0.299 * r + 0.587 * g + 0.114 * b) / 255; };
 const disc = (g: Ctx, x: number, y: number, r: number, f: string) => { g.fillStyle = f; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
-function fit(g: Ctx, text: string, max: number, size: number, weight = 700, stretch = 100) {
+export function fit(g: Ctx, text: string, max: number, size: number, weight = 700, stretch = 100) {
   let s = size; do { g.font = `${weight} ${s}px ${FONT}`; (g as unknown as { fontStretch: string }).fontStretch = stretch < 90 ? 'condensed' : stretch > 110 ? 'expanded' : 'normal'; s *= 0.94; } while (g.measureText(text).width > max && s > 8);
 }
 
@@ -52,22 +52,6 @@ export function drawBack(g: Ctx, size: number, a: Album, p: Pressing) {
   g.font = `600 20px ${FONT}`; g.fillText([p.label, p.catno, p.year, p.country].filter(Boolean).join('   '), 60, 920);
   if (p.barcode) { g.fillStyle = '#fff'; g.fillRect(740, 850, 200, 92); g.fillStyle = '#111'; const R = rng(p.barcode); let x = 754; while (x < 924) { const w = 1.5 + R() * 4; g.fillRect(x, 860, w, 62); x += w + 1.5 + R() * 4; } g.font = `500 13px ${FONT}`; g.fillText(p.barcode, 754, 938); }
   g.restore();
-}
-
-export function drawLabel(a: Album, p: Pressing, side: Side): HTMLCanvasElement {
-  const S = 1024, [c, g] = canvas(S), h = S / 2, pal = paletteOf(a);
-  const R = rng(p.label), bg = pal[Math.floor(R() * pal.length)], ink = lum(bg) > 0.5 ? '#161616' : '#f5f1e6', acc = pal.find(x => Math.abs(lum(x) - lum(bg)) > 0.28 && x !== bg) ?? ink;
-  disc(g, h, h, h, bg);
-  const kind = Math.floor(R() * 3);
-  if (kind === 0) { g.save(); g.beginPath(); g.arc(h, h, h, 0, 7); g.clip(); g.fillStyle = acc; g.fillRect(0, h - 26, S, 52); g.restore(); } else if (kind === 1) { g.strokeStyle = acc; g.lineWidth = 40; g.beginPath(); g.arc(h, h, h - 46, 0, 7); g.stroke(); } else { g.save(); g.beginPath(); g.arc(h, h, h, 0, 7); g.clip(); g.fillStyle = acc; g.fillRect(0, 0, S, 300); g.restore(); }
-  g.textAlign = 'center'; const topInk = kind === 2 ? (lum(acc) > 0.5 ? '#161616' : '#f5f1e6') : ink;
-  g.fillStyle = topInk; const lb = p.label || L('自主发行', 'Self-released'); fit(g, lb, 560, 104, 900, 120); g.fillText(lb, h, 232);
-  g.fillStyle = ink; g.font = `600 30px ${FONT}`; g.fillText(p.catno, 190, h - 52); g.fillText(`${p.rpm === 33 ? '33⅓' : p.rpm} RPM`, 836, h - 52); g.font = `800 58px ${FONT}`; g.fillText(side.name, 836, h + 92); g.font = `500 24px ${FONT}`; g.fillText(p.year, 190, h + 84);
-  const n = side.tracks.length, lh = Math.min(32, 150 / n); g.font = `500 ${lh * 0.84}px ${FONT}`; side.tracks.forEach((t, i) => { let s = `${i + 1}. ${t.title}`; while (g.measureText(s).width > 520) s = s.slice(0, -2) + '…'; g.fillText(s, h, 672 + i * lh); });
-  fit(g, a.title, 560, 44, 800); g.fillText(a.title, h, 866); fit(g, a.artist, 430, 32, 500); g.fillText(a.artist, h, 910);
-  // 压制留下的浅圈
-  g.strokeStyle = 'rgba(0,0,0,.16)'; g.lineWidth = 5; g.beginPath(); g.arc(h, h, 150, 0, 7); g.stroke(); g.strokeStyle = 'rgba(255,255,255,.14)'; g.beginPath(); g.arc(h, h, 155, 0, 7); g.stroke();
-  return c;
 }
 
 /** 值噪声 fbm */

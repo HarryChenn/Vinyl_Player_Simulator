@@ -4,7 +4,8 @@ import { dimsOf, type GrooveMap } from '../audio/groove';
 import { outline, SEG, type Rim } from '../catalog/shape';
 import { etch, holoSpec, type HoloSpec } from './holo';
 import { scratchTexture } from './extras';
-import { drawLabel, drawVinyl, grooveProfile } from './art';
+import { drawVinyl, grooveProfile } from './art';
+import { drawLabel, press } from './label';
 
 export const HALF = 0.011;
 /** 半个胶厚：越重越厚 */
@@ -82,7 +83,7 @@ export function buildRecord(a: Album, p: Pressing, discIndex: number, grooves: [
     ring.castShadow = !see; ring.receiveShadow = true; ring.renderOrder = 2;
     // 画胶整面印图，一直印到中心孔，没有纸标芯
     const pic = L.style === 'picture', lab = new THREE.Mesh(polarRing(hole, pic ? D.label + 0.02 : D.label, thick + 0.0012, thick + 0.0012, pic ? D.far : D.label, 96), new THREE.MeshStandardMaterial(pic ? { map: skin, roughness: 0.3 } : { roughness: 0.78 }));
-    if (side && !pic) { const t = canvasTex(drawLabel(a, p, side)); t.channel = 1; (lab.material as THREE.MeshStandardMaterial).map = t; }
+    if (side && !pic) { const t = canvasTex(drawLabel(a, p, side)), m = lab.material as THREE.MeshStandardMaterial; t.channel = 1; m.map = t; m.bumpMap = press(p); m.bumpScale = 7; }
     lab.receiveShadow = true; lab.castShadow = true; lab.renderOrder = 3; const sm = new THREE.Mesh(polarRing(D.label, D.radius - 0.02, thick + 0.0008, thick + 0.0008, D.radius), scratch); sm.renderOrder = 4; face.add(ring, bead, lab, sm); if (k) face.rotation.z = Math.PI; root.add(face);
   }
   const wall = new THREE.Mesh(new THREE.CylinderGeometry(hole, hole, thick * 2, 48, 1, true), new THREE.MeshStandardMaterial({ color: '#222', side: THREE.BackSide })); root.add(wall);

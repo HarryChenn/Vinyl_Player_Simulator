@@ -9,6 +9,7 @@ import { buildInner, buildSleeve } from './sleeve';
 import { buildRecord, disposeTree, HALF } from './record';
 import { buildTurntable, Y0, type TurntableRig } from './turntable';
 import { L } from '../i18n';
+import { beat } from './beat';
 import { savedTurntable, saveTurntable, TURNTABLES, type TurntableSpec } from './turntables';
 import { contactShadow } from './extras';
 import { Focus } from './focus';
@@ -24,7 +25,7 @@ import { GRADE } from './grade';
 export type View = 'auto' | 'top' | 'needle' | 'free';
 export interface StageState {
   T: number; busy: boolean; auto: boolean; sideIndex: number; disc: number; gate: boolean; gatefold: boolean; power: boolean; motor: boolean; speed: Rpm; rpm: number;
-  cueUp: boolean; down: boolean; atRest: boolean; moving: boolean; overDisc: boolean; spot: NeedleSpot; plays: number[]; view: View; message: string; held: boolean; dark: boolean; glow: boolean; table: TurntableSpec; volume: number; hour: number; tube: boolean; /** 小窗在放整首，或者选过整首 */ full: boolean; /** 唱针底下这首能接着放整首；over：试听放完了在等，none：根本没有试听 */ offer: { track: number; over: boolean; none: boolean } | null; /** 试听放到第几秒、一共几秒 */ clip: { at: number; len: number } | null; /** 唱针底下的，或者正要落到的是第几首 */ aim: number; /** 后面还有没有下一首 */ more: boolean; /** 新唱机还在下载 */ fetching: boolean;
+  cueUp: boolean; down: boolean; atRest: boolean; moving: boolean; overDisc: boolean; spot: NeedleSpot; plays: number[]; view: View; message: string; held: boolean; dark: boolean; glow: boolean; table: TurntableSpec; volume: number; hour: number; tube: boolean; /** 小窗在放整首，或者选过整首 */ full: boolean; /** 唱针底下这首能接着放整首；over：试听放完了在等，none：根本没有试听 */ offer: { track: number; over: boolean; none: boolean } | null; /** 试听放到第几秒、一共几秒 */ clip: { at: number; len: number } | null; /** 唱针底下的，或者正要落到的是第几首 */ aim: number; /** 后面还有没有下一首 */ more: boolean; /** 声音没跟上，唱针在等它缓冲 */ buffering: boolean; /** 新唱机还在下载 */ fetching: boolean;
 }
 /** 下一步该碰哪里：给提示点用 */
 export type Cue = 'pull' | 'take' | 'seat' | 'start' | 'speed' | 'arm' | 'lever' | 'lift' | 'flip' | 'swap' | 'store';
@@ -52,7 +53,7 @@ export class Stage {
     this.ctl = new OrbitControls(this.cam, r.domElement); this.ctl.enableDamping = true; this.ctl.enablePan = false; this.ctl.minDistance = 1.4; this.ctl.maxDistance = 21; this.ctl.maxPolarAngle = 1.5; this.ctl.enabled = false;
     this.deck.onDrop = () => this.audio.needleDrop(); this.audio.onError = () => this.say(L('有音频没能加载', 'Some audio could not be loaded'));
     const d = r.domElement; d.style.touchAction = 'none'; d.addEventListener('pointerdown', this.onDown, { capture: true }); d.addEventListener('pointermove', this.onMove); for (const n of ['pointerdown', 'pointermove'] as const) d.addEventListener(n, this.stir); addEventListener('keydown', this.stir); d.addEventListener('pointerleave', () => { if (!this.drag) this.setHover('', 0, 0); }); d.addEventListener('wheel', () => { if (this.view !== 'free') this.setView('free'); }, { capture: true, passive: true }); addEventListener('pointercancel', this.onUp); addEventListener('pointerup', this.onUp);
-    this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(el); this.resize(); this.raf = requestAnimationFrame(this.frame);
+    this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(el); this.resize(); this.raf = requestAnimationFrame(this.frame); document.addEventListener('visibilitychange', this.hide);
   }
 
   private spec: TurntableSpec; private dark = 0; private darkGoal = 0; 
@@ -146,6 +147,12 @@ export class Stage {
   private choice() { const i = this.offered; return i < 0 ? null : { track: i, over: this.audio.over === i, none: !this.songs[i].audioUrl }; }
   /** 下一首；这一面没有了就接下一面 */
   nextTrack() { const i = this.audio.ahead(this.deck); if (i < 0 || i + 1 >= this.songs.length) { if (this.onward >= 0) void this.playAt(this.onward); } else { this.stopAuto(); this.cueTrack(i + 1); } }
+  /** 上一首；放了几秒以后按，是这首从头来 */
+  prevTrack() { const a = this.audio, d = this.deck, n = this.songs.length; if (!d.groove || !n) return; const i = a.ahead(d), k = i < 0 ? n : i, t = a.heard(d)?.at ?? d.spot.time; this.stopAuto(); this.cueTrack(d.down && i >= 0 && t > 3 ? i : Math.max(0, k - 1)); }
+  /** 接着放：抬着就落下，唱片还没上就一路放好 */
+  resume() { this.stir(); const d = this.deck; if (this.T < 3 || d.atRest || !d.overDisc) { if (!this.auto) void this.autoplay(); return; } this.unlock(); if (!d.motor) this.toggleMotor(); if (d.cueUp && !d.job) this.toggleCue(); }
+  /** 停在原处：抬起唱针，唱盘照转 */
+  pause() { const d = this.deck; if (this.T < 3 || d.atRest) this.stopAuto(); else if (!d.cueUp || d.job) { this.stopAuto(); d.setCue(true); } }
   /** 在 box 里开放整首的小窗；给空的就关掉 */
   setTube(box: HTMLElement | null) {
     this.audio.tube?.dispose(); this.audio.full = this.audio.lead = false;
@@ -383,7 +390,15 @@ export class Stage {
     const same = !this.drag && !d.motor && d.rpm < 0.01 && v.length === this.pose.length && v.every((x, i) => Math.abs(x - this.pose[i]) < 1e-4); this.pose = v; this.calmFor = same ? this.calmFor + dt : 0;
   }
   private frame = (now: number) => {
-    if (this.dead) return; this.raf = requestAnimationFrame(this.frame); const calm = this.calmFor > 1.5 && !this.debug; if (calm && now - this.last < 80) return; const dt = Math.min(0.5, (now - this.last) / 1000 || 0.016); this.last = now; if (!calm) this.adapt(dt * 1000); this.warp(dt); this.idle(dt); this.hifi?.update(this.audio.meter(), this.audio.volume, dt); this.reflect(); this.stain.follow(this.record, this.light); this.shade(); this.r.render(this.scene, this.cam); if (this.lens) this.focus.apply(this.r, this.scene, this.cam, this.view === 'free' ? this.ctl.target : this.rig.stylus.getWorldPosition(this.tip)); this.onFrame?.();
+    if (this.dead) return; this.raf = requestAnimationFrame(this.frame); const calm = this.calmFor > 1.5 && !this.debug; if (calm && now - this.last < 80) return; const dt = Math.min(0.5, (now - this.last) / 1000 || 0.016); this.last = now; if (!calm) this.adapt(dt * 1000); this.run(dt); this.idle(dt); this.hifi?.update(this.audio.meter(), this.audio.volume, dt); this.reflect(); this.stain.follow(this.record, this.light); this.shade(); this.r.render(this.scene, this.cam); if (this.lens) this.focus.apply(this.r, this.scene, this.cam, this.view === 'free' ? this.ctl.target : this.rig.stylus.getWorldPosition(this.tip)); this.onFrame?.();
+  };
+  /** 走过真实的一小段时间：以正在放的声音为准，唱针跟着它 */
+  private run(dt: number) { this.audio.live = true; this.warp(dt); this.audio.live = false; this.audio.align(this.deck); }
+  /** 切到别的标签页，浏览器就不再叫人画了：不画，唱机照走，一首首接着放。没东西在动就歇着 */
+  private back?: () => void;
+  private hide = () => {
+    this.back?.(); this.back = undefined; if (!document.hidden || this.dead) return; this.stir();
+    this.back = beat(250, () => { const now = performance.now(), dt = Math.min(5, (now - this.last) / 1000); if (dt < 0.05 || this.calmFor > 3 && !this.auto) return; this.last = now; this.run(dt); this.idle(dt); });
   };
   /** 按小步推进，掉帧时动作仍走真实时间；测试也用它快进 */
   warp(sec: number) { for (let left = sec; left > 1e-6; left -= 1 / 30) this.step(Math.min(left, 1 / 30)); }
@@ -464,7 +479,7 @@ export class Stage {
   subscribe(f: (s: StageState) => void) { this.subs.add(f); f(this.state()); return () => { this.subs.delete(f); }; }
   private emit() { const s = this.state(); this.subs.forEach(f => f(s)); }
   state(): StageState {
-    const d = this.deck; return { T: this.T, busy: this.T !== this.Tgoal || this.flip !== this.flipGoal, auto: this.auto, sideIndex: this.side, disc: this.discIndex, gate: this.gateGoal > 0.5, gatefold: this.pressing?.packaging === 'gatefold', power: this.power, motor: d.motor, speed: d.speed, rpm: d.rpm, cueUp: d.cueUp, down: d.down, atRest: d.atRest, moving: !!d.job || d.held, overDisc: d.overDisc, spot: d.spot, plays: (d.groove?.bands ?? []).map(b => b.play), view: this.view, message: this.message, held: d.held, dark: this.darkGoal > 0, glow: this.pressing?.look.style === 'glow', table: this.spec, volume: this.audio.volume, hour: this.hourGoal, tube: !!this.audio.tube, full: this.audio.full, offer: this.choice(), clip: this.audio.heard(d), aim: this.audio.ahead(d), more: !d.atRest && (this.audio.ahead(d) + 1 < this.songs.length || this.onward >= 0), fetching: !!this.old };
+    const d = this.deck; return { T: this.T, busy: this.T !== this.Tgoal || this.flip !== this.flipGoal, auto: this.auto, sideIndex: this.side, disc: this.discIndex, gate: this.gateGoal > 0.5, gatefold: this.pressing?.packaging === 'gatefold', power: this.power, motor: d.motor, speed: d.speed, rpm: d.rpm, cueUp: d.cueUp, down: d.down, atRest: d.atRest, moving: !!d.job || d.held, overDisc: d.overDisc, spot: d.spot, plays: (d.groove?.bands ?? []).map(b => b.play), view: this.view, message: this.message, held: d.held, dark: this.darkGoal > 0, glow: this.pressing?.look.style === 'glow', table: this.spec, volume: this.audio.volume, hour: this.hourGoal, tube: !!this.audio.tube, full: this.audio.full, offer: this.choice(), clip: this.audio.heard(d), aim: this.audio.ahead(d), more: !d.atRest && (this.audio.ahead(d) + 1 < this.songs.length || this.onward >= 0), buffering: this.audio.buffering, fetching: !!this.old };
   }
-  dispose() { this.dead = true; this.stopAuto(); cancelAnimationFrame(this.raf); this.ro.disconnect(); removeEventListener('keydown', this.stir); removeEventListener('pointerup', this.onUp); removeEventListener('pointercancel', this.onUp); this.audio.dispose(); this.ctl.dispose(); this.focus.dispose(); this.envRT?.dispose(); this.pm?.dispose(); disposeTree(this.env); disposeTree(this.scene); this.r.dispose(); this.r.domElement.remove(); }
+  dispose() { this.dead = true; this.stopAuto(); cancelAnimationFrame(this.raf); this.back?.(); document.removeEventListener('visibilitychange', this.hide); this.ro.disconnect(); removeEventListener('keydown', this.stir); removeEventListener('pointerup', this.onUp); removeEventListener('pointercancel', this.onUp); this.audio.dispose(); this.ctl.dispose(); this.focus.dispose(); this.envRT?.dispose(); this.pm?.dispose(); disposeTree(this.env); disposeTree(this.scene); this.r.dispose(); this.r.domElement.remove(); }
 }

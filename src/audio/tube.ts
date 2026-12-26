@@ -56,6 +56,8 @@ export class Tube {
     const p = this.p, now = performance.now();
     if (!clip) { if (this.want) { this.want = false; this.asked = now; p?.pauseVideo(); } this.last = this.goal = -1; return; }
     if (!p) { this.id = clip.id; return 'wait'; }
+    // 页面在后台时不替人开新的视频，回来再接（它不许做后台播放）
+    if (document.hidden && (this.id !== clip.id || !this.want)) return 'wait';
     const jumped = this.last < 0 || Math.abs(at - this.last) > 0.6; this.last = at;
     if (this.id !== clip.id) { this.id = clip.id; this.from = at; this.cued = false; this.state = -1; this.want = true; this.asked = now; this.goal = at; p.loadVideoById({ videoId: clip.id, startSeconds: at }); return 'wait'; }
     if (jumped) { this.want = true; this.asked = now; this.goal = at; if (Math.abs(p.getCurrentTime() - at) > 0.7) p.seekTo(at, true); p.playVideo(); return 'wait'; }

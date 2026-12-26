@@ -29,6 +29,12 @@ export class DeckAudio {
   takes(t?: Track): t is Track & { video: { id: string; len: number } } { return this.offer && !!t?.video && (!t.audioUrl || !!t.clip); }
   /** 这首此刻由小窗放：选了整首，或者根本没有试听 */
   viaTube(t?: Track) { return !!this.tube && this.takes(t) && (this.full || !t.audioUrl && !this.coming); }
+  /** 画面照真实时间走时开着：声音在放就以声音为准，唱针跟它走；测试快进时关着，声音追唱针 */
+  live = false;
+  /** 正在出声的是第几首、放到唱针的哪一秒；slow：从什么时候起在等它缓冲 */
+  private run = { track: -1, at: 0, slow: 0 };
+  /** 声音还没到，唱针等了一会儿了 */
+  get buffering() { return this.run.slow > 0 && performance.now() - this.run.slow > 900; }
   /** 试听从唱针落下的那一秒放起 */
   private clip = { track: -1, base: 0, done: false };
   private span(i: number) { const d = this.voices.get(i)?.el.duration; return d && isFinite(d) ? d : 30; }
@@ -103,15 +109,24 @@ export class DeckAudio {
     if (deck.job || deck.atRest) this.clip.track = -1;
     if (this.over >= 0 && (deck.job || deck.held || s.track !== this.over || deck.down && !deck.cueUp)) this.over = -1;
     this.master.gain.setTargetAtTime(this.volume, t, 0.03); this.foley.gain.setTargetAtTime(Math.min(1, this.volume * 1.2), t, 0.03);
-    for (const [i, v] of this.voices) {
+    let going = false; for (const [i, v] of this.voices) {
       const active = on && s.track === i && !this.viaTube(this.side?.tracks[i]); v.gain.gain.setTargetAtTime(active ? 1 : 0, t, 0.012);
       if (active) {
-        const at = this.takes(this.side?.tracks[i]) ? this.part(deck, i) : s.time + v.from; if (Math.abs(v.el.currentTime - at) > 0.25) v.el.currentTime = at;
-        if (v.el.paused && at < (v.el.duration || 1e9) - 0.05) v.el.play().catch(() => {});
+        const at = this.takes(this.side?.tracks[i]) ? this.part(deck, i) : s.time + v.from, e = v.el, run = this.run, on = this.live && run.track === i && Math.abs(at - run.at) < 0.6; going = true; if (!on) run.slow = 0; run.track = i; run.at = at;
+        // 接着放：声音不去追唱针，画面卡一下也不会重放一小段；声音还没到，唱针等它，最多等 15 秒
+        if (on && (e.ended || !e.paused)) { const late = !e.ended && !e.error && e.readyState < 3 && at < (e.duration || 1e9) - 0.5; run.slow = late ? run.slow || performance.now() : 0; if (late && performance.now() - run.slow < 15000) deck.hold = true; continue; }
+        if (Math.abs(e.currentTime - at) > 0.25) e.currentTime = at;
+        if (e.paused && at < (e.duration || 1e9) - 0.05) e.play().catch(() => {});
       } else if (!v.el.paused) v.el.pause();
     }
+    if (!going) { this.run.track = -1; this.run.slow = 0; }
     // 没有试听、小窗也还没开：停下来问要不要放整首
     const now = this.side?.tracks[s.track]; if (on && this.over < 0 && this.takes(now) && !this.viaTube(now) && !now.audioUrl && !this.coming) this.rise(deck);
+  }
+  /** 走完一帧叫一次：唱针和声音差多了，把唱针挪到声音放到的地方 */
+  align(deck: Deck) {
+    const i = this.run.track, v = this.voices.get(i), e = v?.el, s = deck.spot; if (!e || !deck.groove || !deck.down || s.track !== i || e.seeking || e.paused && !e.ended || !e.ended && e.readyState < 3) return;
+    const at = (e.ended ? e.duration : e.currentTime) - v!.from + (this.takes(this.side?.tracks[i]) ? this.clip.base : 0); if (Math.abs(at - s.time) < 0.25) return; deck.armR = Math.max(deck.groove.bands[i].r1, radiusFor(deck.groove, i, Math.max(0, at))); this.run.at = deck.spot.track === i ? deck.spot.time : at;
   }
   /** 能接整首的歌，槽里的时间就是整首的时间，试听只占其中 30 秒：唱针落在哪，试听就从哪放起，放完抬针等着 */
   private part(deck: Deck, i: number) {

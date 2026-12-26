@@ -10,7 +10,7 @@ export const OLD_KINDS = ['蓝调', '爵士', '歌剧', '古典', '舞曲', '夏
 const itemOf = (r: Row, k: 0 | 1) => `78_${r[1 + k]}_gbia${String(r[0]).padStart(7, '0')}${'ab'[k]}`;
 const rows = new Map<string, Row>();
 /** Edison 的钻石唱片：木粉压的芯，外面一层酚醛树脂，不是虫胶；约四分之一英寸厚，规定 80 转，10 寸的约 10 盎司 */
-const DIAMOND: Partial<Pressing> = { spin: 80, thick: 6.35, weight: 280, look: { ...parseVinylLook('Black'), text: 'Diamond Disc' } };
+const DIAMOND: Partial<Pressing> = { spin: 80, thick: 6.35, weight: 280, notes: '80 RPM', look: { ...parseVinylLook('Black'), text: 'Diamond Disc' } };
 export function toOld(r: Row): Album {
   const [num, , , a, b, whoA, whoB, label, catno, year, size, kind] = r, id = String(num); rows.set(id, r);
   const p: Pressing = { ...fromFormat({ id: '78', year: String(year), country: '', label, catno: catno.replace(/[ -]*\(?[ABLRab]\)?$/, '') }, `${size}", 78 RPM, Shellac`), assumed: ['克重'], ...(label === 'Edison' ? DIAMOND : {}) };

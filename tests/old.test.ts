@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchFull, fillOld, matchOld, OLD_KINDS, readItem, toOld } from '../src/catalog/old';
 import { findLabel } from '../src/scene/photo';
 import { thickOf } from '../src/scene/record';
+import { detail } from '../src/catalog/terms';
 import LIST from '../public/catalog/old.json';
 const ROWS = LIST as unknown as Parameters<typeof toOld>[0][];
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
@@ -18,7 +19,7 @@ describe('整首的老唱片', () => {
   });
   it('Edison 的钻石唱片是 80 转的厚盘，不是虫胶；英国的 Edison Bell 是另一家，照旧', () => {
     const make = (label: string) => toOld([1, 'a', 'b', 'X', 'Y', 'One', '', label, '50443-R', 1917, 10, -1]).pressings[0], p = make('Edison');
-    expect(p).toMatchObject({ rpm: 78, spin: 80, thick: 6.35, weight: 280, catno: '50443', look: { text: 'Diamond Disc', style: 'black' } }); expect(thickOf(p) * 2).toBeCloseTo(0.0635); expect(make('Edison Bell Winner')).toMatchObject({ rpm: 78, weight: 200, look: { text: 'Shellac' } }); expect(make('Edison Bell Winner').spin).toBeUndefined();
+    expect(p).toMatchObject({ rpm: 78, spin: 80, thick: 6.35, weight: 280, catno: '50443', look: { text: 'Diamond Disc', style: 'black' } }); expect(thickOf(p) * 2).toBeCloseTo(0.0635); expect(detail(p)).toEqual([]); expect(make('Edison Bell Winner')).toMatchObject({ rpm: 78, weight: 200, look: { text: 'Shellac' } }); expect(make('Edison Bell Winner').spin).toBeUndefined();
   });
   it('挑歌名命名的那份录音，读得出“3:29”和“209.6”两种时长', () => {
     const f = [{ name: '_78_x_a_01_3.5_ET.mp3', length: '10' }, { name: 'Africa - Band.mp3', length: '3:29', size: '6593608' }, { name: 'x_itemimage.jpg', format: 'Item Image' }, { name: 'x.jpg', format: 'JPEG' }];

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import type { Light } from './day';
+import { daylight, hourNow, type Light } from './day';
 import type { Stain } from './stain';
-import { model, picture, tile } from './models';
+import { laid, model, picture, tile } from './models';
 import scale from '../models/room.json';
 
 /**
@@ -26,8 +26,11 @@ export interface Room { root: THREE.Group; /** 给反射环境用的一份：同
 
 export async function loadRoom(stain: Stain): Promise<Room> {
   const files: Record<string, THREE.Texture> = {}; for (const n of ['floor', 'oak', 'spines', 'wool', 'cloth', 'art', 'outside']) files[n] = tile(n);
-  const [{ scene }] = await Promise.all([model('room', false), ...['day', 'lamp', 'floor'].map(async n => { const t = files['b-' + n] = await picture(`room-${n}`, false); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; })]);
-  const u = { bakeDay: { value: files['b-day'] }, bakeLamp: { value: files['b-lamp'] }, bakeFloor: { value: files['b-floor'] }, dayC: v3(), lampC: v3(), floorC: v3(), sun: { value: 0 }, dusk: { value: 0 }, win: v3(), ambient: v3(), glowA: v3(), glowB: v3(), boost: { value: 1 } };
+  const bake = async (n: string, later = false) => { const t = await picture(`room-${n}`, false, later); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t; }, none = Object.assign(new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1), { needsUpdate: true });
+  // 白天不开灯，灯光那两张开场后再取
+  const night = daylight(hourNow()).lamp > 0, lit = (later: boolean) => Promise.all([bake('lamp', later), bake('floor', later)]);
+  const [{ scene }, day, lamps] = await Promise.all([model('room', false), bake('day'), night ? lit(false) : [none, none]]);
+  const u = { bakeDay: { value: day }, bakeLamp: { value: lamps[0] as THREE.Texture }, bakeFloor: { value: lamps[1] as THREE.Texture }, dayC: v3(), lampC: v3(), floorC: v3(), sun: { value: 0 }, dusk: { value: 0 }, win: v3(), ambient: v3(), glowA: v3(), glowB: v3(), boost: { value: 1 } };
   const BAKED = `uniform sampler2D bakeDay, bakeLamp, bakeFloor; uniform vec3 dayC, lampC, floorC; varying vec2 vBake;
     // 压缩过的光照图在平滑的墙上有一格格的色阶：平的地方读模糊几级的，有明暗边界的地方读原图
     vec3 tap(sampler2D t) { vec3 a = textureLod(t, vBake, 0.).rgb, b = textureLod(t, vBake, 3.6).rgb, d = abs(a - b); return mix(b, a, smoothstep(.007, .018, max(d.r, max(d.g, d.b)))); }
@@ -64,6 +67,7 @@ export async function loadRoom(stain: Stain): Promise<Room> {
     const n = new THREE.Mesh(m.geometry, k ? cheap[base] ??= soft(base, k) : mats[id]); m.updateWorldMatrix(true, false); n.matrixAutoUpdate = false; n.matrix.copy(m.matrixWorld); mirror.add(n);
     m.material = mats[id] ??= make(id, k, near); m.receiveShadow = !!k; m.castShadow = near && base === 'oak'; m.matrixAutoUpdate = false; m.updateMatrix(); m.userData.room = true;
   });
+  if (!night) void laid().then(() => lit(true)).then(([a, b]) => { u.bakeLamp.value = a; u.bakeFloor.value = b; }, () => {});
   const set = (t: { value: THREE.Vector3 }, c: THREE.Color, k: number) => t.value.set(c.r, c.g, c.b).multiplyScalar(k), warm = new THREE.Color('#ffddb6'), warmer = new THREE.Color('#ffcd98'), tmp = new THREE.Color();
   return { root, mirror, expose(k) { u.boost.value = k; }, light(l, on, bulb = 0) {
     // 关灯：夜里只灭灯，留着窗外的月光；白天等于拉上窗帘

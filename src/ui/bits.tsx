@@ -65,4 +65,5 @@ export function Token({ onChange }: { onChange: () => void }) {
 }
 
 /** 房间和唱机还没搬好时挡在前面的幕布 */
-export const Moving = ({ done }: { done?: boolean }) => <div className={done ? 'moving done' : 'moving'} aria-hidden={done}><i /><p>{L('正在搬唱机…', 'Setting up the turntable…')}</p></div>;
+/** 等模型时转着的小唱片，外面一圈是搬到了几成 */
+export const Moving = ({ done, part = 0 }: { done?: boolean; part?: number }) => <div className={done ? 'moving done' : 'moving'} aria-hidden={done}><div><i /><svg viewBox="0 0 92 92" aria-hidden><circle cx="46" cy="46" r="44" stroke="#ddd5c7" /><circle cx="46" cy="46" r="44" pathLength="1" stroke="#2b2824" strokeDasharray="1" style={{ strokeDashoffset: 1 - part }} /></svg></div><p>{L('正在搬唱机…', 'Setting up the turntable…')}</p></div>;

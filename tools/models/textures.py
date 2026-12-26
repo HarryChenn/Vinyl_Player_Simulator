@@ -95,6 +95,34 @@ if 'spines' in which:
         d.text((x, y + w / 2), c if R.random() < .5 else t, fill=ink, font=f, anchor='lm'); d.text((x + 420, y + w / 2), t, fill=ink, font=ImageFont.load_default(16), anchor='lm'); d.text((H * 2 - 30, y + w / 2), f'{A[R.integers(18)][:2]} {R.integers(100, 9999)}', fill=ink, font=ImageFont.load_default(14), anchor='rm')
     a = np.asarray(im.rotate(90, expand=True).resize((W, H), Image.LANCZOS), float) / 255; e = np.abs((np.arange(W) % (W // K) + .5) / (W // K) - .5) * 2; save('spines', a * (1 - .45 * smooth(e, .6, 1))[None, :, None], 84)
 if 'outside' in which:
-    # 窗外：天、远处的楼和树，全是虚的
-    H, W = 256, 256; y = np.linspace(0, 1, H)[:, None]; a = mix(np.broadcast_to(hexc('#dfeaf5'), (H, W, 3)), hexc('#f7f3ea'), np.broadcast_to(smooth(y, 0, .6), (H, W))); t = noise(H, W, 9, 9, 51); m = smooth(noise(1, W, .1, 22, 52)[0][None] * .10 + y, .52, .66); a = mix(a, hexc('#7f9a72'), m * .7); a = mix(a, hexc('#6d8a63'), m * smooth(t, .1, 1.2) * .8); a = mix(a, hexc('#d6e0b8'), m * smooth(-t, .7, 1.6) * .8)
-    save('outside', np.asarray(Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(11)), float) / 255, 80)
+    # 窗外：站在三楼往街对面看，20 米外的楼和行道树，20 像素一米，左右能接上。上面三分之二是白天，下面三分之一是夜里哪些窗亮着
+    K, W, H = 2, 1024, 512; R = rs(77); hor = 330; Y, X = np.mgrid[0:H * K, 0:W * K] / K
+    a = mix(np.broadcast_to(hexc('#c9d8e6'), (H * K, W * K, 3)), hexc('#f3efe6'), smooth(Y, 0, hor)); cl = noise(H * K, W * K, 26, 120, 5) * .7 + noise(H * K, W * K, 9, 34, 6) * .4; a = mix(a, hexc('#ffffff'), smooth(cl, .2, 1.7) * .55 * smooth(Y, 330, 120))
+    im = Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8)); d = ImageDraw.Draw(im); lit = Image.new('L', im.size); dl = ImageDraw.Draw(lit)
+    def rect(x0, y0, x1, y1, c, dr=d):
+        for o in (-W, 0, W): dr.rectangle([(x0 + o) * K, y0 * K, (x1 + o) * K, y1 * K], fill=c)
+    tone = lambda c, k: tuple(int(max(0, min(255, v * 255 * k))) for v in hexc(c))
+    # 远处的屋顶，雾蒙蒙的
+    x = 0
+    while x < W: w = R.integers(26, 90); h = R.integers(20, 74); rect(x, hor - h, x + w, H, tone('#cfd0cc', .96 + .06 * R.random())); x += w
+    # 街对面三栋楼：墙、檐口、一层层的窗
+    for x0, w, fl, wall, ww, gap in ((40, 268, 6, '#d8c8b0', 23, 21), (330, 206, 5, '#b98d74', 22, 19), (560, 300, 6, '#d5d3cb', 27, 22), (884, 150, 4, '#c7ad8c', 22, 20)):
+        top = hor + 178 - fl * 58; rect(x0, top, x0 + w, H, tone(wall, 1)); rect(x0 - 5, top - 7, x0 + w + 5, top, tone(wall, .9)); rect(x0 - 3, top, x0 + w + 3, top + 3, tone(wall, .72)); n = int((w - gap) // (ww + gap)); m = (w - n * ww - (n - 1) * gap) / 2
+        rect(x0 + w - 5, top, x0 + w, H, tone(wall, .86))
+        for f in range(fl + 1):
+            y = top + 17 + f * 58; rect(x0, y + 46, x0 + w, y + 48, tone(wall, .92))
+            for i in range(n):
+                xx = x0 + m + i * (ww + gap); rect(xx - 2, y - 2, xx + ww + 2, y + 37, tone(wall, 1.12)); rect(xx, y, xx + ww, y + 34, tone('#6f7d86', .8 + .5 * R.random())); rect(xx - 3, y + 36, xx + ww + 3, y + 39, tone(wall, .8))
+                if R.random() < .6: rect(xx, y, xx + ww * (.2 + .25 * R.random()), y + 34, tone('#e9e4d8', .85))
+                rect(xx + ww / 2 - .8, y, xx + ww / 2 + .8, y + 34, tone('#efebe2', 1)); rect(xx, y + 11, xx + ww, y + 12.4, tone('#efebe2', 1))
+                if R.random() < .3: rect(xx, y, xx + ww, y + 34, int(110 + 145 * R.random()), dl); rect(xx + ww / 2 - .8, y, xx + ww / 2 + .8, y + 34, 0, dl)
+    a = np.asarray(im, float) / 255; L = np.asarray(lit, float) / 255
+    # 行道树：一团团叶子叠出来的树冠，左上受光
+    puff = noise(H * K, W * K, 5 * K, 6 * K, 61) * .6 + noise(H * K, W * K, 2 * K, 2.4 * K, 62) * .45; big = noise(H * K, W * K, 13 * K, 15 * K, 63)
+    for cx, cy, r, g in ((20, 372, 74, .92), (182, 398, 82, 1.06), (330, 352, 88, .96), (500, 404, 78, 1.1), (640, 380, 86, .9), (800, 410, 80, 1.04), (930, 358, 80, 1)):
+        dx = (X - cx + W / 2) % W - W / 2; dy = Y - cy; q = np.hypot(dx, dy * np.where(dy < 0, .92, .7)) / r + big * .075 + puff * .05; m = smooth(-q, -1.03, -.95); m *= 1 - smooth(puff, 1.0, 1.7) * smooth(q, .6, .95) * .85
+        lum = np.clip(.52 - dx / r * .16 - dy / r * .30 + puff * .17 + big * .10, 0, 1); c = mix(np.broadcast_to(hexc('#3f5136'), a.shape), hexc('#7d8f58'), smooth(lum, .12, .62)); c = mix(c, hexc('#c3c98c'), smooth(lum, .6, 1.0) * .8); a = mix(a, c * g, m); L = L * (1 - m)
+    small = lambda z, h: np.asarray(Image.fromarray((np.clip(z, 0, 1) * 255).astype(np.uint8)).resize((W, h), Image.LANCZOS), float) / 255
+    # 眼睛对着唱机，窗外略虚
+    soft = lambda z, s: gaussian_filter(z, (s, s, 0)[:z.ndim], mode=('nearest', 'wrap', 'nearest')[:z.ndim]); day = small(soft(a, 2.6 * K), H); on = small(soft(L, 2.2 * K), H // 2)
+    save('outside', np.vstack([day, np.repeat(on[..., None], 3, 2)]), 84)

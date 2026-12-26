@@ -8,3 +8,4 @@ dist
 .look
 public/find
 public/.find
+__pycache__

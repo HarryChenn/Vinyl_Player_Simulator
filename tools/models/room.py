@@ -187,9 +187,7 @@ def light(kind, loc, power, size=1, size_y=None, aim=None, col=(1, 1, 1)):
 day = [light('AREA', (WL - .25, (Y0 + Y1) / 2, (Z0 + Z1) / 2), 6000, Z1 - Z0, Y1 - Y0, (1, -.18, 0))]
 lamp = [light('POINT', (GX, GY, GZ), 3000, GR * .95)]
 lamp2 = [light('POINT', LAMP2, 1000, .5), light('POINT', (LX, 7.0, LZ), 260, 1.7)]
-def save_light(k, a):
-    """按各自的满刻度开平方存成 8 位，刻度写进 room.json"""
-    import json; np.save(f'{OUT}/{k}.npy', a.astype(np.float16)); top = float(np.percentile(a, 99.7)); v = np.sqrt(np.clip(a / top, 0, 1)); v += np.random.default_rng(1).uniform(-.5, .5, v.shape) / 255; Image.fromarray((np.clip(v, 0, 1) * 255 + .5).astype(np.uint8)).save(f'{OUT}/room-{k}.webp', quality=88, method=6); f = f'{OUT}/room.json'; j = json.load(open(f)) if os.path.exists(f) else {}; j[k] = round(top, 4); json.dump(j, open(f, 'w')); print(k, '满刻度', top, os.path.getsize(f'{OUT}/room-{k}.webp') // 1024, 'KB')
+def save_light(k, a): np.save(f'{OUT}/{k}.npy', a.astype(np.float16))  # 压成 webp 在 light.py，换参数不用重烤
 SETS = {'day': day, 'lamp': lamp, 'floor': lamp2}
 sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = SPP; sc.cycles.max_bounces = 6; sc.cycles.diffuse_bounces = 6; sc.cycles.use_adaptive_sampling = False; sc.cycles.caustics_reflective = sc.cycles.caustics_refractive = False; sc.view_settings.view_transform = 'Standard'
 w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (0, 0, 0, 1)
@@ -249,3 +247,4 @@ for o in (*groups.values(), glow, lps): o.select_set(True)
 for g in (*groups.values(), lps): g.data.uv_layers.active = g.data.uv_layers['UVMap']; g.data.uv_layers['UVMap'].active_render = True
 bpy.ops.export_scene.gltf(filepath=f'{OUT}/room.glb', export_format='GLB', use_selection=True, export_materials='EXPORT', export_image_format='NONE', export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_normals=True, export_yup=True, export_apply=False)
 print('完成', os.path.getsize(f'{OUT}/room.glb') // 1024, 'KB')
+import light; light.pack(OUT)

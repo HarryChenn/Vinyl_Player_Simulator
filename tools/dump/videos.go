@@ -90,7 +90,9 @@ var flat = func() map[rune]string {
 
 // 说明是另一个录音的词
 var strange = map[string]bool{"live": true, "remix": true, "mix": true, "rmx": true, "dub": true, "instrumental": true, "acoustic": true, "demo": true, "cover": true, "covers": true, "karaoke": true, "reaction": true, "lesson": true, "tutorial": true, "tribute": true, "rehearsal": true, "bootleg": true, "edit": true, "extended": true, "reprise": true, "unplugged": true, "outtake": true, "concert": true, "tour": true, "slowed": true, "nightcore": true, "8d": true, "teaser": true, "trailer": true, "snippet": true, "preview": true, "backing": true, "playthrough": true, "interview": true, "medley": true, "megamix": true, "mashup": true, "vs": true, "acapella": true, "dj": true, "hour": true, "hours": true, "loop": true, "making": true, "ライブ": true}
-var same = regexp.MustCompile(`(?i)\b(original|album|single|lp|stereo|mono|radio|full|vinyl|7"|12") ?(mix|edit|version|remaster(ed)?)\b|\bre-?mastered( mix)?\b|\bofficial (live )?(music )?video\b`)
+
+// 重制、单曲版、“2019 Mix” 这类还是同一个录音，不算另一个版本
+var same = regexp.MustCompile(`(?i)\b(19|20)\d\d (stereo |mono )?(re-?)?mix\b|\b(original|album|single|lp|stereo|mono|radio|full|vinyl|7"|12") ?(mix|edit|version|remaster(ed)?)\b|\bre-?mastered( mix)?\b|\bofficial (live )?(music )?video\b`)
 
 func find(l, x []string) int {
 	for i := 0; i+len(x) <= len(l); i++ {
@@ -136,7 +138,7 @@ var pool [shards]struct {
 	m map[uint64][]cand
 }
 
-func song(artist, title string) uint64 {
+func hash(artist, title string) uint64 {
 	h := fnv.New64a()
 	h.Write([]byte(strings.TrimPrefix(plain(artist), "the")))
 	h.Write([]byte{0})
@@ -174,35 +176,38 @@ func share(r *Rel) {
 		if nobody[plain(who)] {
 			continue
 		}
-		h, v := song(who, k), cand{Len: uint16(used[n].Len), Votes: 1}
+		v := cand{Len: uint16(used[n].Len), Votes: 1}
 		copy(v.ID[:], used[n].ID)
-		p := &pool[h%shards]
-		p.Lock()
-		if p.m == nil {
-			p.m = map[uint64][]cand{}
+		v.keep(hash(who, k))
+		if c[3] == "" && len(r.Who) == 1 {
+			v.keep(hash(strconv.Itoa(r.Who[0]), k))
 		}
-		x, seen := p.m[h], false
-		for i := range x {
-			if x[i].ID == v.ID {
-				seen = true
-				if x[i].Votes < 65000 {
-					x[i].Votes++
-				}
+	}
+}
+
+func (v cand) keep(h uint64) {
+	p := &pool[h%shards]
+	p.Lock()
+	defer p.Unlock()
+	if p.m == nil {
+		p.m = map[uint64][]cand{}
+	}
+	x := p.m[h]
+	for i := range x {
+		if x[i].ID == v.ID {
+			if x[i].Votes < 65000 {
+				x[i].Votes++
 			}
+			return
 		}
-		if !seen && len(x) < 12 {
-			p.m[h] = append(x, v)
-		}
-		p.Unlock()
+	}
+	if len(x) < 12 {
+		p.m[h] = append(x, v)
 	}
 }
 
 // 从别的唱片上补：长度写了的要接近，没写的用挂得最多的那个
-func borrow(artist, title string, lens []int) (v Vid, ok bool) {
-	if nobody[plain(artist)] {
-		return
-	}
-	h := song(artist, title)
+func borrow(h uint64, lens []int) (v Vid, ok bool) {
 	top := 0
 	for _, x := range pool[h%shards].m[h] {
 		n, s := int(x.Len), int(x.Votes)*10
@@ -384,7 +389,14 @@ func match(l []*Rel, sets []*Rel, more []Vid, fill bool) (used []Vid, by map[str
 		h := best[s]
 		if len(h) == 0 {
 			if fill {
-				if v, ok := borrow(s.who, s.key, s.lens); ok {
+				v, ok := Vid{}, false
+				if !nobody[plain(s.who)] {
+					v, ok = borrow(hash(s.who, s.key), s.lens)
+				}
+				if !ok && s.who == l[0].Artist && len(l[0].Who) == 1 && !nobody[plain(s.who)] {
+					v, ok = borrow(hash(strconv.Itoa(l[0].Who[0]), s.key), s.lens)
+				}
+				if ok {
 					by[s.key] = len(used)
 					used = append(used, v)
 				}

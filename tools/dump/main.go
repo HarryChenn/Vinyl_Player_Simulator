@@ -116,11 +116,6 @@ func one(b []byte) *Rel {
 		r.Main = attrOf(x[:bytes.IndexByte(x, '>')+1], "is_main_release") == "true"
 	}
 	names(b, r)
-	for _, p := range list(in(b, "artists"), "id") {
-		if n, _ := strconv.Atoi(p); n > 0 {
-			r.Who = append(r.Who, n)
-		}
-	}
 	if y, _ := strconv.Atoi(strings.SplitN(text(in(b, "released")), "-", 2)[0]); y > 1800 && y <= time.Now().Year() {
 		r.Year = y
 	}
@@ -180,6 +175,11 @@ func names(b []byte, r *Rel) {
 		rest = b[i:]
 	}
 	r.Artist, r.Title = strings.TrimSpace(numbers.ReplaceAllString(who(in(b, "artists")), "$1")), text(in(rest, "title"))
+	for _, p := range list(in(b, "artists"), "id") {
+		if n, _ := strconv.Atoi(p); n > 0 {
+			r.Who = append(r.Who, n)
+		}
+	}
 	for _, t := range tracks(in(b, "tracklist"), "", nil) {
 		r.Pos = append(r.Pos, strings.ToUpper(strings.TrimPrefix(t[0], ">")))
 		r.Tracks = append(r.Tracks, strings.TrimRight(strings.Join(t, "\t"), "\t"))

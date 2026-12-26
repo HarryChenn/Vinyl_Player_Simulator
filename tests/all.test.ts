@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { adopt, find, fold, genreName, GENRES, toEntry, uuid, type Row } from '../src/catalog/all';
 import top from '../public/catalog/top.json';
 import rest from '../public/catalog/rest.json';
 import more from '../public/catalog/more.json';
-import { joined, spelled } from '../src/catalog/near';
+import { joined, sounded, spelled } from '../src/catalog/near';
+import han from '../public/catalog/han.json';
 import { split } from '../src/catalog/words';
 import { whose } from '../src/catalog/musicbrainz';
 import { standard } from '../src/catalog/guess';
@@ -23,6 +24,10 @@ describe('全部唱片的目录', () => {
   it('少打空格、拼错字母，猜得出想找谁；对得上的不猜', () => {
     expect(['acdc', 'pinkfloyd', 'rem', 'AC/DC', 'pink floyd', 'nujabes'].map(q => joined(list, q))).toEqual(['AC/DC', 'Pink Floyd', 'R.E.M.', '', '', '']);
     expect(['radiohed', 'fleetwod mac', 'nirvanna', 'pink flyod', 'micheal jackson thriler', 'zzzzqqqq xkcdxkcd'].map(q => fold(spelled(list, q)))).toEqual(['radiohead', 'fleetwood mac', 'nirvana', 'pink floyd', 'michael jackson thriller', '']);
+  });
+  it('全拼认得出中文艺人和专辑；不像拼音的不去取名字表', async () => {
+    const get = vi.fn(async () => new Response(JSON.stringify(han))); vi.stubGlobal('fetch', get); expect([await sounded('beatles'), await sounded('radiohead'), await sounded('ye')]).toEqual(['', '', '']); expect(get).not.toHaveBeenCalled();
+    const l = []; for (const q of ['dengLijun', 'zhou jielun', 'luo dayou', 'fantexi', 'zhou jielun fantexi', 'yesterday']) l.push(await sounded(q)); expect(l).toEqual(['鄧麗君', '周杰倫', '羅大佑', '范特西', '周杰倫 范特西', '']); expect(await sounded('fantexi', true)).toBe(''); expect(get).toHaveBeenCalledTimes(1); vi.unstubAllGlobals();
   });
   it('从搜索词里认出艺人：别名、简体、姓名倒过来', () => {
     const l = [{ id: '1', name: '河合奈保子', aliases: [{ name: 'Naoko Kawai' }] }, { id: '2', name: '具島直子', 'sort-name': 'Gushima, Naoko', aliases: [{ name: 'Naoko Gushima' }] }, { id: '3', name: 'Naoko' }], who = (q: string) => { const r = whose(q, l); return r && [r.who.id, r.rest.join(' ')]; };

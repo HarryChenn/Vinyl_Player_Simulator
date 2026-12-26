@@ -1,6 +1,6 @@
 import type { Album } from './types';
 import { own } from '../again';
-import { type Entry, fold, peekRow, toEntry, type Row } from './all';
+import { type Entry, fold, isBy, peekRow, toEntry, type Row } from './all';
 import { binOf, Bytes, inYears, keyOf, loose, split, tongues, wordsOf } from './words';
 // 目录以外的唱片：名单切成小块放在 find/ 里（tools/pack-find.mjs 生成），搜到哪个词才取哪一块，不用登录。
 interface Meta { rows: number; total: number; per: number; bins: number; ids: number; /** 版本和曲目分成几个文件，没有就是没打包 */ albums?: number }
@@ -39,6 +39,29 @@ export async function findDeep(q: string, max = 160, put?: (l: Entry[]) => void)
     if (out.length && end < found.length) put?.(out.slice(0, max));
   }
   return out.slice(0, max);
+}
+/** 一位艺人的全部唱片，热门的在前。名单按艺人排：先从索引里找到他的一张，再顺着往两头读，就是他名下的全部；和别人合写的散在别处，从索引里挑 */
+export async function deepBy(name: string, put?: (l: Entry[]) => void): Promise<Entry[]> {
+  const n = fold(name), words = wordsOf(n), m = words.length ? await deepMeta() : undefined; if (!m) return [];
+  const lists = await Promise.all(words.map(w => hits(m, w))), full = lists.filter(l => !l.part), use = [...full.length ? full : lists].sort((a, b) => a.at.size - b.at.size), found: [number, number][] = [];
+  // 每个词都整个落在艺人名里的；太常见的词名单不全，取到名字以后再核对
+  for (const i of use[0].at.keys()) { const l = lists.map(x => x.at.get(i)); if (use.every(x => x.at.has(i)) && l.every(v => ((v ?? 3) & 3) === 3)) found.push([i, Math.max(...l.map(v => (v ?? 0) >> 2))]); }
+  found.sort((a, b) => b[1] - a[1] || a[0] - b[0]); const out: Entry[] = [], got = new Set<Entry>(), asked = new Set<number>(), rare = full.length > 0 && use[0].at.size < (words.length > 1 ? 3000 : 400); let home = -1, near = -1;
+  const add = (e?: Entry) => {
+    if (!e || got.has(e)) return; const a = wordsOf(fold(e.a.artist));
+    // 索引说是他、署名里却缺了几个词的，那是他的另一种写法（Gushima N.、Getz / Gilberto）；名字里都是常见词时靠不住
+    if (isBy(e.a, name) || rare && words.some(w => !a.includes(w))) { got.add(e); out.push(e); }
+  };
+  const some = async (from: number, to: number) => { const part = found.slice(from, to), l = await Promise.all(part.map(([i]) => row(m, i))); part.forEach(([i], j) => { const at = Math.floor(i / m.per); asked.add(at); if (l[j]) { const k = fold(l[j].a.artist); if (home < 0 && k === n) home = at; else if (near < 0 && k.startsWith(n + ' ')) near = at; } add(l[j]); }); if (to < found.length) put?.([...out]); };
+  await some(0, 24); await some(24, 48);
+  if (home < 0) home = near; if (home >= 0) {
+    const his = (e?: Entry) => !!e && `${fold(e.a.artist)} `.startsWith(n + ' '), mid = await rows(m, home), run = [...mid];
+    for (let i = home, l = mid; i > 0 && home - i < 8 && his(l[0]);) { l = await rows(m, --i); run.unshift(...l); }
+    for (let i = home, l = mid; (i + 1) * m.per < m.rows && i - home < 8 && his(l[l.length - 1]);) { l = await rows(m, ++i); run.push(...l); }
+    run.filter(his).forEach(add);
+  }
+  for (let k = 48; k < found.length && asked.size < 40; k += 24) await some(k, k + 24);
+  return out;
 }
 /** 一首歌和收它的最热门的那张唱片 */
 export interface Song { title: string; artist: string; a: Album }

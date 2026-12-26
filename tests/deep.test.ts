@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { deepRow, findDeep, findSongs } from '../src/catalog/deep';
+import { deepBy, deepRow, findDeep, findSongs } from '../src/catalog/deep';
 import { binOf, Bytes, idOf, keyOf, put, wordsOf } from '../src/catalog/words';
 import { pack } from '../tools/pack-find.mjs';
 
@@ -26,6 +26,7 @@ describe('分片名单', () => {
   it('切词：西文按空格，中日文两字一组', () => { expect(wordsOf('modal soul')).toEqual(['modal', 'soul']); expect(wordsOf('黑船乐队 live')).toEqual(['黑船', '船乐', '乐队', 'live']); expect(wordsOf('夜')).toEqual(['夜']); });
   it('同样开头的词在一个文件里', () => { expect(binOf('nujabes', 2048)).toBe(binOf('nuj', 2048)); expect(binOf('黑船', 2048)).toBe(binOf('黑', 2048)); expect(binOf('nujabes', 2048)).toBeLessThan(2048); });
   it('变长整数和编号来回不变', () => { const o: number[] = [], v = [0, 1, 127, 128, 70_000_123, 2 ** 31 + 5]; v.forEach(x => put(o, x)); const r = new Bytes(Uint8Array.from(o)); expect(v.map(() => r.int())).toEqual(v); expect(idOf(keyOf('r555'))).toBe('r555'); expect(idOf(keyOf('101'))).toBe('101'); });
+  it('一位艺人的唱片全部列出来，不混进名字相近的', async () => { const l = (await deepBy('Artist 7')).map(e => e.a); expect(l.length).toBe(ROWS.filter(r => r[2] === 'Artist 7').length); expect(l.every(a => a.artist === 'Artist 7')).toBe(true); expect((await deepBy('Nujabes')).map(e => e.a.title)).toEqual((await findDeep('nujabes')).map(e => e.a.title)); expect((await deepBy('具島直子')).map(e => e.a.artist)).toEqual(['Naoko Gushima', 'Gushima N.']); expect((await deepBy('Naoko Gushima')).map(e => e.a.artist)).toEqual(['Naoko Gushima', 'Gushima N.']); expect(await deepBy('没有这个人')).toEqual([]); });
   it('按艺人搜，热门的在前，单曲标出来', async () => { const l = await findDeep('nujabes'); expect(l.map(e => e.a.title)).toEqual(['Modal Soul', 'Hydeout Productions 2nd Collection', 'Modal Test Pressing']); expect(l[2].a).toMatchObject({ id: 'r555', kind: 's', link: 'https://www.discogs.com/release/555' }); expect(l[0].a).toMatchObject({ year: '2005', mb: '01234567-89ab-cdef-0123-456789abcdef' }); });
   it('分批到的，后来的只接在后面', async () => { const parts: string[][] = [], all = (await findDeep('song', 160, l => parts.push(l.map(e => e.a.id)))).map(e => e.a.id); expect(all.length).toBe(160); expect(parts.map(p => p.length)[0]).toBe(12); expect(parts.length).toBeGreaterThan(2); for (const p of parts) expect(p).toEqual(all.slice(0, p.length)); let n = 0; await findDeep('nujabes', 160, () => { n++; }); expect(n).toBe(0); });
   it('打到一半、词序颠倒、不写音调符号都行', async () => { expect(await names('nuja mod')).toEqual(['Modal Soul', 'Modal Test Pressing']); expect(await names('byrjun agaetis')).toEqual([]); expect(await names('byrjun sigur ros')).toEqual(['Ágætis Byrjun']); });

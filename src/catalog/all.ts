@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { Album } from './types';
 import t2s from './t2s.json';
-import { folder, inYears, split, tongues } from './words';
+import { folder, inYears, parties, split, tongues } from './words';
 import { own } from '../again';
 /** “全部唱片”的目录，由 tools/fetch-index.mjs 生成：只有名字、年份、流派和编号，按拥有的人数排。版本、曲目、封面在打开时才取。 */
 export type Row = [id: number, title: string, artist: string, year: number, genres: number, mb: string];
@@ -28,6 +28,19 @@ export function find(list: Entry[], q: string, extra: Entry[] = []): Album[] {
   const bare = (x: string) => x.replace(/^the /, ''), same = (x: string) => x === k || !!n && bare(x) === bare(n), by = (e: Entry) => same(fold(e.a.artist)), titled = hit.findIndex(e => same(fold(e.a.title)) && !by(e)), band = hit.findIndex(by), first = band >= 0 && (titled < 0 || band < titled);
   const rank = (e: Entry) => first && by(e) ? 0 : same(fold(e.a.title)) ? 1 : by(e) ? 2 : e.key.startsWith(n || k) ? 3 : w.length || e.key.includes(k) ? 4 : 5;
   return hit.map(e => [rank(e), e] as const).sort((x, y) => x[0] - y[0]).map(([, e]) => e.a);
+}
+
+/** 这张是不是这位艺人的：名字要整个对上，搜 Prince 不会带出 Prince Buster。合作的、带乐队的也算；who 可以写成“英文名 = 原文名” */
+export function isBy(a: Album, who: string): boolean {
+  const bare = (x: string) => fold(x).replace(/^the /, ''), solo = (x: string) => !/ |[^\x00-\u024f]/.test(fold(x)), parts = parties(a.artist).flatMap(tongues);
+  return tongues(who).some(name => {
+    const w = bare(name), n = fold(name); if (!w) return false;
+    return parts.some(x => {
+      const k = bare(x); if (k === w || w.includes(' ') && k.startsWith(w + ' ') && /^(trio|quartet|quintet|sextet|septet|octet|orchestra|big band|group|band|ensemble)$/.test(k.slice(w.length + 1))) return true;
+      // “Prince And The Revolution”是他，“Love And Rockets”不是 Love：只有一个词的名字，另一边得像个完整的名字
+      const l = x.split(/\s*[,&、]\s*|\s+(?:\+|and|y|et|und|con|x)\s+/i); return l.length > 1 && l.some(p => fold(p) === n) && (!solo(name) || /\s\+\s/.test(x) || !l.every(solo));
+    });
+  });
 }
 
 /** part：最热门的已经取好，其余的等按分类、年代筛，或翻到底时再取 */

@@ -17,3 +17,5 @@ https://harrychenn.github.io/Vinyl_Player_Simulator/
 首次使用要在仓库 Settings → Pages → Source 选 “GitHub Actions”。
 
 自己托管：`npm run build` 后把 `dist/` 放到任何静态托管，或用 `npm start`（端口用 `PORT` 指定，默认 8080）。后者会转发 Discogs 的图片，搜索到的唱片能在 3D 里用该版本自己的封面；静态托管上改用 Apple 的同名专辑封面。
+
+字体、程序库和拼音数据的许可见网站上的 `licenses.txt`（构建时由各自的许可文件合成）。

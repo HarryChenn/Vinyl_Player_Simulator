@@ -60,6 +60,12 @@ describe('试听找对店、认对人', () => {
     serve(() => [pic('小鎮舊事(Live) - Single', '丙丁 & 甲乙', 1), pic('山海', '甲乙 & 丙丁', 2), pic('山海 - Single', '甲乙', 3), pic('山海', '甲乙', 4), pic('晚會(Live) - Single', '丙丁 & 甲乙', 5), pic('系列名: 島上的歌 第六集 - 小鎮舊事', '甲乙', 6), pic('獨唱 - Single', '甲乙', 7)]);
     const l = [al('小鎮舊事', '甲乙'), al('山海', '甲乙'), al('晚會', '甲乙'), al('晚會', '丙丁 & 甲乙'), al('獨唱', '甲乙')]; (await artistCovers('甲乙', ['甲乙'], ['tw']))(l); expect(l.map(a => a.spareUrl)).toEqual([url(6), url(4), undefined, url(5), url(7)]);
   });
+  it('日本区把姓和名隔开写、专辑名写成读音的，封面和试听都认得', async () => {
+    const pic = (title: string, n: number, y: string) => ({ ...row(title, '山田 夏子', n), artworkUrl100: `https://x/${n}/100x100bb.jpg`, releaseDate: y });
+    serve(p => p === '/lookup' ? [song('Kazeno Machi', 'x', 'K'), song('Umi', 'x', 'K'), song('Bonus', 'x', 'K')] : [pic('夏の色', 1, '1981'), pic('Hotel Without Time / Toki No Nai Hotel', 2, '1980')]);
+    const l = [al('夏の色', '山田夏子', pr('Japan')), al('時のないホテル', '山田夏子', pr('Japan'))]; l[1].year = '1980'; (await artistCovers('山田夏子', ['山田夏子'], ['jp']))(l); expect(l.map(a => a.spareUrl?.split('/')[3])).toEqual(['1', '2']);
+    expect((await loadPreviews(l[1], pr('Japan', side('A', '風の町', '海の家')))).urls).toEqual(['u:Kazeno Machi', undefined]); expect(l[1].apple?.id).toBe(2);
+  });
   it('没查到曲目的不去问；没有 Apple 店的国家跳过', async () => {
     serve(() => 400); const p = blank({ title: 'X', year: '' }); expect(untitled(p)).toBe(true); expect((await loadPreviews(al('X', 'Y'), p)).urls).toEqual([undefined, undefined]); expect(ask).toEqual([]); expect(await albumFromApple(al('X', 'Y'))).toBeUndefined(); expect(untitled(blank({ title: 'One / Two', year: '' }))).toBe(false);
   });

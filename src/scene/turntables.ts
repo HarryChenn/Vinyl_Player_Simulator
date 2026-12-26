@@ -19,4 +19,8 @@ export const TURNTABLES: TurntableSpec[] = [
 ];
 const KEY = 'vinyl-turntable';
 export const savedTurntable = () => { let id: string | null = null; try { id = localStorage.getItem(KEY); } catch { /* 禁用存储 */ } return TURNTABLES.find(t => t.id === id) ?? TURNTABLES[0]; };
+const LOUD = 'vinyl-volume';
+/** 音量记在这台设备上。拧到几乎没声的不记，免得下次打开以为坏了 */
+export const savedVolume = () => { let v = NaN; try { v = parseFloat(localStorage.getItem(LOUD) ?? ''); } catch { /* 禁用存储 */ } return v >= 0.05 && v <= 1 ? v : 0.8; };
+export const saveVolume = (v: number) => { if (v >= 0.05) try { localStorage.setItem(LOUD, v.toFixed(2)); } catch { /* 禁用存储 */ } };
 export const saveTurntable = (id: string) => { try { localStorage.setItem(KEY, id); } catch { /* 禁用存储 */ } };

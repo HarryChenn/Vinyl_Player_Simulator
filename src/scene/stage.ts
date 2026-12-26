@@ -10,7 +10,7 @@ import { buildRecord, disposeTree, HALF } from './record';
 import { buildTurntable, Y0, type TurntableRig } from './turntable';
 import { L } from '../i18n';
 import { beat } from './beat';
-import { savedTurntable, saveTurntable, TURNTABLES, type TurntableSpec } from './turntables';
+import { savedTurntable, savedVolume, saveTurntable, saveVolume, TURNTABLES, type TurntableSpec } from './turntables';
 import { contactShadow } from './extras';
 import { Focus } from './focus';
 import { buildHifi, type Hifi } from './hifi';
@@ -50,7 +50,7 @@ export class Stage {
   constructor(private el: HTMLElement) {
     const r = this.r = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     r.setPixelRatio(location.search.includes('debug=fast') ? 0.4 : Math.min(devicePixelRatio, 2)); r.shadowMap.enabled = true; r.shadowMap.autoUpdate = false; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = GRADE; r.toneMappingExposure = 1.22; el.appendChild(r.domElement);
-    this.room(); r.localClippingEnabled = true; this.spec = savedTurntable(); this.rig = buildTurntable(this.spec); this.scene.add(this.rig.root); this.stain.on(this.scene); this.wire(); this.clock.place(this.spec); this.tune();
+    this.room(); r.localClippingEnabled = true; this.spec = savedTurntable(); this.audio.volume = savedVolume(); this.rig = buildTurntable(this.spec); this.scene.add(this.rig.root); this.stain.on(this.scene); this.wire(); this.clock.place(this.spec); this.tune();
     this.staged = Promise.allSettled([this.ready, this.rig.ready, this.hifi?.ready, this.clock.ready]).then(() => Promise.race([laid(), wait(6000)])).then(() => new Promise<void>(ok => { requestAnimationFrame(() => requestAnimationFrame(() => ok())); setTimeout(ok, 1500); })).then(() => { this.shownUp = true; if (!this.dead) this.emit(); });
     this.ctl = new OrbitControls(this.cam, r.domElement); this.ctl.enableDamping = true; this.ctl.enablePan = false; this.ctl.minDistance = 1.4; this.ctl.maxDistance = 21; this.ctl.maxPolarAngle = 1.5; this.ctl.enabled = false;
     this.deck.onDrop = () => this.audio.needleDrop(); this.audio.onError = () => this.say(L('有音频没能加载', 'Some audio could not be loaded')); this.audio.onShut = () => this.say(L('浏览器要点一下才肯出声：点一下画面', 'Your browser needs a tap before it plays sound: tap anywhere'));
@@ -385,7 +385,10 @@ export class Stage {
   private hifi: Hifi | null = null;
   /** 按机型配音箱和功放 */
   private wire() { this.hifi = buildHifi(this.spec); if (this.hifi) { void this.hifi.ready.then(() => { this.cast = []; }, () => {}); this.scene.add(this.hifi.root); this.stain.on(this.hifi.root); } this.stain.on(this.rig.root); }
-  setVolume(v: number) { this.audio.volume = Math.min(1, Math.max(0, v)); this.emit(); }
+  setVolume(v: number) { saveVolume(this.audio.volume = Math.min(1, Math.max(0, v))); this.stir(); this.emit(); }
+  /** 键盘上下键：旋钮跟着转，旁边写着数；这台没有旋钮或者镜头没对着，就写在提示里 */
+  nudge(d: number) { this.setVolume(Math.round((this.audio.volume + d) * 20) / 20); const [x, y] = this.spotOf('vol'), seen = (this.hifi || this.spec.body === 'case') && x > 40 && y > 90 && x < this.el.clientWidth - 40 && y < this.el.clientHeight - 10; if (seen) this.turned = performance.now(); else this.say(L(`音量 ${Math.round(this.audio.volume * 100)}`, `Volume ${Math.round(this.audio.volume * 100)}`)); }
+  turned = -1e4;
   private focus = new Focus(); private lens = true; private tip = new THREE.Vector3();
   private slow = 0; private quality = 1; private calm = matchMedia('(prefers-reduced-motion: reduce)').matches; private debug = location.search.includes('debug');
   /** 连续掉帧就先关景深，再降分辨率，还不够就停阴影 */

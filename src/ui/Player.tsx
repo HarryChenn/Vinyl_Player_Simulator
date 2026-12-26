@@ -60,7 +60,7 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
   }, [st, src, id, pid, again]);
   useEffect(() => {
     if (!st) return;
-    const f = (e: KeyboardEvent) => { const el = e.target as HTMLElement; if (e.key === 'Escape') setPanel(''); if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|SELECT|BUTTON|A/.test(el.tagName)) return; const d = st.state().T >= 3; if (e.key === ' ') { e.preventDefault(); if (d && !st.deck.atRest) st.toggleCue(); else st.doNext(); } else if (e.key === 's' && d) st.toggleMotor(); else if (e.key === 'f') st.flipDisc(); else if (d && e.key === 'ArrowRight') st.nextTrack(); else if (d && e.key === 'ArrowLeft') st.prevTrack(); else if (/^[1-9]$/.test(e.key) && d) { st.stopAuto(); st.cueTrack(+e.key - 1); } };
+    const f = (e: KeyboardEvent) => { const el = e.target as HTMLElement; if (e.key === 'Escape') setPanel(''); if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) return; /* 焦点停在刚点过的按钮上时，只有空格归它，换歌、音量照样管用 */ if (e.key === ' ' && el.closest('button,a')) return; const d = st.state().T >= 3; if (e.key === ' ') { e.preventDefault(); if (d && !st.deck.atRest) st.toggleCue(); else st.doNext(); } else if (e.key === 's' && d) st.toggleMotor(); else if (e.key === 'f') st.flipDisc(); else if (d && e.key === 'ArrowRight') st.nextTrack(); else if (d && e.key === 'ArrowLeft') st.prevTrack(); else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !el.closest('.panel')) { e.preventDefault(); st.nudge(e.key === 'ArrowUp' ? 0.05 : -0.05); } else if (/^[1-9]$/.test(e.key) && d) { st.stopAuto(); st.cueTrack(+e.key - 1); } };
     addEventListener('keydown', f); return () => removeEventListener('keydown', f);
   }, [st]);
   // 放整首的小窗：同意过、这张又有视频才开；开了就留着，换唱片时不用重新连
@@ -179,7 +179,7 @@ function Overlay({ st, p, onShelf }: { st: Stage; p: Pressing; onShelf: () => vo
       const d = st.deck; let text = '', at: 'stylus' | 'vol' = 'stylus';
       // 对着外圈或两首之间的空隙，松手放的是接下来那首，就写那首
       if (d.held && d.overDisc) { const q = d.spot, side = p.sides[st.state().sideIndex], i = q.track < 0 ? st.audio.ahead(d) : q.track, t = side.tracks[i]; text = t ? `${side.name}${i + 1}  ${t.title}${q.track < 0 || t.clip && !st.audio.takes(t) ? '' : `  ${fmt(q.time)}`}` : L('这一面放完的地方', 'End of the side'); }
-      else if (st.dragging === 'vol') { at = 'vol'; text = L(`音量 ${Math.round(st.state().volume * 100)}`, `Volume ${Math.round(st.state().volume * 100)}`); }
+      else if (st.dragging === 'vol' || now - st.turned < 1100) { at = 'vol'; text = L(`音量 ${Math.round(st.state().volume * 100)}`, `Volume ${Math.round(st.state().volume * 100)}`); }
       t.classList.toggle('show', !!text); if (text) { t.textContent = text; const [x, y] = st.spotOf(at); t.style.transform = at === 'vol' ? `translate(${x}px,${y}px) translate(-50%,-3.6rem)` : `translate(${Math.max(8, x - t.offsetWidth - 22)}px,${y}px) translateY(-3.2rem)`; }
     };
     const disc = (i: number) => [p.sides[i * 2], p.sides[i * 2 + 1]].filter(Boolean).map(x => x.name).join('/');

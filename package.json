@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "node tools/pack-find.mjs && tsc --noEmit && vite build",
+    "build": "node tools/get-find.mjs && tsc --noEmit && vite build",
     "preview": "vite preview",
     "start": "node server/index.mjs",
     "test": "vitest run",

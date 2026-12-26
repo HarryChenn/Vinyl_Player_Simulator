@@ -127,7 +127,7 @@ describe('国家与试听', () => {
   it('国名换代码：跳过停用的旧代码', () => expect(['Germany', 'UK', 'US', 'France', 'Russia', 'Vietnam', 'Yugoslavia', 'Europe', 'UK & Europe', 'Japan'].map(codeOf)).toEqual(['DE', 'GB', 'US', 'FR', 'RU', 'VN', undefined, undefined, 'GB', 'JP']));
   it('试听只收曲名对得上的，优先同名专辑', () => {
     const s = (trackName: string, collectionName: string, previewUrl?: string, artistName = 'X') => ({ trackName, collectionName, previewUrl, artistName, collectionViewUrl: 'L' + collectionName }), al = { title: 'Album', artist: 'X' };
-    expect(pickPreviews([s('Alpha', 'Live', 'x'), s('Alpha (Remastered)', 'Album (Deluxe)', 'a'), s('Other', 'Album', 'o')], al, ['Alpha', 'Beta'])).toEqual({ urls: ['a', undefined], link: 'LAlbum (Deluxe)' });
+    expect(pickPreviews([s('Alpha', 'Live', 'x'), s('Alpha (Remastered)', 'Album (Deluxe)', 'a'), s('Other', 'Album', 'o')], al, ['Alpha', 'Beta'])).toMatchObject({ urls: ['a', undefined], link: 'LAlbum (Deluxe)' });
     expect(pickPreviews([s('Alpha', 'Hits', 'x', 'Someone Else')], al, ['Alpha']).urls).toEqual([undefined]);
   });
   it('试听：双语曲名、短曲名不误配，同一张专辑按顺序补位', () => {

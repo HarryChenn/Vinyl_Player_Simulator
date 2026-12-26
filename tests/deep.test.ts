@@ -34,23 +34,22 @@ describe('没有曲目资料的唱片', () => {
   it('每面当一整段，时长标明是估的', async () => { const { blank } = await import('../src/catalog/guess'); const p = blank({ title: 'Old Vienna', year: '1950', kind: undefined }), s = blank({ title: 'Wine Cooler / Back Biter', year: '1952' }); expect(p.sides.map(x => x.tracks.length)).toEqual([1, 1]); expect(p.sides[0].tracks[0].assumed).toBe(true); expect([p.size, p.rpm, s.size, s.rpm]).toEqual([12, 33, 7, 45]); expect(s.sides.map(x => x.tracks[0].title)).toEqual(['Wine Cooler', 'Back Biter']); expect(p.assumed).toContain('胶色'); });
 });
 
-describe('名单收进仓库再切开', () => {
-  it('列存来回一趟，资料不变', async () => {
-    const { squeeze, unsqueeze } = await import('../tools/pack-find.mjs'), g = Buffer.alloc(16, 7).toString('base64url'), l = [[12, 'Pearl', 'Sade', 1984, 3, '', 'a', 900], ['r5', 'Love  Songs', 'Sade', 0, 1 << 16, g, '', 12], [9, '七里香', '周杰倫', 2004, 1 << 15, '', 's', 40]];
-    const f = squeeze(l), back = unsqueeze(f.text, f.ids); expect(f.ids.length).toBe(16);
-    expect(back.map(r => r.slice(0, 7))).toEqual([l[0].slice(0, 7), ['r5', 'Love Songs', 'Sade', 0, 1 << 16, g, ''], l[2].slice(0, 7)]); back.forEach((r, i) => expect(r[7] / l[i][7]).toBeCloseTo(1, 0));
+describe('版本和曲目', () => {
+  // 一片里两张专辑，写法和 tools/dump/pack.go 一致
+  const v = [['3', '1977', 'UK', 'Warner', 'K1', '1||LP,Album,Stereo', '0', ''], ['2', '2022', 'US', 'Warner Records', 'R1 1', '2|Sea Blue Translucent|LP,Album,Reissue,45 RPM', '1', ''], ['1', '', 'Japan', 'RCA', 'RVP-1', '1||7"', '0', '']];
+  const lists = [[['A1', 'Dreams', '4:14', ''], ['', 'Bonus', '', ''], ['B1', 'The Chain', '', 'Someone']], [['A1', 'Dreams', '', ''], ['B1', 'Suite', '', ''], ['>C1', 'One', '1:00', ''], ['>C2', 'Two', '2:00', ''], ['D1', 'The Chain', '', '']], [['А', 'Раз', '3:00', ''], ['В', 'Два', '3:05', '']]];
+  const cols = [['38722', 'r1'], ['2', '1'], ['2', '1'], ...[0, 1, 2, 3, 4, 5, 6, 7].map(i => v.map(r => r[i])), lists.map(l => String(l.length)), ...[0, 1, 2, 3].map(i => lists.flat().map(t => t[i]))];
+  it('按专辑取出每一版和它自己的曲目，胶色、张数、转速读得出来', async () => {
+    const { gzipSync } = await import('node:zlib'), z = gzipSync(cols.map(c => c.join('\n')).join('\x02')); vi.resetModules(); vi.stubGlobal('fetch', async (u: string) => u === 'find/meta.json' ? new Response('{"rows":2,"albums":1}') : u === 'find/a/0.z' ? new Response(z) : new Response('', { status: 404 }));
+    const { deepAlbum } = await import('../src/catalog/deep'), { fromDump } = await import('../src/catalog/discogs'), get = async (id: string) => { const d = (await deepAlbum(id))!; return d.rows.map(r => fromDump(r, d.lists[+r[6]])); }, l = await get('38722');
+    expect(l.map(p => p.id)).toEqual(['3', '2']); expect(l[0]).toMatchObject({ year: '1977', look: { text: 'Black' } }); expect(l[1]).toMatchObject({ country: 'US', label: 'Warner Records', rpm: 45, look: { style: 'translucent' } }); expect(l[1].notes).toMatch(/^2 ×/);
+    expect(l[0].sides.map(s => [s.name, s.tracks.map(t => [t.title, t.by, !!t.assumed])])).toEqual([['A', [['Dreams', undefined, false]]], ['B', [['The Chain', 'Someone', true]]]]);
+    expect(l[1].sides.map(s => [s.name, s.tracks.map(t => t.title)])).toEqual([['A', ['Dreams']], ['C', ['One', 'Two']], ['D', ['The Chain']], ['D', []]].slice(0, 3).concat([['D', []]]));
+    const [r] = await get('r1'); expect(r).toMatchObject({ label: 'RCA', country: 'Japan', size: 7 }); expect(r.sides.map(s => [s.name, s.tracks[0].title, s.tracks[0].duration])).toEqual([['A', 'Раз', 180], ['B', 'Два', 185]]); expect(await deepAlbum('5')).toBeUndefined();
   });
-});
-
-describe('版本表', () => {
-  const V = [[1, 0, '1977', 'Japan', 'RCA (2)', 'RVP-1', 30, [['Vinyl', 1, '', ['LP', 'Album']]]], [2, 38722, '2022', 'US', 'Warner Records', 'R1 1', 900, [['Vinyl', 2, 'Sea Blue; Translucent', ['LP', 'Album', 'Reissue', '45 RPM']], ['CD', 1, '', ['Album']]]], [3, 38722, '1977', 'UK', 'Warner', 'K1', 9000, [['Vinyl', 1, '', ['LP', 'Album', 'Stereo']]]]];
-  it('切成小块，按专辑取出，收藏多的在前，胶色、张数、转速读得出来', async () => {
-    const { fmtText, packPress, squeezePress } = await import('../tools/pack-find.mjs'), { fromRow } = await import('../src/catalog/discogs'), { writeFileSync } = await import('node:fs'), dir = mkdtempSync(join(tmpdir(), 'press-'));
-    expect(fmtText(V[1][7])).toBe('2|Sea Blue Translucent|LP,Album,Reissue,45 RPM'); writeFileSync(join(dir, 'meta.json'), '{}');
-    const n = packPress(squeezePress(V.map(([id, m, y, c, l, no, have, f]) => [m ? String(m) : 'r' + id, id, y, c, l, no, fmtText(f), have])), dir, 8); expect([n.rows, n.albums]).toEqual([3, 2]);
-    vi.resetModules(); vi.stubGlobal('fetch', async (u: string) => { const f = join(dir, u.replace('find/', '')); return existsSync(f) ? new Response(readFileSync(f)) : new Response('', { status: 404 }); });
-    const { deepPressings } = await import('../src/catalog/deep'), l = (await deepPressings('38722')).map(fromRow); expect(l.map(p => p.id)).toEqual(['3', '2']); expect(l[1]).toMatchObject({ year: '2022', country: 'US', label: 'Warner Records', rpm: 45, look: { style: 'translucent' } }); expect(l[1].notes).toMatch(/^2 ×/); expect(l[0].look.text).toBe('Black');
-    expect((await deepPressings('r1')).map(fromRow)[0]).toMatchObject({ label: 'RCA', country: 'Japan' }); expect(await deepPressings('5')).toEqual([]);
+  it('只写数字的：从 1 重新数起算翻面；两首一面一首；分不清的按时长分，标明是估的', async () => {
+    const { fromDump } = await import('../src/catalog/discogs'), v = ['1', '', '', '', '', '1||LP', '0', ''], go = (...at: string[]) => { const p = fromDump(v, at.map(x => [x, 'T' + x, '5:00', ''])); return [p.sides.map(s => s.tracks.length), !!p.assumed?.includes('分面')]; };
+    expect(go('1', '2', '3', '1', '2')).toEqual([[3, 2], false]); expect(go('1', '2')).toEqual([[1, 1], false]); expect(go('1', '2', '3', '4')).toEqual([[2, 2], true]); expect(go('A1', 'A2', 'B1')).toEqual([[2, 1], false]);
   });
 });
 

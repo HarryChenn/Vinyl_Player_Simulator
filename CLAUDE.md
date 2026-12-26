@@ -2,7 +2,7 @@
 - 进度与规划：`docs/ROADMAP.md`（先读它，做完一项就更新）。
 - `npm run dev` 开发；`npm test` 单元测试；`npm run build` 类型检查+构建；`npm run smoke` 浏览器冒烟（先 build，十二段，最多四段并行，截图写到 `$SMOKE_OUT`）；改了唱机造型要重跑 `node tests/thumbs.mjs`。
 - 与用户用中文沟通；界面中英双语，文案直白，不说空话。文案写成 `L('中文', 'English')`；数据里的中文在 `src/i18n.ts` 的词典里配英文。
-- 首页的“全部唱片”是一份轻目录：`public/catalog/*.json`（名字、年份、流派、编号，由 `tools/fetch-index.mjs` 生成，不手改；要按黑胶发行倒着找专辑，只按专辑搜会漏掉先出 CD 的）；整份名单和版本表压缩在 `data/`（`tools/pack-find.mjs` 生成，不手改），构建时切成 `public/find/`（不进仓库），搜索和版本从那里按需取；曲目、封面打开时才取。Discogs 所有接口都要 token，没填就用 MusicBrainz。
+- 首页的“全部唱片”先列一份轻目录 `public/catalog/*.json`（按收藏人数排的七万多张，由 `tools/fetch-index.mjs` 生成，不手改）。搜索、版本、曲目来自 Discogs 每月公开的整份数据（CC0，出过黑胶的 439 万张专辑、860 万个版本）：`tools/dump/get.sh` 下载 → `tools/dump/*.go` 提取切片 → `tools/pack-find.mjs` 做索引，放在 `public/find/`（811 MB，不进仓库；网站上限 1 GB）。打成的包写在 `tools/find.json`，构建时 `tools/get-find.mjs` 取来。改了 `src/catalog/words.ts` 的切词规则要重新打包。Discogs 的接口都要 token；GitHub Actions 下不了 `data.discogs.com`（对方拒绝），别绕。
 - “整首”一类的名单 `public/catalog/old.json` 由 `tools/fetch-old.mjs` 生成，不手改：只收 1925 年中以前、年份靠得住的 78 转（美国公有领域）；录音和标芯照片运行时向 Internet Archive 取，不进仓库。
 - 不引入有版权的录音、封面或真实品牌唱机商标到仓库。首页精选用真实唱片：`src/catalog/picks.json` 只存 Discogs 的目录资料，由 `tools/fetch-picks.mjs` 生成；封面和试听运行时向 Apple 取。资料没写的（时长、胶色）留空或标明，不编。
 - 3D 单位 1 = 10 cm。位姿保持为进度的纯函数，不要在动画里累积状态。

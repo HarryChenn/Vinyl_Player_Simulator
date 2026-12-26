@@ -25,8 +25,8 @@ const LOOKS: Record<string, Look> = {
 export interface Room { root: THREE.Group; /** 给反射环境用的一份：同样的形体，最省的材质，窗按真实亮度 */ mirror: THREE.Group; light(l: Light, on: number, bulb?: number): void; /** 窗和灯比白墙亮多少倍：给眼睛看时压低，给反射用时放开 */ expose(k: number): void }
 
 export async function loadRoom(stain: Stain): Promise<Room> {
-  const files: Record<string, THREE.Texture> = {}, [{ scene }] = await Promise.all([model('room', false), ...['day', 'lamp', 'floor'].map(async n => { const t = files['b-' + n] = await picture(`room-${n}`, false); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; })]);
-  for (const n of ['floor', 'oak', 'spines', 'wool', 'cloth', 'art', 'outside']) files[n] = tile(n);
+  const files: Record<string, THREE.Texture> = {}; for (const n of ['floor', 'oak', 'spines', 'wool', 'cloth', 'art', 'outside']) files[n] = tile(n);
+  const [{ scene }] = await Promise.all([model('room', false), ...['day', 'lamp', 'floor'].map(async n => { const t = files['b-' + n] = await picture(`room-${n}`, false); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; })]);
   const u = { bakeDay: { value: files['b-day'] }, bakeLamp: { value: files['b-lamp'] }, bakeFloor: { value: files['b-floor'] }, dayC: v3(), lampC: v3(), floorC: v3(), sun: { value: 0 }, win: v3(), ambient: v3(), glowA: v3(), glowB: v3(), boost: { value: 1 } };
   const BAKED = `uniform sampler2D bakeDay, bakeLamp, bakeFloor; uniform vec3 dayC, lampC, floorC; varying vec2 vBake;
     // 压缩过的光照图在平滑的墙上有一格格的色阶：平的地方读模糊几级的，有明暗边界的地方读原图

@@ -60,3 +60,6 @@ export function Token({ onChange }: { onChange: () => void }) {
   if (!open) return <p>{has ? L('已连接 Discogs，版本、曲目和封面从那里取。', 'Connected to Discogs for pressings, tracks and covers.') : L('连接 Discogs 后，还能看到每一版自己的封面。', 'Connect Discogs to see the cover of each pressing.')} <button className="text" onClick={() => setOpen(true)}>{has ? L('更换 token', 'Change token') : L('连接 Discogs', 'Connect Discogs')}</button>{has && <> <button className="text" onClick={() => save('')}>{L('断开', 'Disconnect')}</button></>}</p>;
   return <form className="token" onSubmit={e => { e.preventDefault(); if (v.trim()) save(v); }}><label htmlFor="tok">{L('Discogs 个人 token', 'Discogs personal token')}</label><div><input id="tok" type="password" value={v} onChange={e => setV(e.target.value)} autoComplete="off" autoFocus /><button className="primary">{L('保存', 'Save')}</button></div><p>{L('在 ', 'Create one at ')}<a href="https://www.discogs.com/settings/developers" target="_blank" rel="noreferrer">discogs.com/settings/developers</a>{L(' 里生成，要有 Discogs 账号。只存在这台设备上。', '. You need a Discogs account. It stays on this device.')}</p></form>;
 }
+
+/** 房间和唱机还没搬好时挡在前面的幕布 */
+export const Moving = ({ done }: { done?: boolean }) => <div className={done ? 'moving done' : 'moving'} aria-hidden={done}><i /><p>{L('正在搬唱机…', 'Setting up the turntable…')}</p></div>;

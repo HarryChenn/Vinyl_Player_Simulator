@@ -17,7 +17,7 @@ import { savedTurntable, TURNTABLES } from '../scene/turntables';
 import { caa } from '../catalog/all';
 import { L, tr, useLang } from '../i18n';
 import { useMedia } from './media';
-import { Cover, errText, IconBtn, rpmText } from './bits';
+import { Cover, errText, IconBtn, Moving, rpmText } from './bits';
 
 const VIEWS: View[] = ['auto', 'top', 'needle'];
 const THUMB = import.meta.glob<string>('./tt/*.webp', { eager: true, query: '?url', import: 'default' });
@@ -63,11 +63,12 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
   useEffect(() => { if (!st || !open || !tube.current) return; st.setTube(tube.current); return () => st.setTube(null); }, [st, open]);
   useEffect(() => { st?.setOffer(full !== 'no'); }, [st, full]);
   const tubed = !!s?.tube && vids > 0, choose = (v: 'yes' | 'no') => { consent.set(v); setFull(v); st?.setOffer(v === 'yes'); if (v === 'yes') st?.goOn(); if (v === 'yes' && open) { setOpen(false); setTimeout(() => setOpen(true)); } };
-  // 面板打开时，画面让到没被挡住的那一边
+  // 面板打开时，画面让到没被挡住的那一边；小屏幕上问要不要放整首的卡片也一样
+  const asking = ready && !full && !panel && !!s?.offer && (s.down || s.offer.over);
   const box = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (!st) return; const el = box.current, f = () => { const r = el?.getBoundingClientRect(), sheet = !!r && r.width > innerWidth * 0.9, low = tubed && innerWidth >= 800 && innerHeight > 560 ? 210 : 0; st.inset(r && !sheet ? innerWidth - r.left : 0, r && sheet ? innerHeight - r.top : low); }, o = new ResizeObserver(f); o.observe(el ?? host.current!); f(); return () => o.disconnect();
-  }, [st, panel, p, ready, tubed]);
+    if (!st) return; const el = box.current, f = () => { const r = panel || innerWidth < 900 || innerHeight < 560 ? el?.getBoundingClientRect() : undefined, sheet = !!r && r.width > innerWidth * 0.9, low = tubed && innerWidth >= 800 && innerHeight > 560 ? 210 : 0; st.inset(r && !sheet ? innerWidth - r.left : 0, r && sheet ? innerHeight - r.top : low); }, o = new ResizeObserver(f); o.observe(el ?? host.current!); f(); return () => o.disconnect();
+  }, [st, panel, p, ready, tubed, asking]);
   const apply = (x: Stage, pr: Pressing, r: { urls: (string | undefined)[]; other?: boolean[]; link?: string }) => { let k = 0, n = 0; pr.sides.forEach((sd, i) => sd.tracks.forEach((t, j) => { const o = r.other?.[k], u = r.urls[k++]; if (u && !t.audioUrl) { x.setTrackAudio(i, j, u, true); t.other = o; n++; } })); if (r.link) setStore(r.link); return n; };
   const flash = (m: string) => { setMsg(m); setTimeout(() => setMsg(''), 4000); };
   const add = async (files: File[]) => {
@@ -93,7 +94,8 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
   const aimed = s && s.aim >= 0 ? side?.tracks[s.aim] : undefined, goOn = s?.offer?.none ? L('放整首', 'Play in full') : L('接着放整首', 'Keep playing in full');
   // 画面上看得到的进展，念给用读屏的人
   const at = Math.floor(T + 0.001), up = side && L(`${side.name} 面`, `side ${side.name}`), say = !ready || !s ? '' : track ? L(`正在播放 ${side!.name}${s.spot.track + 1} ${track.title}`, `Playing ${side!.name}${s.spot.track + 1}, ${track.title}`) : onDeck ? L(`唱片在唱盘上，${up}朝上${s.motor ? '，唱盘在转' : ''}`, `The record is on the platter, ${up} up${s.motor ? ', spinning' : ''}`) : at === 2 ? L(`唱片拿出来了，${up}朝前`, `The record is out, ${up} facing you`) : at === 1 ? L('内袋拿出来了', 'The inner sleeve is out') : L('封套拿在手里', 'You are holding the sleeve');
-  return <div role="main" className={['player', s?.dark && 'dark', panel && 'open', tubed && 'tubed'].filter(Boolean).join(' ')} data-t={T.toFixed(2)} data-zone={s?.spot.zone} {...drop}><div className="gl" ref={host} />
+  return <div role="main" className={['player', s?.dark && 'dark', panel && 'open', tubed && 'tubed', s?.staged && 'staged'].filter(Boolean).join(' ')} data-t={T.toFixed(2)} data-zone={s?.spot.zone} {...drop}><div className="gl" ref={host} />
+    {!err && <Moving done={!!s?.staged} />}
     {st && ready && <Overlay st={st} p={p!} onShelf={() => setPanel('crate')} />}
     <header role="group" aria-label={L('唱机页工具', 'Player tools')} className="top"><a className="ic" href={`#/album/${src}/${encodeURIComponent(id)}/${encodeURIComponent(pid)}`} aria-label={L('返回', 'Back')} title={L('返回', 'Back')}><ChevronLeft /></a>
       <div className="cluster">
@@ -122,8 +124,8 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
     {open && <aside className="tube" hidden={!s?.tube || !vids || T < 2.98} aria-label={L('YouTube 视频', 'YouTube video')}><div ref={tube} />
       <div className="row">{s?.offer ? <button className={s.offer.over ? 'on wait' : 'on'} onClick={() => st!.goOn()}><Play />{goOn}</button> : <span>{!s || !onDeck || s.atRest && !s.moving ? L('先放试听，想听整首随时点视频', 'Previews first. Tap the video for the full song') : aimed && !aimed.video ? L('这首没有整首，只放试听', 'Preview only for this one') : aimed?.title}</span>}
         {s?.more && <IconBtn label={L('下一首', 'Next track')} onClick={() => st!.nextTrack()}><SkipForward /></IconBtn>}<button className="x" aria-label={L('关掉视频，只放 30 秒试听', 'Close the video, 30-second previews only')} title={L('关掉视频，只放 30 秒试听', 'Close the video, 30-second previews only')} onClick={() => choose('no')}><X /></button></div><p><Terms /></p></aside>}
-    {ready && !full && !panel && s?.offer && (s.down || s.offer.over) && <aside className="ask" aria-label={L('放整首', 'Full songs')}><strong>{s.offer.none ? L('这首能放整首', 'This one plays in full') : L('想接着听整首？', 'Want the full song?')}</strong>
-      <p>{s.offer.none ? L('由 YouTube 播放，唱机旁会开一个小视频窗，可能有广告。', 'Played by YouTube in a small video window beside the turntable. There may be ads.') : L('唱机放的是 30 秒试听。整首由 YouTube 从试听结束的地方接着放，会开一个小视频窗，可能有广告。', 'The turntable plays a 30-second preview. YouTube picks up where it ends, in a small video window. There may be ads.')}</p>
+    {asking && s?.offer && <aside ref={box} className="ask" aria-label={L('放整首', 'Full songs')}><strong>{s.offer.none ? L('这首能放整首', 'This one plays in full') : L('想接着听整首？', 'Want the full song?')}</strong>
+      <p>{s.offer.none ? L('由 YouTube 播放，唱机旁会开一个小视频窗，可能有广告。', 'Played by YouTube in a small video window beside the turntable. There may be ads.') : L('试听只有 30 秒。YouTube 从停下的地方接着放，会开一个小视频窗，可能有广告。', 'Previews are 30 seconds. YouTube picks up where they stop, in a small video window. There may be ads.')}</p>
       <div><button className="yes" onClick={() => choose('yes')}><Play />{goOn}</button><button onClick={() => choose('no')}>{L('只听试听', 'Previews only')}</button></div>
       <p className="tiny">{L(`选“${goOn}”表示同意 YouTube 的条款，YouTube 会按 Google 的隐私政策收集数据。本站不收集数据，收藏和记录只存在这台设备上。`, 'By choosing to play in full you agree to YouTube’s terms; YouTube collects data under Google’s privacy policy. This site collects nothing: your shelf and history stay on this device.')} <Terms /></p></aside>}
     <footer role="group" aria-label={L('播放', 'Playback')} className="deck">

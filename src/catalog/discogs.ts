@@ -1,7 +1,6 @@
 import type { Album, Pressing, Side } from './types';
 import { getJson } from './musicbrainz';
 import { fold, genreName } from './all';
-import { splitSides } from './guess';
 import { holoNotes, parseHolo, parseShape } from './shape';
 import { parseInch, parsePackaging, parseRpm, parseSize, parseVinylLook, parseWeight } from './parseVinyl';
 
@@ -12,7 +11,7 @@ const get = <T,>(path: string) => getJson<T>(API + path, { headers: { Authorizat
 interface Hit { id: number; master_id?: number; title: string; year?: string; genre?: string[]; cover_image?: string }
 interface Found { id: number; master_id: number; year?: string; country?: string; label?: string[]; catno?: string; formats?: Fmt[] }
 interface Fmt { name: string; qty: string; text?: string; descriptions?: string[] }
-interface Entry { position: string; type_: string; title: string; duration: string; sub_tracks?: Entry[]; artists?: { name: string; anv?: string; join?: string }[] }
+interface Entry { position: string; type_: string; title: string; duration: string; sub_tracks?: Entry[] }
 interface Release { formats?: Fmt[]; tracklist: Entry[]; images?: { type: string; uri: string }[]; identifiers?: { type: string; value: string }[]; notes?: string }
 
 /** 按黑胶发行来搜，再归到专辑：先出 CD、后来才有黑胶的，按专辑搜会漏。没有归到专辑的单独发行，编号写成 r 加发行号 */
@@ -57,13 +56,13 @@ const BIG_HOLE = /^(US|USA.*|Canada|Japan)$/;
 const NOT_COLOR = /^(LP|EP|Album|Single|Reissue|Remastered|Repress|Stereo|Mono|Gatefold|(Deluxe|Limited|Special) Edition|Test Pressing|White Label|Promo|Mispress|Compilation|Numbered|\d+(\.\d+)?\s*(g|gr|grams?)|\d+\s*["×x].*)$/i;
 /** 说的是标芯、封套、贴纸或压片厂，里面的颜色不是胶色 */
 const NOT_DISC = /\b(labels?|\w*sleeves?|\w*covers?|jackets?|stickers?|obi|inserts?|inners?|logos?|text|print(ed|ing)?|fonts?|lettering|poster|booklet|pressing plant|pressed (at|by)|GmbH|Records Press\w*|rim|boxed|back|borders?|titles?|artwork|stereo|mono|letters|barcode|frame|number|injection|top bar|award|seal|boxes|liner notes|foil|slipcase|spine|360 sound|\d-?eye|deep groove)\b/i;
-const sec = (d: string) => { const s = d ? d.split(/[:.]/).reduce((s, x) => s * 60 + Number(x), 0) : 0; return s > 0 ? s : 210; };
+const sec = (d: string) => d ? d.split(':').reduce((s, x) => s * 60 + Number(x), 0) : 210;
 /** 位置 A1、B、AA2 → 面；套装里 CD、DVD 的曲目不算 */
 const sideOf = (p: string) => { const m = /^([A-Z]{1,2})(?=\d|$|[.\-])/i.exec(p)?.[1]?.toUpperCase(); return m === 'CD' ? undefined : m; };
 export function discogsSides(list: Release['tracklist']): Side[] {
   // 组曲：小段有自己的位置就按小段，否则整组算一首
   const flat = list.flatMap(x => x.type_ === 'index' ? (x.sub_tracks?.some(t => t.position) ? x.sub_tracks : [{ ...x, position: x.position || x.sub_tracks?.[0]?.position || '' }]) : x.type_ === 'track' ? [x] : []), lettered = flat.some(t => sideOf(t.position));
-  const m = new Map<string, Side>(); for (const t of flat) { const k = sideOf(t.position) ?? (lettered ? undefined : 'A'); if (!k) continue; if (!m.has(k)) m.set(k, { name: k, tracks: [] }); m.get(k)!.tracks.push({ id: `${t.position}-${t.title}`, title: t.title, duration: sec(t.duration), ...(t.duration ? {} : { assumed: true }), ...(t.artists?.length ? { by: t.artists.map((x, i, l) => (x.anv || bareName(x.name)) + (i < l.length - 1 ? x.join && x.join !== ',' ? ` ${x.join} ` : ', ' : '')).join('') } : {}) }); }
+  const m = new Map<string, Side>(); for (const t of flat) { const k = sideOf(t.position) ?? (lettered ? undefined : 'A'); if (!k) continue; if (!m.has(k)) m.set(k, { name: k, tracks: [] }); m.get(k)!.tracks.push({ id: `${t.position}-${t.title}`, title: t.title, duration: sec(t.duration), ...(t.duration ? {} : { assumed: true }) }); }
   const out = [...m.values()]; if (out.length % 2) out.push({ name: String.fromCharCode(65 + out.length), tracks: [] }); return out;
 }
 /** 格式里只写“红”，备注写明“透明红胶”的，按备注 */
@@ -76,20 +75,6 @@ export function findHolo(p: Pressing, sides: Side[], notes = ''): Pressing['holo
   const blank = sides.findIndex(s => !s.tracks.length), f = parseHolo(p.notes ?? '', blank >= 0), n = f?.kind === 'foil' || f?.kind === 'etched' ? undefined : holoNotes(notes); if (!f && !n) return undefined;
   const side = n?.side ?? (f?.kind === 'foil' ? undefined : blank >= 0 ? blank : undefined), kind = f?.kind ?? n!.kind; return { kind, ...(side !== undefined && side < sides.length ? { side } : {}) };
 }
-/** 整份数据里的一版：规格和曲目都是这一版自己登记的。v 和 list 的写法见 deep.ts 的 Pressed */
-export function fromDump(v: string[], list: string[][] = []): Pressing {
-  const p = fromRow(v), notes = v[7] ?? '', all: Entry[] = [], any = list.some(t => t[0]);
-  for (const [at, title, duration, by] of list) { const e = (position: string): Entry => ({ position, title, duration, type_: position || !any ? 'track' : 'heading', ...(by ? { artists: [{ name: by }] } : {}) }), last = all.at(-1); if (at[0] === '>' && last) { last.type_ = 'index'; (last.sub_tracks ??= []).push(e(latin(at.slice(1)))); } else all.push(e(latin(at))); }
-  let sides = discogsSides(all), guessed = false; const discs = Number(/^(\d+) ?×/.exec(p.notes ?? '')?.[1] ?? 1);
-  // 只写了数字的：从 1 重新数起就是翻面了；两首一面一首；其余按时长分，标明是估的
-  if (sides.length && !all.some(t => sideOf(t.position) || t.sub_tracks?.some(x => sideOf(x.position)))) {
-    const ts = sides.flatMap(s => s.tracks), no = all.filter(t => t.type_ !== 'heading').map(t => parseInt(t.position) || 0), cut = no.length === ts.length ? no.flatMap((n, i) => i && n === 1 && no[i - 1] >= 1 ? [i] : []) : [];
-    if (cut.length || ts.length === 2) { const c = [0, ...(cut.length ? cut : [1]), ts.length]; sides = c.slice(1).map((e, i) => ({ name: String.fromCharCode(65 + i), tracks: ts.slice(c[i], e) })); if (sides.length % 2) sides.push({ name: String.fromCharCode(65 + sides.length), tracks: [] }); } else if (ts.length > 2) { sides = splitSides(ts, discs); guessed = true; }
-  }
-  sides = fitSides(sides, p.size); const see = withNotes(p, seeNotes(p.look, notes)); return { ...see, holo: findHolo(p, sides, notes), sides, ...(guessed ? { assumed: [...see.assumed ?? [], '分面'] } : {}) };
-}
-/** 俄文、希腊文的 А、В 和拉丁字母长得一样 */
-const latin = (s: string) => s.replace(/^[АΑ]/, 'A').replace(/^[ВΒБ]/, 'B');
 /** 没登记时长的曲目先按 3 分半估；一面装不下时，把剩下的时间平分给它们 */
 export function fitSides(sides: Side[], size: Pressing['size']): Side[] {
   const room = { 12: 1320, 10: 840, 7: 330 }[size];

@@ -1,5 +1,5 @@
-// 取 Discogs 上每张专辑有多少人收藏（整份数据里没有），给搜索排序用：DISCOGS_TOKEN=… node tools/fetch-all.mjs 缓存目录（云端由代理带 token）
-// 可以随时停，再跑会接着取。取完给 tools/pack-find.mjs 用。
+// 把 Discogs 上出过黑胶的专辑名单整份取下来，给搜索用：DISCOGS_TOKEN=… node tools/fetch-all.mjs 缓存目录（云端由代理带 token）
+// 可以随时停，再跑会接着取。取完用 tools/pack-find.mjs 收成名单和版本表。
 // 名单按年份、收藏人数从多到少取；一次搜索最多翻 100 页，超出的年份再按国家细分。rows.ndjson 是专辑，versions.ndjson 是版本。
 import { appendFileSync, createWriteStream, existsSync, mkdirSync, readFileSync } from 'node:fs';
 const dir = process.argv[2]; mkdirSync(dir, { recursive: true }); const data = `${dir}/rows.ndjson`, log = `${dir}/done.txt`;

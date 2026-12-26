@@ -34,8 +34,6 @@ export interface Track {
   title: string;
   /** 曲目真实时长（秒），决定沟槽宽度 */
   duration: number;
-  /** 合辑里这首是谁唱的 */
-  by?: string;
   /** 资料没写时长，duration 是估的 */
   assumed?: boolean;
   /** 可播放的音频地址；没有时只有底噪 */

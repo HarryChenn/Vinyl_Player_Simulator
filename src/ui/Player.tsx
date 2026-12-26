@@ -40,10 +40,7 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
         x.coming = true; const full = (async () => { for (const [i, sd] of pr.sides.entries()) for (const [j, t] of sd.tracks.entries()) if (t.full && !t.audioUrl) { setPart(0); const u = await fetchFull(t, k => { if (on) setPart(k); }, quit.signal); if (!on) return; x.setTrackAudio(i, j, u); } })().then(() => true, () => false);
         await x.load(al, pr); if (!on) return; setS(x.state()); setReady(true); const ok = await full; if (!on) return; x.coming = false; setSeek(false); setLost(!ok); return;
       }
-      x.coming = true; const clips = loadPreviews(al, pr).catch(() => null);
-      // 唱片上没写时长的，等一等 Apple 上同一首的长度，槽宽和唱针走多久才对得上；不当成这一版的资料显示
-      if (!untitled(pr) && pr.sides.some(sd => sd.tracks.some(t => t.assumed))) { const r = await Promise.race([clips, new Promise<null>(ok => setTimeout(() => ok(null), 2500))]); if (!on) return; let k = 0; for (const sd of pr.sides) for (const t of sd.tracks) { const n = r?.lens[k++]; if (n && t.assumed) t.duration = n; } }
-      await x.load(al, pr, al.source === 'picks' ? undefined : Promise.race([clips.then(r => r?.cover ?? (al.mb && caa(al.mb))), new Promise<string | undefined>(r => setTimeout(() => r(al.mb && caa(al.mb)), 3500))])); if (!on) return; setS(x.state()); setReady(true); const r = await clips; if (!on) return; setSeek(false); if (r) apply(x, pr, r); else setLost(true); x.coming = false;
+      x.coming = true; const clips = loadPreviews(al, pr).catch(() => null); await x.load(al, pr, al.source === 'picks' ? undefined : Promise.race([clips.then(r => r?.cover ?? (al.mb && caa(al.mb))), new Promise<string | undefined>(r => setTimeout(() => r(al.mb && caa(al.mb)), 3500))])); if (!on) return; setS(x.state()); setReady(true); const r = await clips; if (!on) return; setSeek(false); if (r) apply(x, pr, r); else setLost(true); x.coming = false;
     })().catch(e => { if (on) { x.coming = false; setErr(errText(e)); } });
     return () => { on = false; x.coming = false; quit.abort(); };
   }, [st, src, id, pid, again]);
@@ -120,7 +117,7 @@ function Songs({ p, s, play }: { p: Pressing; s: StageState; play: (side: number
   const box = useRef<HTMLDivElement>(null), here = s.sideIndex, deck = s.T >= 3;
   useEffect(() => { const b = box.current, e = b?.children[here] as HTMLElement | undefined; if (b && e) b.scrollTo({ top: here ? e.offsetTop - b.offsetTop : 0 }); }, [here]);
   return <div ref={box} className="sides">{p.sides.map((sd, i) => <section key={i} aria-label={L(`${sd.name} 面`, `Side ${sd.name}`)}>{p.sides.length > 1 && sd.tracks.length > 0 && <h3>{L(`${sd.name} 面`, `Side ${sd.name}`)}</h3>}
-    <ol className="tracks">{sd.tracks.map((t, j) => { const mine = deck && i === here, now = mine && s.spot.track === j && s.down; return <li key={t.id} className={now ? 'now' : ''}><button aria-current={now || undefined} onClick={() => play(i, j)}><i>{j + 1}</i><span>{t.title}{t.by && <small>{t.by}</small>}</span><span className="num">{now ? fmt(s.spot.time) : t.assumed ? mine && s.plays[j] ? fmt(s.plays[j]) : '' : fmt(t.duration)}</span></button></li>; })}</ol></section>)}</div>;
+    <ol className="tracks">{sd.tracks.map((t, j) => { const mine = deck && i === here, now = mine && s.spot.track === j && s.down; return <li key={t.id} className={now ? 'now' : ''}><button aria-current={now || undefined} onClick={() => play(i, j)}><i>{j + 1}</i><span>{t.title}</span><span className="num">{now ? fmt(s.spot.time) : t.assumed ? mine && s.plays[j] ? fmt(s.plays[j]) : '' : fmt(t.duration)}</span></button></li>; })}</ol></section>)}</div>;
 }
 
 /** 柜子里的唱片：收藏的、最近放过的，再加上精选 */

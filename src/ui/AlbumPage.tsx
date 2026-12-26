@@ -22,7 +22,7 @@ function holoText(p: Pressing, h: Holo) {
   return L(n ? `${n} 面有${zh}，图案是示意，不是原图` : h.kind === 'foil' ? `盘面是${zh}，花纹是示意` : `有${zh}，资料未注明在哪一面；图案是示意，不是原图`, n ? `${en} on side ${n}. The image is a stand-in, not the original artwork.` : h.kind === 'foil' ? `${en} surface. The pattern is a stand-in.` : `${en}; the database does not say which side. The image is a stand-in, not the original artwork.`);
 }
 /** 选中这一版的曲目，一面一列 */
-const Songs = ({ p, old }: { p: Pressing; old?: boolean }) => <div className={old ? 'songs old' : 'songs'} aria-busy={old}>{p.sides.filter(s => s.tracks.length).map(s => <ol key={s.name} aria-label={L(`${s.name} 面`, `Side ${s.name}`)}>{s.tracks.map((t, i) => <li key={t.id}><i>{s.name}{i + 1}</i><span>{t.title}{t.by && <small>{t.by}</small>}</span><i>{t.assumed ? '' : fmt(t.duration)}</i></li>)}</ol>)}</div>;
+const Songs = ({ p, old }: { p: Pressing; old?: boolean }) => <div className={old ? 'songs old' : 'songs'} aria-busy={old}>{p.sides.filter(s => s.tracks.length).map(s => <ol key={s.name} aria-label={L(`${s.name} 面`, `Side ${s.name}`)}>{s.tracks.map((t, i) => <li key={t.id}><i>{s.name}{i + 1}</i><span>{t.title}</span><i>{t.assumed ? '' : fmt(t.duration)}</i></li>)}</ol>)}</div>;
 /** 换版本时上面的说明和曲目会变长变短，这里让下面的版本格子留在原处：手机上补滚动（Safari 不会自己补），电脑上说明那块只增高不缩回；版本少了页面变短，也不让浏览器往上顶 */
 function useSteady() {
   const grid = useRef<HTMLUListElement>(null), spec = useRef<HTMLDivElement>(null), was = useRef<{ top: number; w: number; tall: number } | null>(null), y = useRef(0);

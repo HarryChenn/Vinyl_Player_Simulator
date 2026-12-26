@@ -137,7 +137,7 @@ func pack(dir string) {
 						put(2, strconv.Itoa(len(sets)))
 						r := l[0]
 						if r.Title != "" && r.Artist != "" {
-							fmt.Fprintf(&rows, "%s\t%s\t%s\t%d\t%d\t%s\t%d\n", id, r.Title, r.Artist, year, bits, r.Kind, len(l))
+							fmt.Fprintf(&rows, "%s\t%s\t%s\t%d\t%d\t%s\t%d\t%s\n", id, r.Title, r.Artist, year, bits, r.Kind, len(l), strings.Trim(strings.ReplaceAll(fmt.Sprint(r.Who), " ", ","), "[]"))
 						}
 						albums.Add(1)
 						vers.Add(int64(len(l)))

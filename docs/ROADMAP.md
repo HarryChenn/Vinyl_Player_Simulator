@@ -39,13 +39,13 @@
 - [x] 去掉黑胶音效和变速（用户要求）：底噪、爆豆、低频隆隆、抖晃、失真、串音、混响、电机嗡声、搓盘、尾槽的“嗒”声，连同直驱那台的音高推杆。音乐只有放和停，这样以后接别家的播放器也不冲突
 - [ ] 现代唱片放整首，三条路，等用户定：① 唱机旁放一个看得见的 YouTube 小窗：免登录、整首；规定至少 200×200、不许遮挡、不许只放声音或改声音，所以没有变速和黑胶底噪，可能有广告。Discogs 整份数据里带用户挂的视频链接，收藏 1000 人以上的专辑 84% 有，约一半的专辑过半曲目能按名字对上。② 听的人登录自己的 Apple Music（MusicKit），要开发者账号。③ Spotify 不合适（开发模式只许五个人用，条款不许改动声音）
 - [ ] 全部唱片（做好了，差发布）：Discogs 每月公开整份数据（`data.discogs.com`，CC0，2026-12 那期 10.6 GB）。出过黑胶或虫胶的 8,604,472 版，合 4,385,244 张专辑，全部能搜、能看每一版自己的真实曲目。之前抽样的 89 张 89 张都能找到。
-  - 做一期：`tools/dump/get.sh 20261201 目录`（8 分钟）→ `go run tools/dump/*.go 目录/discogs_20261201_releases.xml.gz 工作目录`（6 分钟）→ `node --max-old-space-size=12000 tools/pack-find.mjs 工作目录 缓存目录 20261201`（2.5 分钟）→ `tar -cf find-20261201.tar -C public/find .`，把地址和 sha256 写进 `tools/find.json`
+  - 做一期：`tools/dump/get.sh 20261201 目录`（10 分钟，专辑和艺人两份）→ `go run tools/dump/*.go 目录/discogs_20261201_releases.xml.gz 工作目录`（6 分钟）→ `node --max-old-space-size=12000 tools/pack-find.mjs 工作目录 缓存目录 20261201`（2.5 分钟）→ `tar -cf find-20261201.tar -C public/find .`，把地址和 sha256 写进 `tools/find.json`
   - 数据包 834 MB，等用户同意放到仓库的 Release 里。`tools/find.json` 的地址空着时构建会失败，所以这之前的提交带 `[skip ci]`
-  - [ ] 艺人的日文、中文写法：`artists.xml` 里有别名（具島直子 ↔ Naoko Gushima），加进搜索索引，现在靠 MusicBrainz 联网认
+  - [x] 艺人换一种文字写也搜得到：`artists.xml` 里 20.8 万位艺人有另一种文字的写法（具島直子 ↔ Naoko Gushima，披头士 / ビートルズ ↔ The Beatles），按艺人编号对，只进搜索索引、不显示（`tools/dump/names.go`）
   - [ ] 按曲名搜
 - [x] 用自己的音频：一首一个文件、整面一个、整张一个都行，文件和文件夹能直接拖到唱机上；没有曲目的唱片拿文件名排曲目（`catalog/localAudio.ts` 的 planFiles / listFrom），存在这台设备上
 - [x] 热门唱片再抽两批查试听：Apple 的搜索会漏掉大牌专辑（《The Dark Side of the Moon》《Humbug》《Jagged Little Pill》都搜不出），改成搜到艺人后按编号列出他的全部专辑；“Germany” 被换成停用的代码 dd，德国店从来没问到，已修；古典按乐团/指挥署名和乐章编号对；只在英国上架的最后问一次英国店；别的专辑里找同名歌先要原版
-- [ ] 试听：混音版（Extended / Slow mix）找不到时会拿原版顶上，要么标明要么不配
+- [x] 试听：混音、现场、伴奏和原版分开认，有一样的用一样的；只找到另一个版本时照放，曲目下面写“试听是另一个版本”（`apple.ts` 的 version）
 - [x] 合辑（Various）逐首按写着的艺人去找试听，最多问六位；曲目旁边写出是谁唱的
 - [x] 试听抽样 50 张，对不上的 20 张逐张查：救回 9 张（双语名等号少空格、按日文名找、两面各一位艺人、同名专辑），认错的一处去掉。剩下的多是 Apple 没上架，或免登录的数据库里没有曲目
 - [x] 版本表：没有 token 也能选到真实的胶色和压片，每一版用它自己登记的曲目；没写时长的不显示，槽宽按 Apple 上同一首的长度算

@@ -28,13 +28,13 @@ async function hits(m: Meta, w: string): Promise<Hits> {
 export async function findDeep(q: string, max = 160): Promise<Entry[]> {
   const s = split(q), years = s.name ? s.years : [], words = wordsOf(fold(s.name || q)), m = words.length ? await deepMeta() : undefined; if (!m) return [];
   const lists = await Promise.all(words.map(w => hits(m, w))); if (lists.some(l => !l.at.size)) return [];
-  // 太常见的词名单不全，只用来排序，取到名字以后再核对
-  const full = lists.filter(l => !l.part), use = (full.length ? full : lists).sort((a, b) => a.at.size - b.at.size), found: [number, number][] = [];
+  // 太常见的词名单不全，只用来排序，取到名字以后再核对；在名单里找到的不用核对，那也可能是艺人的另一种写法
+  const full = lists.filter(l => !l.part), use = [...full.length ? full : lists].sort((a, b) => a.at.size - b.at.size), found: [number, number][] = [];
   for (const i of use[0].at.keys()) if (use.every(l => l.at.has(i))) { let pop = 0, who = 0, exact = 0; for (const l of lists) { const v = l.at.get(i); if (v === undefined) continue; pop = Math.max(pop, v >> 2); who += v >> 1 & 1; exact += v & 1; } found.push([i, pop + who / lists.length * 5 + exact / lists.length * 4]); }
-  found.sort((a, b) => b[1] - a[1] || a[0] - b[0]); const out: Entry[] = [], sure = full.length === lists.length, asked = new Set<number>();
+  found.sort((a, b) => b[1] - a[1] || a[0] - b[0]); const out: Entry[] = [], asked = new Set<number>();
   for (let k = 0; k < found.length && out.length < max && asked.size < 36; k += 24) {
     const some = found.slice(k, k + 24); some.forEach(([i]) => asked.add(Math.floor(i / m.per)));
-    for (const e of await Promise.all(some.map(([i]) => row(m, i)))) { if (!e) continue; if (years.length && !inYears(years, e.key ||= fold(`${e.a.artist} ${e.a.title}`), e.a.year)) continue; if (!sure) { const have = wordsOf(e.key ||= fold(`${e.a.artist} ${e.a.title}`)); if (!words.every(w => have.some(h => h === w || loose(w) && h.startsWith(w)))) continue; } out.push(e); }
+    for (const [k, e] of (await Promise.all(some.map(([i]) => row(m, i)))).entries()) { if (!e) continue; const doubt = words.filter((_, w) => !lists[w].at.has(some[k][0])); if (years.length && !inYears(years, e.key ||= fold(`${e.a.artist} ${e.a.title}`), e.a.year)) continue; if (doubt.length) { const have = wordsOf(e.key ||= fold(`${e.a.artist} ${e.a.title}`)); if (!doubt.every(w => have.some(h => h === w || loose(w) && h.startsWith(w)))) continue; } out.push(e); }
   }
   return out.slice(0, max);
 }

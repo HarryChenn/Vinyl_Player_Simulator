@@ -36,6 +36,8 @@ export interface Track {
   duration: number;
   /** 合辑里这首是谁唱的 */
   by?: string;
+  /** 试听是同一首歌的另一个版本（原版顶混音版、录音室版顶现场） */
+  other?: boolean;
   /** 资料没写时长，duration 是估的 */
   assumed?: boolean;
   /** 可播放的音频地址；没有时只有底噪 */

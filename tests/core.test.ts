@@ -128,6 +128,11 @@ import { paletteFrom } from '../src/scene/art';
 describe('国家与试听', () => {
   it('国家名', () => { setLang('zh'); expect(['XE', 'JP', 'US', 'Japan', 'UK, Europe & US', 'USA & Canada', '日本', ''].map(countryName)).toEqual(['欧洲', '日本', '美国', '日本', '英国、欧洲、美国', '美国、加拿大', '日本', '']); });
   it('国名换代码：跳过停用的旧代码', () => expect(['Germany', 'UK', 'US', 'France', 'Russia', 'Vietnam', 'Yugoslavia', 'Europe', 'UK & Europe', 'Japan'].map(codeOf)).toEqual(['DE', 'GB', 'US', 'FR', 'RU', 'VN', undefined, undefined, 'GB', 'JP']));
+  it('混音、现场和原版分得清：有一样的就用一样的，只有别的版本时标出来', () => {
+    const s = (t: string, c = 'Single') => ({ trackName: t, artistName: 'Band', collectionName: c, collectionViewUrl: '', previewUrl: t, trackTimeMillis: 200000 }), go = (have: string[], want: string[], exact: boolean | 'any' = 'any') => { const r = pickPreviews(have.map(x => s(x)), { title: 'Single', artist: 'Band' }, want, exact); return r.urls.map((u, i) => (u ?? '-') + (u && r.other[i] ? ' *' : '')); };
+    expect(go(['Heart', 'Heart (Dub Mix)'], ['Heart (Dub Mix)', 'Heart'])).toEqual(['Heart (Dub Mix)', 'Heart']); expect(go(['Heart'], ['Heart (Dub)', 'Heart'])).toEqual(['-', 'Heart']); expect(go(['Heart'], ['Heart (Extended Remix)'])).toEqual(['Heart *']);
+    expect(go(['Heart (Live)', 'Heart (2011 Remaster)'], ['Heart'])).toEqual(['Heart (2011 Remaster)']); expect(go(['Heart (Live)'], ['Heart'])).toEqual(['Heart (Live) *']); expect(go(['Heart (Live)'], ['Heart'], true)).toEqual(['Heart (Live)']); expect(go(['Heart - Single Version'], ['Heart (Album Version)'])).toEqual(['Heart - Single Version']);
+  });
   it('试听只收曲名对得上的，优先同名专辑', () => {
     const s = (trackName: string, collectionName: string, previewUrl?: string, artistName = 'X') => ({ trackName, collectionName, previewUrl, artistName, collectionViewUrl: 'L' + collectionName }), al = { title: 'Album', artist: 'X' };
     expect(pickPreviews([s('Alpha', 'Live', 'x'), s('Alpha (Remastered)', 'Album (Deluxe)', 'a'), s('Other', 'Album', 'o')], al, ['Alpha', 'Beta'])).toMatchObject({ urls: ['a', undefined], link: 'LAlbum (Deluxe)' });

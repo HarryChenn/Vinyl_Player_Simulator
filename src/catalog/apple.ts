@@ -26,27 +26,31 @@ export function loadCovers(albums: Album[]): Promise<void> {
   return covers ??= Promise.all([...by].map(async ([store, l]) => { for (const r of await get(`lookup?id=${l.map(a => a.apple!.id).join(',')}&country=${store}`)) { const a = l.find(x => x.apple!.id === r.collectionId); if (a && r.artworkUrl100) a[a.plain ? 'spareUrl' : 'coverUrl'] = r.artworkUrl100.replace(/\d+x\d+bb/, '600x600bb'); } })).then(() => {}, () => { covers = undefined; });
 }
 
-const n = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ''), bare = (s: string) => n(s.replace(/\(.*?\)|\[.*?\]|（.*?）/g, ''));
+const n = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ''), bare = (s: string) => n(s.replace(/\(.*?\)|\[.*?\]|（.*?）/g, '').replace(/ [-–] [^-–]*\b(version|mix|remix|edit|dub|instrumental|live|remaster(ed)?|demo|mono|stereo)\b.*$/i, ''));
 /** 第几乐章：曲名里 “: 2. ” 或 “: II. ” 的那个数，没有就是 0 */
 const movement = (s: string) => { const x = /(?:^|: ?)(\d{1,2}|[IVX]+)\. /.exec(s)?.[1]; return !x ? 0 : /\d/.test(x) ? +x : [...x].reduce((k, c, i) => { const v = { I: 1, V: 5, X: 10 } as Record<string, number>; return k + (v[c] < (v[x[i + 1]] ?? 0) ? -v[c] : v[c]); }, 0); };
+/** 括号里或横线后面写的是哪个版本：混音、现场、伴奏……；重制、单曲版、电台版之类还是同一个录音，不算 */
+const version = (s: string) => [...s.matchAll(/[([（]([^)\]）]*)[)\]）]| [-–] (.+)$/g)].map(x => x[1] ?? x[2]).filter(x => /\b(re-?mix|mix|rmx|dub|instrumental|live|acoustic|demo|a ?cap+el+a|extended|reprise|take|version|edit)\b|现场|現場|伴奏|ライブ/i.test(x) && !/remaster|\b(original|album|single|radio|lp|mono|stereo|7")\b/i.test(x)).map(x => n(x)).join('');
 /** 只收曲名真正对得上的。exact：songs 就是这张专辑，曲数一样时允许按顺序补上写法不同的曲名；'any'：songs 是这位艺人的歌，哪张专辑里的都行 */
-export function pickPreviews(songs: (Pick<Row, 'trackTimeMillis'> & Pick<Row, 'trackName' | 'artistName' | 'collectionName' | 'collectionViewUrl' | 'previewUrl' | 'artworkUrl100'>)[], album: { title: string; artist: string }, titles: string[], exact: boolean | 'any' = false): { urls: (string | undefined)[]; /** 对上的那首有多长（秒） */ lens: (number | undefined)[]; link?: string; cover?: string } {
+export function pickPreviews(songs: (Pick<Row, 'trackTimeMillis'> & Pick<Row, 'trackName' | 'artistName' | 'collectionName' | 'collectionViewUrl' | 'previewUrl' | 'artworkUrl100'>)[], album: { title: string; artist: string }, titles: string[], exact: boolean | 'any' = false): { urls: (string | undefined)[]; /** 对上的那首有多长（秒） */ lens: (number | undefined)[]; /** 同一首歌，但录音是另一个版本 */ other: boolean[]; link?: string; cover?: string } {
   const ok = songs.filter(s => s.trackName), same = ok.filter(s => n(s.collectionName).startsWith(n(album.title))), mine = same.find(s => n(s.artistName).includes(n(album.artist))), pool = exact ? ok : same.length ? same : ok.filter(s => n(s.artistName).includes(n(album.artist))), used = new Set<number>();
-  const hit = titles.map(t => {
-    // Discogs 的双语曲名写成 “原名 = 译名”
-    const names = tongues(t).flatMap(x => [n(x), bare(x)]).filter(Boolean), find = (f: (song: string, name: string) => boolean) => pool.findIndex((s, i) => !used.has(i) && names.some(x => f(n(s.trackName!), x) || f(bare(s.trackName!), x)));
-    let i = find((a, b) => a === b); if (i < 0) i = find((a, b) => (a.startsWith(b) && (exact !== 'any' || b.length > 5)) || (b.length > 5 && a.includes(b)) || (a.length > 5 && b.startsWith(a))); if (i >= 0) used.add(i); return i;
-  });
+  // 一轮比一轮松，每一轮都让所有曲目先挑：“Song (Dub)” 不能抢走 “Song” 的那首
+  const hit = titles.map(() => -1), called = pool.map(s => [n(s.trackName!), bare(s.trackName!)]), way = pool.map(s => version(s.trackName!)), other = titles.map(() => false);
+  const near = (a: string, b: string) => (a.startsWith(b) && (exact !== 'any' || b.length > 5)) || (b.length > 5 && a.includes(b)) || (a.length > 5 && b.startsWith(a)), want = titles.map(t => ({ // Discogs 的双语曲名写成 “原名 = 译名”
+    names: tongues(t).flatMap(x => [n(x), bare(x)]).filter(Boolean), way: version(t) }));
+  // 就是这张专辑时，曲名没写 Live、对方写了也算同一首；从别处找来的，版本要一样
+  const alike = (k: number, i: number) => want[k].way === way[i] || !!want[k].way && !!way[i] && (way[i].includes(want[k].way) || want[k].way.includes(way[i])) || exact === true && !want[k].way;
+  for (const [f, strict] of [[(a: string, b: string) => a === b, true], [near, true], [(a: string, b: string) => a === b, false], [near, false]] as const) want.forEach((w, k) => { if (hit[k] >= 0) return; let i = strict ? called.findIndex(([a], i) => !used.has(i) && a === w.names[0]) : -1; if (i < 0) i = called.findIndex((l, i) => !used.has(i) && (!strict || alike(k, i)) && w.names.some(x => l.some(a => f(a, x)))); if (i >= 0) { hit[k] = i; used.add(i); other[k] = !alike(k, i); } });
   // 古典的乐章各国写法不同，编号一样：“2. Marche funèbre” 就是 “II. Marcia funebre”。同号的不止一首就分不清，不配
   if (exact === true) { const no = pool.map(s => movement(s.trackName!)); titles.forEach((t, k) => { const x = hit[k] < 0 ? movement(t) : 0, l = x ? no.flatMap((y, i) => y === x ? [i] : []) : []; if (l.length === 1 && !used.has(l[0]) && titles.filter(y => movement(y) === x).length === 1) { hit[k] = l[0]; used.add(l[0]); } }); }
   // 按顺序补，只在两边文字不同（日文对英文），或者大半都已对上时；两首的单曲常换 B 面，不能硬配
   const most = titles.length > 3 && used.size * 2 > titles.length, m = exact === true && pool.length === titles.length ? hit.map((i, t) => i >= 0 ? i : used.has(t) || !(most || native(titles[t]) !== native(pool[t].trackName!)) ? -1 : t) : hit;
-  return { urls: m.map(i => pool[i]?.previewUrl), lens: m.map(i => pool[i]?.trackTimeMillis && pool[i].trackTimeMillis! / 1000), link: pool[m.find(i => i >= 0) ?? -1]?.collectionViewUrl, cover: (mine ?? (exact === true ? ok[0] : undefined))?.artworkUrl100?.replace(/\d+x\d+bb/, '1200x1200bb') };
+  return { urls: m.map(i => pool[i]?.previewUrl), lens: m.map((i, k) => other[k] ? undefined : pool[i]?.trackTimeMillis && pool[i].trackTimeMillis! / 1000), other, link: pool[m.find(i => i >= 0) ?? -1]?.collectionViewUrl, cover: (mine ?? (exact === true ? ok[0] : undefined))?.artworkUrl100?.replace(/\d+x\d+bb/, '1200x1200bb') };
 }
 /** 没查到曲目，拿“Side A”顶着的 */
 export const untitled = (p: Pressing) => p.sides.every(s => s.tracks.every(t => /^Side [A-Z]$/.test(t.title)));
 export async function loadPreviews(a: Album, p: Pressing): Promise<ReturnType<typeof pickPreviews>> {
-  const titles = p.sides.flatMap(s => s.tracks.map(t => t.title)), wait = 60000; if (untitled(p)) return { urls: titles.map(() => undefined), lens: [] };
+  const titles = p.sides.flatMap(s => s.tracks.map(t => t.title)), wait = 60000; if (untitled(p)) return { urls: titles.map(() => undefined), lens: [], other: [] };
   const found = a.apple ? undefined : await findAlbum(a, p, wait), at = a.apple ??= found?.at, song = (l: Row[]) => l.filter(r => r.wrapperType === 'track');
   const r = pickPreviews(at ? song(await get(`lookup?id=${at.id}&entity=song&limit=200&country=${at.store}`, wait)) : [], a, titles, true), left = titles.flatMap((_, i) => r.urls[i] ? [] : [i]); if (!left.length) return r;
   // 这张里没有的（或者整张都没上架），在同一家店里找这位艺人的同名歌；两面各一位艺人的，两位都找；合辑按每首写的艺人找，最多问六位
@@ -56,10 +60,10 @@ export async function loadPreviews(a: Album, p: Pressing): Promise<ReturnType<ty
     // 没认准是哪位时先连专辑名一起搜，还缺的再按排在最前的那位艺人搜
     for (const [term, attr] of by ? [[who, '&attribute=artistTerm']] : [[`${who} ${tongues(a.title)[0]}`, ''], [lead(who), '&attribute=artistTerm']]) {
       if (!todo.length) break; const more = song(await get(`search?term=${encodeURIComponent(term)}&entity=song&limit=200${attr}&country=${store}`, wait).catch(() => [])), ask = VARIOUS.test(two[0]) ? todo.filter(i => bys[i] === who) : todo, m = pickPreviews(more.filter(his).sort((x, y) => +variant(x) - +variant(y)), a, ask.map(i => titles[i]), 'any');
-      ask.forEach((i, k) => { r.urls[i] = m.urls[k]; r.lens[i] ??= m.lens[k]; }); todo = todo.filter(i => !r.urls[i]); link ??= m.link; cover ??= m.cover;
+      ask.forEach((i, k) => { r.urls[i] = m.urls[k]; r.other[i] = m.other[k]; r.lens[i] ??= m.lens[k]; }); todo = todo.filter(i => !r.urls[i]); link ??= m.link; cover ??= m.cover;
     }
   }
-  return { urls: r.urls, lens: r.lens, link, cover };
+  return { urls: r.urls, lens: r.lens, other: r.other, link, cover };
 }
 /** 先问哪个地区的店：中文歌手去香港、台湾，日本的去日本，其余去美国 */
 export function storesOf(as: Pick<Album, 'title' | 'artist' | 'genre'>[]): string[] {

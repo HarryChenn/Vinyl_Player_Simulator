@@ -58,7 +58,7 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
     if (!st) return; const el = box.current; if (!el) { st.inset(0, 0); return; }
     const f = () => { const r = el.getBoundingClientRect(), sheet = r.width > innerWidth * 0.9; st.inset(sheet ? 0 : innerWidth - r.left, sheet ? innerHeight - r.top : 0); }, o = new ResizeObserver(f); o.observe(el); f(); return () => o.disconnect();
   }, [st, panel, p, ready]);
-  const apply = (x: Stage, pr: Pressing, r: { urls: (string | undefined)[]; link?: string }) => { let k = 0, n = 0; pr.sides.forEach((sd, i) => sd.tracks.forEach((t, j) => { const u = r.urls[k++]; if (u && !t.audioUrl) { x.setTrackAudio(i, j, u); n++; } })); if (r.link) setStore(r.link); return n; };
+  const apply = (x: Stage, pr: Pressing, r: { urls: (string | undefined)[]; other?: boolean[]; link?: string }) => { let k = 0, n = 0; pr.sides.forEach((sd, i) => sd.tracks.forEach((t, j) => { const o = r.other?.[k], u = r.urls[k++]; if (u && !t.audioUrl) { x.setTrackAudio(i, j, u); t.other = o; n++; } })); if (r.link) setStore(r.link); return n; };
   const flash = (m: string) => { setMsg(m); setTimeout(() => setMsg(''), 4000); };
   const add = async (files: File[]) => {
     if (!files.length || !p || !st) return; const key = `${src}/${id}`, say = (m: string) => { flash(m); st.say(m); }; setMsg(L('正在读文件…', 'Reading files…'));
@@ -120,7 +120,7 @@ function Songs({ p, s, play }: { p: Pressing; s: StageState; play: (side: number
   const box = useRef<HTMLDivElement>(null), here = s.sideIndex, deck = s.T >= 3;
   useEffect(() => { const b = box.current, e = b?.children[here] as HTMLElement | undefined; if (b && e) b.scrollTo({ top: here ? e.offsetTop - b.offsetTop : 0 }); }, [here]);
   return <div ref={box} className="sides">{p.sides.map((sd, i) => <section key={i} aria-label={L(`${sd.name} 面`, `Side ${sd.name}`)}>{p.sides.length > 1 && sd.tracks.length > 0 && <h3>{L(`${sd.name} 面`, `Side ${sd.name}`)}</h3>}
-    <ol className="tracks">{sd.tracks.map((t, j) => { const mine = deck && i === here, now = mine && s.spot.track === j && s.down; return <li key={t.id} className={now ? 'now' : ''}><button aria-current={now || undefined} onClick={() => play(i, j)}><i>{j + 1}</i><span>{t.title}{t.by && <small>{t.by}</small>}</span><span className="num">{now ? fmt(s.spot.time) : t.assumed ? mine && s.plays[j] ? fmt(s.plays[j]) : '' : fmt(t.duration)}</span></button></li>; })}</ol></section>)}</div>;
+    <ol className="tracks">{sd.tracks.map((t, j) => { const mine = deck && i === here, now = mine && s.spot.track === j && s.down; return <li key={t.id} className={now ? 'now' : ''}><button aria-current={now || undefined} onClick={() => play(i, j)}><i>{j + 1}</i><span>{t.title}{t.by && <small>{t.by}</small>}{t.other && t.audioUrl && <small>{L('试听是另一个版本', 'Preview is a different version')}</small>}</span><span className="num">{now ? fmt(s.spot.time) : t.assumed ? mine && s.plays[j] ? fmt(s.plays[j]) : '' : fmt(t.duration)}</span></button></li>; })}</ol></section>)}</div>;
 }
 
 /** 柜子里的唱片：收藏的、最近放过的，再加上精选 */

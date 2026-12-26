@@ -1,6 +1,6 @@
 // 把 Discogs 每月公开的整份数据（CC0，https://data.discogs.com/）收成网站用的切片：出过黑胶、虫胶的每张专辑、每个版本、真实曲目。
-// 用法：go run tools/dump/*.go discogs_YYYYMMDD_releases.xml.gz 工作目录
-// 产出：工作目录/a/<n>.z（gzip，按专辑编号分的切片，读法在 src/catalog/deep.ts）和 list.tsv（一行一张专辑，给 tools/pack-find.mjs 做搜索索引）
+// 用法：go run tools/dump/*.go discogs_YYYYMMDD_releases.xml.gz 工作目录（同一目录里要有 …_artists.xml.gz）；后面加 names 只重做艺人名册，加 slice 只重新切片
+// 产出：工作目录/a/<n>.z（gzip，按专辑编号分的切片，读法在 src/catalog/deep.ts）；list.tsv（一行一张专辑）和 names.tsv（艺人的各种写法），给 tools/pack-find.mjs 做搜索索引
 package main
 
 import (
@@ -27,6 +27,7 @@ type Rel struct {
 	ID, Master  int
 	Main        bool
 	Artist      string
+	Who         []int
 	Title       string
 	Year        int
 	Land        string
@@ -119,6 +120,11 @@ func one(b []byte) *Rel {
 		rest = b[i:]
 	}
 	r.Artist, r.Title = strings.TrimSpace(numbers.ReplaceAllString(who(in(b, "artists")), "$1")), text(in(rest, "title"))
+	for _, p := range list(in(b, "artists"), "id") {
+		if n, _ := strconv.Atoi(p); n > 0 {
+			r.Who = append(r.Who, n)
+		}
+	}
 	if y, _ := strconv.Atoi(strings.SplitN(text(in(b, "released")), "-", 2)[0]); y > 1800 && y <= time.Now().Year() {
 		r.Year = y
 	}
@@ -249,5 +255,8 @@ func main() {
 	if len(os.Args) < 4 {
 		sift(os.Args[1], dir)
 	}
-	pack(dir)
+	names(strings.Replace(os.Args[1], "_releases", "_artists", 1), dir)
+	if len(os.Args) < 4 || os.Args[3] != "names" {
+		pack(dir)
+	}
 }

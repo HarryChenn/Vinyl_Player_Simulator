@@ -55,12 +55,12 @@ async function fakeData(ctx, headers) {
     return r.fulfill({ headers, json, status: id ? 200 : 404 });
   });
 }
-/** 顶替 YouTube 的播放器接口：会缓冲，时间每四分之一秒才报一次，和真的差不多。window.TUBE 是它本人 */
+/** 顶替 YouTube 的播放器接口：会缓冲，时间每四分之一秒才报一次，和真的差不多。window.TUBE 是它本人，TUBE.go() 等于在小窗里按播放 */
 const TUBE = `window.YT={Player:class{constructor(el,o){window.TUBE=this;this.ev=o.events;this.log=[];this.id='';this.s=-1;this.base=0;this.t0=0;this.said=0;const f=document.createElement('iframe');f.srcdoc='<body style="margin:0;background:linear-gradient(135deg,#345,#a64)"></body>';el.replaceWith(f);this.f=f;setInterval(()=>{this.said=this.real();if(this.s===1&&this.said>=window.LEN(this.id)){this.base=window.LEN(this.id);this.set(0)}},250);setTimeout(()=>this.ev.onReady({target:this}),200)}
 real(){return this.s===1?this.base+(performance.now()-this.t0)/1000:this.base}
 set(s){if(s!==1)this.base=this.real();this.s=s;if(s===1)this.t0=performance.now();this.ev.onStateChange({data:s})}
 go(){clearTimeout(this.w);this.set(3);this.w=setTimeout(()=>window.BAD===this.id?this.ev.onError({data:150}):this.set(1),window.LAG??500)}
-loadVideoById(o){this.log.push('load '+o.videoId+' '+Math.round(o.startSeconds));this.id=o.videoId;this.s=-1;this.base=o.startSeconds;this.go()}cueVideoById(o){this.log.push('cue '+o.videoId);this.id=o.videoId;this.s=5;this.base=0}
+loadVideoById(o){this.log.push('load '+o.videoId+' '+Math.round(o.startSeconds));this.id=o.videoId;this.s=-1;this.base=o.startSeconds;this.go()}cueVideoById(o){clearTimeout(this.w);this.log.push('cue '+o.videoId+' '+Math.round(o.startSeconds));this.id=o.videoId;this.s=-1;this.base=o.startSeconds;this.w=setTimeout(()=>window.BAD===this.id?this.ev.onError({data:150}):this.set(5),80)}
 playVideo(){this.log.push('play');if(this.s!==1)this.go()}pauseVideo(){this.log.push('pause');clearTimeout(this.w);setTimeout(()=>this.set(2),60)}seekTo(t){this.log.push('seek '+Math.round(t));this.s=2;this.base=t;this.go()}
 getCurrentTime(){return this.said}getDuration(){return window.LEN(this.id)}setVolume(v){this.vol=v}destroy(){this.f.remove();window.TUBE=null}}};window.LEN=id=>({videoAAAAAA:216.4,videoBBBBBB:283.2})[id]??200;setTimeout(()=>window.onYouTubeIframeAPIReady(),50)`;
 /** 这张精选里前两首有整首的视频 */

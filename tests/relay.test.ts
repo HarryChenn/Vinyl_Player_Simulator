@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest';
+import type { Side } from '../src/catalog/types';
+import { Deck } from '../src/audio/deck';
+import { DeckAudio } from '../src/audio/engine';
+import { buildGroove, radiusFor } from '../src/audio/groove';
+import type { Tube } from '../src/audio/tube';
+
+const side = (): Side => ({ name: 'A', tracks: [
+  { id: '1', title: '有视频有试听', duration: 200, video: { id: 'a', len: 204 }, audioUrl: 'x', clip: true },
+  { id: '2', title: '有视频没试听', duration: 200, video: { id: 'b', len: 200 } },
+  { id: '3', title: '只有试听', duration: 200, audioUrl: 'x', clip: true },
+  { id: '4', title: '自己的音频', duration: 200, video: { id: 'd', len: 200 }, audioUrl: 'x' },
+  { id: '5', title: '很短', duration: 40, video: { id: 'e', len: 40 }, audioUrl: 'x', clip: true },
+  { id: '6', title: '不到一分半', duration: 80, video: { id: 'f', len: 80 }, audioUrl: 'x', clip: true },
+] });
+const make = () => { const s = side(), a = new DeckAudio(), d = new Deck(); d.groove = buildGroove(s, 12); a.loadSide(s, (i, n) => { s.tracks[i].audioDuration = n; d.groove = buildGroove(s, 12); }); return { s, a, d }; };
+describe('试听接整首', () => {
+  it('只有配了视频、又没换成自己音频的歌能接；说过只听试听就都不接', () => {
+    const { s, a } = make(); expect(s.tracks.map(t => a.takes(t))).toEqual([true, true, false, false, true, true]); a.offer = false; expect(s.tracks.some(t => a.takes(t))).toBe(false);
+  });
+  it('有试听就先放试听，选了整首才交给小窗；没有试听的，确定取不到了才直接用小窗', () => {
+    const { s, a } = make(); expect(s.tracks.some(t => a.viaTube(t))).toBe(false); a.tube = {} as Tube; a.coming = true; expect(s.tracks.map(t => a.viaTube(t))).toEqual([false, false, false, false, false, false]);
+    a.coming = false; expect(s.tracks.map(t => a.viaTube(t))).toEqual([false, true, false, false, false, false]); a.full = true; expect(s.tracks.map(t => a.viaTube(t))).toEqual([true, true, false, false, true, true]);
+  });
+  it('从试听结束的 1:00 接；没有试听的从头，短到接不上的也从头', () => { const { a } = make(); expect([0, 1, 4, 5].map(i => a.resume(i))).toEqual([60, 0, 0, 60]); });
+  it('能接整首的歌，槽里按整首的长度走；改成只听试听，就按 30 秒试听或原来的长度走', () => {
+    const { s, a, d } = make(); expect(d.groove!.bands.map(b => b.play).slice(0, 2)).toEqual([204, 200]); a.offer = false; a.relay(); expect(s.tracks[0].audioDuration).toBe(200);
+  });
+  it('小窗跟的是唱针底下那首；唱臂在路上时，跟正要落到的那首', () => {
+    const { a, d } = make(), g = d.groove!; expect(a.ahead(d)).toBe(0); d.armR = radiusFor(g, 2, 50); expect(a.ahead(d)).toBe(2); d.moveTo(radiusFor(g, 4, 0) + 0.005, true); expect(a.ahead(d)).toBe(4); d.job = null; d.armR = g.end - 0.01; expect(a.ahead(d)).toBe(-1);
+  });
+});

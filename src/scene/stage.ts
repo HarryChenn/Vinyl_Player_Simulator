@@ -487,7 +487,11 @@ export class Stage {
       // 窄屏上往外抽时让出右边一点地方，抽好了再靠近，不然手里的东西太小
       pair = Math.max(this.gate, sm(this.T, 0, 0.5) * (1 - sm(this.T, 1.5, 2)) * (0.3 + 0.45 * sm(Math.abs(this.T - 1), 0, 0.35)));
     if (this.view === 'free') { if (this.roam) this.cam.position.copy(this.roam); this.ctl.update(); this.roam = this.cam.position.clone(); this.indoors(); return; } this.roam = null;
-    if (this.view === 'top') { g.t.set(0.45, 1.2, 0.02); g.p.set(0.45, 1.2 + 7.6 * wide, 0.12); }
+    if (this.view === 'top') {
+      // 上边让出按钮、下边让出曲名（开着面板时曲名在面板底下，不用让），唱机上的键不被压住。留声机的喇叭挡在正上方，改从喇叭底下斜着看
+      const h = this.span.y, low = this.pad.y > 8 ? 10 : 96, high = 60, far = Math.min(3.9, Math.max(wide, 0.76 * h / Math.max(100, h - 2 * this.pad.y - low - high))), up = (low - high) * 2.9 * far / h;
+      if (this.spec.id === 'horn') { g.t.set(0.3, 0.95, 0.2 + up); g.p.set(-1.7, 3.5, 4.5).multiplyScalar(far).add(g.t); } else { g.t.set(0.45, 1.2, 0.02 + up); g.p.set(0.45, 1.2 + 7.6 * far, 0.12 + up); }
+    }
     else if (this.view === 'needle') { const p = this.rig.stylus.getWorldPosition(new THREE.Vector3()); g.t.copy(p).add(new THREE.Vector3(0, 0.03, 0)); g.p.copy(p).add(new THREE.Vector3(-0.9, 0.55, 1.75)); }
     else { const held = new THREE.Vector3(0, HELD.y + 0.05, HELD.z), hp = new THREE.Vector3(0, 3.7, HELD.z + 7.6 * Math.max(1, 1.55 / room * (0.6 + 0.4 * pair), tall)), hi = this.hifi ? sm(room, 1.35, 2) : 0, dt0 = new THREE.Vector3(0.5 - 1.15 * hi, 0.95 - 0.05 * hi, 0.1), far = wide * (1 + 0.16 * hi), dp = new THREE.Vector3(0.1 - 0.75 * hi, 1 + 4.5 * far, 0.1 + 6.1 * far); g.t.lerpVectors(held, dt0, k); g.p.lerpVectors(hp, dp, k); }
     const e = this.camInit && !this.calm ? 1 - Math.exp(-dt * 3.2) : 1; this.camInit = true; this.cam.position.lerp(g.p, e); this.ctl.target.lerp(g.t, e); this.cam.lookAt(this.ctl.target);

@@ -1,4 +1,4 @@
-// 真实浏览器走一遍，全部用鼠标在 3D 里拖。用法：npm run build && npm run smoke（分 pages / catalog / old / own / ritual / play / set / hand / touch / jump / views / hifi / day / shape / holo / tube / video / window / away / stall / tap 二十一段，同时跑）
+// 真实浏览器走一遍，全部用鼠标在 3D 里拖。用法：npm run build && npm run smoke（分 pages / catalog / old / own / ritual / play / set / hand / touch / jump / top / views / hifi / day / shape / holo / tube / video / window / away / stall / tap 二十一段，同时跑）
 import { gzipSync } from 'node:zlib'; import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -11,7 +11,7 @@ const b = await pw.chromium.launch({ args: ['--autoplay-policy=no-user-gesture-r
 const ctx = await b.newContext({ viewport: { width: 760, height: 480 }, locale: 'zh-CN' }), page = await ctx.newPage(); await fakeApple(ctx); page.on('pageerror', e => errs.push(e.message)); page.on('console', m => { if (m.type() === 'error' || /THREE|shader/i.test(m.text())) errs.push(m.text()); });
 const shot = n => page.screenshot({ path: `${out}/${part ?? ''}-${n}.png` }), ck = (c, m) => { if (!c) throw new Error('失败：' + m); console.log('✓', part, m); };
 /** 只看手势和状态的几段用低分辨率画，快得多；看颜色和画面的几段照常画 */
-const DBG = ['ritual', 'play', 'set', 'touch', 'pages', 'catalog', 'old', 'own', 'tube', 'video', 'window', 'away', 'stall', 'hand', 'jump'].includes(process.argv[2]) ? '?debug=fast' : '?debug';
+const DBG = ['ritual', 'play', 'set', 'touch', 'pages', 'catalog', 'old', 'own', 'tube', 'video', 'window', 'away', 'stall', 'hand', 'jump', 'top'].includes(process.argv[2]) ? '?debug=fast' : '?debug';
 const st = (f, a) => page.evaluate(f, a), until = (f, t = 25000) => page.waitForFunction(f, null, { timeout: t, polling: 150 });
 const at = n => st(n => window.stage.spotOf(n), n), drag = async ([x, y], dx, dy) => { await page.mouse.move(x, y); await page.mouse.down(); for (let i = 1; i <= 6; i++) await page.mouse.move(x + dx * i / 6, y + dy * i / 6); await page.waitForTimeout(150); await page.mouse.up(); };
 /** 一段时间里最响的一刻；back 表示一直听到收回包装为止 */
@@ -221,6 +221,15 @@ const PARTS = {
   await drag([30, 200], 120, 20); ck(await st(() => window.stage.view) === 'free', '拖空白处转视角'); await page.click('.cluster .ic:nth-last-child(3)');
   await page.click('.deck .go'); await until(() => window.stage.deck.atRest && window.stage.deck.rpm < 1); ck(true, '停下，唱臂归位'); await settle();
   await page.click('.cluster .ic:nth-last-child(2)'); await page.click('.decks li:nth-child(2) button'); ck(await st(() => window.stage.state().table.id) === 'walnut', '看图换唱机'); await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+ },
+ async top() {
+  await open(DISC); await st(() => { const s = window.stage; s.T = s.Tgoal = 3; s.warp(3); });
+  // 俯视：开关、转速键、推杆不被曲名、按钮和面板压住
+  { const bad = []; await st(() => window.stage.setView('top')); for (const [width, height, open] of [[900, 562], [844, 390], [390, 780], [390, 780, 1], [1280, 720, 1]]) { await page.setViewportSize({ width, height }); if (open) await page.click('.cluster .ic:last-child'); await page.waitForTimeout(300); await st(() => { for (let i = 0; i < 40; i++) window.stage.warp(0.1); }); await page.waitForTimeout(500); await shot(`top-${width}${open ? '-panel' : ''}`);
+      for (const n of ['start', 'speed', 'lever']) { const [x, y] = await at(n), el = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('canvas, .cluster, .deck, .panel, .back')?.className ?? '', [x, y]); if (el) bad.push(`${width} ${n} ${Math.round(x)},${Math.round(y)} ${el}`); } if (open) await page.keyboard.press('Escape'); }
+    ck(!bad.length, '俯视时唱机上的键都露着 ' + bad.join('；')); }
+  await page.setViewportSize({ width: 900, height: 562 }); await st(async () => { await window.stage.setTurntable('horn'); await window.stage.rig.ready; }); await until(() => window.stage.rig.parts > 0 && !window.stage.old); await st(() => { for (let i = 0; i < 40; i++) window.stage.warp(0.1); }); await page.waitForTimeout(500); await shot('horn');
+  ck(await st(() => { const s = window.stage, ray = s.ray, r = s.record.position; let seen = 0; for (let i = 0; i < 12; i++) { const v = r.clone(); v.x += Math.cos(i * Math.PI / 6) * 1.2; v.z += Math.sin(i * Math.PI / 6) * 1.2; v.y += 0.02; const far = v.distanceTo(s.cam.position); v.project(s.cam); if (Math.abs(v.x) > 1 || Math.abs(v.y) > 1) continue; ray.setFromCamera(v, s.cam); const h = ray.intersectObject(s.rig.root, true)[0]; seen += !h || h.distance > far - 0.05; } return seen; }) >= 10, '留声机俯视时唱片不被喇叭挡住');
  },
  async touch() {
   await open(DISC); await st(() => { const s = window.stage; s.T = s.Tgoal = 3; s.warp(3); }); const px = (x, y, z) => page.evaluate(v => { const s = window.stage, p = s.record.position.clone().set(...v).project(s.cam); return [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight]; }, [x, y, z]);

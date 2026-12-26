@@ -36,8 +36,8 @@ export async function loadRoom(stain: Stain): Promise<Room> {
   // 普通材质：漫反射全用烤好的光，主光只管影子和日光；高光仍取自反射环境，暗角里的高光压掉
   const make = (name: string, k: Look, near: boolean) => {
     const m = new THREE.MeshStandardMaterial({ color: k.color ?? '#ffffff', map: k.map ? files[k.map] : null, roughness: k.rough ?? 0.8, metalness: k.metal ?? 0, vertexColors: true, dithering: true, side: k.double ? THREE.DoubleSide : THREE.FrontSide }); m.name = name; m.userData.stain = true;
-    // 柜子里的唱片侧面正好和视线平行时，深度算不准，会从桌面里透出一条虚线：越斜的面越往后推
-    if (name.startsWith('spine')) { m.polygonOffset = true; m.polygonOffsetFactor = 2; m.polygonOffsetUnits = 1; }
+    // 柜子的隔板和里面唱片的侧面正好和视线平行时，深度算不准，会从桌面里透出一条线：越斜的面越往后推
+    if (near || name.startsWith('spine')) { m.polygonOffset = true; m.polygonOffsetFactor = 2; m.polygonOffsetUnits = 1; }
     // 墙的上沿和窗台面齐平，不让一步会互相抢像素，窗台上多出一排小点
     if (name === 'wall') { m.polygonOffset = true; m.polygonOffsetFactor = m.polygonOffsetUnits = 1; }
     m.onBeforeCompile = s => {

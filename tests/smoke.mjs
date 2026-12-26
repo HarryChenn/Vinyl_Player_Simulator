@@ -126,15 +126,15 @@ const PARTS = {
     const c = await strict.newContext({ viewport: { width: 390, height: 640 }, isMobile: true, hasTouch: true, locale: 'zh-CN' }), p = await c.newPage(), cdp = await c.newCDPSession(p); await fakeApple(c); p.on('pageerror', e => errs.push(e.message));
     const run = async x => (await cdp.send('Runtime.evaluate', { expression: x, returnByValue: true, userGesture: false })).result.value, wait = async (x, m) => { for (const end = Date.now() + 40000; Date.now() < end; await new Promise(r => setTimeout(r, 200))) if (await run(x)) return; throw new Error('失败：' + m + ' ' + await run(`(() => { const s = window.stage; return location.hash + (s ? JSON.stringify({ T: s.T, side: s.side, down: s.deck.down, track: s.deck.spot.track, voices: [...s.audio.voices].map(([i, v]) => i + (v.el.paused ? '停' : '放') + v.el.currentTime.toFixed(1)).join(), ctx: s.audio.ctx?.state }) : ''); })()`)); };
     const tap = async q => { const [x, y] = await run(`(() => { const e = document.querySelector(${JSON.stringify(q)}); e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`); await touch(x, y); }, touch = async (x, y) => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
-    const heard = async (side, i, m) => { await wait(`(() => { const s = window.stage, e = s?.audio.voices.get(${i})?.el; return !!e && s.side === ${side} && s.deck.down && s.deck.spot.track === ${i} && !e.paused && e.currentTime > 0.5; })()`, m); ck(true, m); };
+    const heard = async (side, i, m) => { /* 动画快进，不等软件渲染一帧帧走 */ await wait(`(() => { const s = window.stage, e = s?.audio.voices.get(${i})?.el; if (s?.auto && s.held === 1) s.warp(0.2); return !!e && s.side === ${side} && s.deck.down && s.deck.spot.track === ${i} && !e.paused && e.currentTime > 0.5; })()`, m); ck(true, m); };
     return { p, run, wait, tap, touch, heard };
   };
-  try { await Promise.all([(async () => {
+  try { /* 一个接一个：两页共用一个软件渲染进程，同时开会慢一倍 */ await (async () => {
     const { p, run, wait, tap, heard } = await phone(); await p.goto(url + '?debug=fast#' + DISC.replace('/play/', '/album/')); await wait(`!!document.querySelector('.songs a[href]')`, '专辑页'); await tap('.songs ol:nth-child(1) li:nth-child(2) a'); await heard(0, 1, '点歌直达：过了十几秒针才落下，照样出声');
-    await run('void window.stage.playAt(1, 0)'); await heard(1, 0, '自己翻到 B 面，没有新的点击，也出声'); await tap('.top a.ic'); await wait(`!!document.querySelector('.songs a[href]')`, '回到专辑页'); await tap('.songs ol:nth-child(1) li:nth-child(1) a'); await heard(0, 0, '回专辑页再点一首，也出声');
-  })(), (async () => {
+    await run('void window.stage.playAt(1, 0)'); await heard(1, 0, '自己翻到 B 面，没有新的点击，也出声'); await tap('.top a.ic'); await wait(`!!document.querySelector('.songs a[href]')`, '回到专辑页'); await tap('.songs ol:nth-child(1) li:nth-child(1) a'); await heard(0, 0, '回专辑页再点一首，也出声'); await p.context().close();
+  })(); await (async () => {
     const { p, run, wait, touch, heard } = await phone(); await p.goto(url + '?debug=fast#' + DISC); await wait(`window.stage?.held === 1 && !!window.stage.sleeve && !!document.querySelector('.player.staged .go')`, '唱机页'); await run('void window.stage.playAt(0, 0)'); await wait(`/点一下画面/.test(document.querySelector('.toast').textContent)`, '一下都没点过：写明要点一下'); ck(true, '一下都没点过：写明要点一下'); await touch(190, 120); await heard(0, 0, '点一下画面，声音就出来'); await p.context().close();
-  })()]); } finally { await strict.close(); }
+  })(); } finally { await strict.close(); }
  },
  /** 已经同意过的人，和各种意外：小窗停在哪、直接按小窗的播放、视频没了、连不上、手机、横屏、关掉 */
  async stall() {
@@ -223,6 +223,9 @@ const PARTS = {
  },
  async touch() {
   await open(DISC); await st(() => { const s = window.stage; s.T = s.Tgoal = 3; s.warp(3); }); const px = (x, y, z) => page.evaluate(v => { const s = window.stage, p = s.record.position.clone().set(...v).project(s.cam); return [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight]; }, [x, y, z]);
+  // 打开面板：横着的让出右边，竖着的让出下边，唱机都整台露在剩下的地方
+  { const was = page.viewportSize(), bad = []; for (const [width, height] of [[820, 1100], [640, 900], [390, 780]]) { await page.setViewportSize({ width, height }); await page.click('.cluster .ic:last-child'); await page.waitForTimeout(350); await st(() => { for (let i = 0; i < 40; i++) window.stage.warp(0.1); }); await page.waitForTimeout(700); await shot(`panel-${width}`); const box = await page.locator('.panel').boundingBox(), l = await Promise.all([[-1.8, 1.3, 1.6], [2.6, 1.3, 1.6], [2.6, 1.3, -1.2], [-1.4, 1.3, -1.4]].map(v => px(...v))); if (!l.every(([x, y]) => x > 0 && x < width && y > 0 && y < height && !(x > box.x && y > box.y))) bad.push(width + ' ' + l.map(q => q.map(Math.round)).join(' / ') + ` 面板 ${box.x},${box.y}`); await page.keyboard.press('Escape'); await page.waitForTimeout(100); }
+    ck(!bad.length, '平板、折叠屏、手机上打开面板，唱机整台露着 ' + bad.join('；')); await page.setViewportSize(was); await page.waitForTimeout(200); await st(() => { for (let i = 0; i < 40; i++) window.stage.warp(0.1); }); await page.waitForTimeout(500); }
   // 按住键：键帽沉下去，松手弹回并开机
   await page.mouse.move(...await at('start')); await page.mouse.down(); await page.waitForTimeout(300); const dip = await st(() => { const s = window.stage; let y = 0; s.rig.root.traverse(o => { if (o.userData.name === 'start') y = o.parent.position.y; }); return y; }); await page.mouse.up(); await until(() => window.stage.deck.motor); ck(dip < -0.015, `按住启动键，键帽下沉（${(dip * 100).toFixed(1)} mm）`);
   await page.mouse.click(...await at('start')); await until(() => window.stage.deck.rpm === 0);

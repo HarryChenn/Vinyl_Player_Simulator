@@ -68,11 +68,11 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
   useEffect(() => { if (!st || !open || !tube.current) return; st.setTube(tube.current); return () => st.setTube(null); }, [st, open]);
   useEffect(() => { st?.setOffer(full !== 'no'); }, [st, full]);
   const tubed = !!s?.tube && vids > 0, choose = (v: 'yes' | 'no') => { consent.set(v); setFull(v); st?.setOffer(v === 'yes'); if (v === 'yes') st?.goOn(); if (v === 'yes' && open) { setOpen(false); setTimeout(() => setOpen(true)); } };
-  // 面板打开时，画面让到没被挡住的那一边；小屏幕上问要不要放整首的卡片也一样
+  // 面板打开时，画面让到没被挡住的那一边；竖屏上小窗在上面，画面往下让；小屏幕上问要不要放整首的卡片也一样
   const asking = ready && !full && !panel && !!s?.offer && (s.down || s.offer.over);
   const box = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (!st) return; const el = box.current, f = () => { const r = panel || innerWidth < 900 || innerHeight < 560 ? el?.getBoundingClientRect() : undefined, sheet = !!r && r.width > innerWidth * 0.9, low = tubed && innerWidth >= 800 && innerHeight > 560 ? 210 : 0; st.inset(r && !sheet ? innerWidth - r.left : 0, r && sheet ? innerHeight - r.top : low); }, o = new ResizeObserver(f); o.observe(host.current!); if (el) o.observe(el); f(); return () => o.disconnect();
+    if (!st) return; const el = box.current, f = () => { const r = panel || innerWidth < 900 || innerHeight < 560 ? el?.getBoundingClientRect() : undefined, sheet = !!r && r.width > innerWidth * 0.9, top = tubed && innerWidth < 800 && innerHeight > 560 ? host.current?.parentElement?.querySelector('.tube')?.getBoundingClientRect().bottom ?? 0 : 0, low = tubed && innerWidth >= 800 && innerHeight > 560 ? 210 : -Math.max(0, top - 100); st.inset(r && !sheet ? innerWidth - r.left : 0, r && sheet ? innerHeight - r.top : low); }, o = new ResizeObserver(f); o.observe(host.current!); if (el) o.observe(el); f(); return () => o.disconnect();
   }, [st, panel, p, ready, tubed, asking]);
   const apply = (x: Stage, pr: Pressing, r: { urls: (string | undefined)[]; other?: boolean[]; link?: string }) => { let k = 0, n = 0; pr.sides.forEach((sd, i) => sd.tracks.forEach((t, j) => { const o = r.other?.[k], u = r.urls[k++]; if (u && !t.audioUrl) { x.setTrackAudio(i, j, u, true); t.other = o; n++; } })); if (r.link) setStore(r.link); return n; };
   const flash = (m: string) => { setMsg(m); setTimeout(() => setMsg(''), 4000); };
@@ -96,7 +96,7 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
   useMedia(st, a, p, track ?? (s?.offer?.over || onDeck && s && !s.atRest ? side?.tracks[s.aim] : undefined), !!track, s);
   const view = s?.view ?? 'auto', toggle = (k: 'tracks' | 'table' | 'crate') => setPanel(panel === k ? '' : k);
   // 唱针底下的，或者正要落到的那首：小窗里的就是它
-  const aimed = s && s.aim >= 0 ? side?.tracks[s.aim] : undefined, goOn = s?.offer?.none ? L('放整首', 'Play in full') : L('接着放整首', 'Keep playing in full');
+  const aimed = s && s.aim >= 0 ? side?.tracks[s.aim] : undefined, goOn = s?.offer?.none ? L('放整首', 'Play in full') : L('接着放整首', 'Keep playing');
   // 画面上看得到的进展，念给用读屏的人
   const at = Math.floor(T + 0.001), up = side && L(`${side.name} 面`, `side ${side.name}`), say = !ready || !s ? '' : track ? L(`正在播放 ${side!.name}${s.spot.track + 1} ${track.title}`, `Playing ${side!.name}${s.spot.track + 1}, ${track.title}`) : onDeck ? L(`唱片在唱盘上，${up}朝上${s.motor ? '，唱盘在转' : ''}`, `The record is on the platter, ${up} up${s.motor ? ', spinning' : ''}`) : at === 2 ? L(`唱片拿出来了，${up}朝前`, `The record is out, ${up} facing you`) : at === 1 ? L('内袋拿出来了', 'The inner sleeve is out') : L('封套拿在手里', 'You are holding the sleeve');
   return <div role="main" className={['player', s?.dark && 'dark', panel && 'open', tubed && 'tubed', s?.staged && 'staged'].filter(Boolean).join(' ')} data-t={T.toFixed(2)} data-zone={s?.spot.zone} {...drop}><div className="gl" ref={host} />
@@ -132,7 +132,7 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
     {asking && s?.offer && <aside ref={box} className="ask" aria-label={L('放整首', 'Full songs')}><strong>{s.offer.none ? L('这首能放整首', 'This one plays in full') : L('想接着听整首？', 'Want the full song?')}</strong>
       <p>{s.offer.none ? L('由 YouTube 播放，唱机旁会开一个小视频窗，可能有广告。', 'Played by YouTube in a small video window beside the turntable. There may be ads.') : L('试听只有 30 秒。YouTube 从停下的地方接着放，会开一个小视频窗，可能有广告。', 'Previews are 30 seconds. YouTube picks up where they stop, in a small video window. There may be ads.')}</p>
       <div><button className="yes" onClick={() => choose('yes')}><Play />{goOn}</button><button onClick={() => choose('no')}>{L('只听试听', 'Previews only')}</button></div>
-      <p className="tiny">{L(`选“${goOn}”表示同意 YouTube 的条款，YouTube 会按 Google 的隐私政策收集数据。本站不收集数据，收藏和记录只存在这台设备上。`, 'By choosing to play in full you agree to YouTube’s terms; YouTube collects data under Google’s privacy policy. This site collects nothing: your shelf and history stay on this device.')} <Terms /></p></aside>}
+      <p className="tiny">{L(`选“${goOn}”表示同意 YouTube 的条款，YouTube 会按 Google 的隐私政策收集数据。本站不收集数据，收藏和记录只存在这台设备上。`, `Choosing “${goOn}” means you agree to YouTube’s terms; YouTube collects data under Google’s privacy policy. This site collects nothing: your shelf and history stay on this device.`)} <Terms /></p></aside>}
     <footer role="group" aria-label={L('播放', 'Playback')} className="deck">
       {ready && s && <button className="go" aria-label={running ? L('停下', 'Stop') : L('自动播放', 'Play for me')} title={running ? L('停下', 'Stop') : L('自动播放', 'Play for me')} onClick={() => { if (running) st!.stop(); else void st!.autoplay(); }}>{running ? <Square /> : <Play />}</button>}
       <div className={track ? 'info on' : 'info'} hidden={!!err && !track && !a}><strong>{track?.title ?? (s?.offer?.over ? aimed?.title : a?.title) ?? (err ? '' : L('正在取唱片…', 'Fetching the record…'))}</strong><span>{track && s ? `${side!.name}${s.spot.track + 1}  ${s.clip ? `${L('试听', 'Preview')} ${fmt(s.clip.at)} / ${fmt(s.clip.len)}` : `${fmt(s.spot.time)} / ${fmt(s.plays[s.spot.track] ?? track.duration)}`}` : s?.offer?.over ? `${side!.name}${s.aim + 1}  ${s.offer.none ? L('没有试听', 'No preview') : L('试听放完了', 'Preview finished')}` : a?.artist}</span></div>

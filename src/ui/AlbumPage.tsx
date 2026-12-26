@@ -13,6 +13,7 @@ import { isSaved, toggleSaved } from '../catalog/shelf';
 import { getLang, L, tr, useLang } from '../i18n';
 import { fmt } from '../audio/groove';
 import { DiscIcon, errText, IconBtn, Nav, packName, place, rpmText, Sleeve, Token } from './bits';
+import { settle } from './trail';
 
 /** 看上去一样的压片放在一起：胶色、尺寸、外形、盘面图案都相同 */
 const alike = (p: Pressing) => [p.look.style, p.look.colors, p.look.drops, p.size, p.shape, p.holo?.kind, p.looks?.map(l => [l.style, l.colors])].join('|');
@@ -52,6 +53,7 @@ export function AlbumPage({ src, id, pid = '' }: { src: Source; id: string; pid?
   useEffect(() => { if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return; const t = setTimeout(() => void import('./Player').then(m => m.warm()).catch(() => {}), 1200); return () => clearTimeout(t); }, []);
   useEffect(() => { let on = true; if (a?.source === 'picks') void picks().then(loadCovers).then(() => { if (on) setTick(n => n + 1); }); return () => { on = false; }; }, [a]);
   useEffect(() => { let on = true; setBusy(true); setErr(''); getAlbum(src, id, true).then(x => { if (on) { setA(x); setBusy(false); } }, e => { if (on) { setErr(errText(e)); setBusy(false); } }); return () => { on = false; }; }, [src, id, again]);
+  const choose = (p: string) => { setSel(p); settle(`#/album/${src}/${encodeURIComponent(id)}/${encodeURIComponent(p)}`); };
   const rows = useMemo(() => (a?.pressings ?? []).filter(p => !land || p.country === land).sort((x, y) => (x.year || '9999').localeCompare(y.year || '9999')), [a, land, tick]);
   const picked = a?.pressings.find(p => p.id === sel) ?? rows.find(p => p.id === a?.star) ?? rows[0], want = !busy && picked && !picked.sides.length ? picked.id : '';
   // 哪几首有整首的视频，和版本资料存在一起
@@ -87,8 +89,8 @@ export function AlbumPage({ src, id, pid = '' }: { src: Source; id: string; pid?
         {a.source !== 'archive' && <div className="all"><div className="bar"><h2><span role="status">{busy ? L('正在读取版本…', 'Loading pressings…') : a.guess === 'none' || a.guess === 'missed' ? '' : many(rows.length)}</span></h2>{!busy && lands.length > 1 && <select aria-label={L('国家', 'Country')} value={land} onChange={e => { setLand(e.target.value); setFull(false); }}><option value="">{L('国家', 'Country')}</option>{lands.map(v => <option key={v} value={v}>{countryName(v) || L('未知', 'Unknown')}</option>)}</select>}</div>
         {err && <p className="note bad" role="alert">{err}<button className="text" onClick={() => setAgain(n => n + 1)}>{L('再试一次', 'Try again')}</button></p>}
         {!busy && !err && !rows.length && <p className="note">{a.pressings.length ? L('没有符合条件的版本。', 'No pressings match.') : a.source === 'musicbrainz' ? L('MusicBrainz 上还没有登记这张专辑的黑胶版本。', 'MusicBrainz lists no vinyl pressings for this album.') : L('这张专辑没有登记黑胶版本。', 'No vinyl pressings are listed for this album.')}</p>}
-        <ul className="versions" ref={grid}>{a.guess !== 'none' && a.guess !== 'missed' && [...groups].map(([k, l]) => { const p = l.find(x => x.id === picked?.id) ?? l[0], on = same === l, name = called(l, p); return <li key={k} data-id={p.id}><button aria-pressed={on} aria-label={[name, l.length > 1 ? many(l.length) : p.year].filter(Boolean).join(', ')} onClick={() => { setSel(p.id); setFull(false); }} {...peek(p.id)}><DiscIcon pair p={p} a={a} size={72} /><span>{name}</span><small>{l.length > 1 ? many(l.length) : p.year || '—'}</small></button></li>; })}</ul>
-        {same.length > 1 && <ul className="prints" aria-label={L('这种胶色的各个版本', 'Pressings in this color')}>{same.filter((p, i) => full || i < MORE || p.id === picked?.id).map(p => <li key={p.id}><button aria-pressed={picked?.id === p.id} onClick={() => setSel(p.id)} {...peek(p.id)}><b>{p.year || '—'}</b><span>{countryName(p.country)}</span><span>{p.label} <em>{p.catno}</em></span><i>{detail(p).slice(0, 3).join(L('，', ', '))}</i></button></li>)}</ul>}
+        <ul className="versions" ref={grid}>{a.guess !== 'none' && a.guess !== 'missed' && [...groups].map(([k, l]) => { const p = l.find(x => x.id === picked?.id) ?? l[0], on = same === l, name = called(l, p); return <li key={k} data-id={p.id}><button aria-pressed={on} aria-label={[name, l.length > 1 ? many(l.length) : p.year].filter(Boolean).join(', ')} onClick={() => { choose(p.id); setFull(false); }} {...peek(p.id)}><DiscIcon pair p={p} a={a} size={72} /><span>{name}</span><small>{l.length > 1 ? many(l.length) : p.year || '—'}</small></button></li>; })}</ul>
+        {same.length > 1 && <ul className="prints" aria-label={L('这种胶色的各个版本', 'Pressings in this color')}>{same.filter((p, i) => full || i < MORE || p.id === picked?.id).map(p => <li key={p.id}><button aria-pressed={picked?.id === p.id} onClick={() => choose(p.id)} {...peek(p.id)}><b>{p.year || '—'}</b><span>{countryName(p.country)}</span><span>{p.label} <em>{p.catno}</em></span><i>{detail(p).slice(0, 3).join(L('，', ', '))}</i></button></li>)}</ul>}
         {same.length > MORE && !full && <button className="text rest" onClick={() => setFull(true)}>{L(`全部 ${same.length} 个`, `Show all ${same.length}`)}</button>}
         {!busy && src === 'discogs' && <div className="fine"><Token onChange={() => setAgain(n => n + 1)} /></div>}</div>}
       </section></div></main>;

@@ -18,6 +18,7 @@ import { caa } from '../catalog/all';
 import { L, tr, useLang } from '../i18n';
 import { useMedia } from './media';
 import { Cover, errText, IconBtn, Moving, place, rpmText } from './bits';
+import { leave } from './trail';
 
 const VIEWS: View[] = ['auto', 'top', 'needle'];
 const THUMB = import.meta.glob<string>('./tt/*.webp', { eager: true, query: '?url', import: 'default' });
@@ -99,7 +100,7 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
   return <div role="main" className={['player', s?.dark && 'dark', panel && 'open', tubed && 'tubed', s?.staged && 'staged'].filter(Boolean).join(' ')} data-t={T.toFixed(2)} data-zone={s?.spot.zone} {...drop}><div className="gl" ref={host} />
     {!err && <Moving done={!!s?.staged} />}
     {st && ready && <Overlay st={st} p={p!} onShelf={() => setPanel('crate')} />}
-    <header role="group" aria-label={L('唱机页工具', 'Player tools')} className="top"><a className="ic" href={`#/album/${src}/${encodeURIComponent(id)}/${encodeURIComponent(pid)}`} aria-label={L('返回', 'Back')} title={L('返回', 'Back')}><ChevronLeft /></a>
+    <header role="group" aria-label={L('唱机页工具', 'Player tools')} className="top"><a className="ic" href={`#/album/${src}/${encodeURIComponent(id)}/${encodeURIComponent(pid)}`} onClick={e => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); leave(e.currentTarget.hash); }} aria-label={L('返回', 'Back')} title={L('返回', 'Back')}><ChevronLeft /></a>
       <div className="cluster">
         {s?.glow && <IconBtn label={L('开关灯', 'Lights')} on={s.dark} onClick={() => st!.toggleDark()}><Lightbulb /></IconBtn>}
         <IconBtn label={L('换视角', 'Change view')} onClick={() => st?.setView(view === 'free' ? 'auto' : VIEWS[(VIEWS.indexOf(view) + 1) % 3])}><SwitchCamera /></IconBtn>

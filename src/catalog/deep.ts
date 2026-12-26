@@ -1,7 +1,7 @@
 import type { Album } from './types';
 import { own } from '../again';
 import { type Entry, fold, toEntry, type Row } from './all';
-import { binOf, Bytes, inYears, keyOf, loose, split, wordsOf } from './words';
+import { binOf, Bytes, inYears, keyOf, loose, split, tongues, wordsOf } from './words';
 // 目录以外的唱片：名单切成小块放在 find/ 里（tools/pack-find.mjs 生成），搜到哪个词才取哪一块，不用登录。
 interface Meta { rows: number; total: number; per: number; bins: number; ids: number; /** 版本和曲目分成几个文件，没有就是没打包 */ albums?: number }
 /** 一个词出现在哪些张里；part 表示太常见，只存了最热门的一部分 */
@@ -73,6 +73,12 @@ export async function deepVideos(id: string): Promise<(title: string) => { id: s
   const g = await part(id), none = () => undefined; if (!g?.c[19]) return none; const { c, at, sum } = g, by = new Map<string, { id: string; len: number }>(), v = sum(c[16], at), l = sum(c[2], at), t = sum(c[11], l), n = c[11].slice(l, l + +c[2][at]).reduce((s, x) => s + +x, 0);
   for (let i = t; i < t + n; i++) if (c[19][i]) { const k = v + +c[19][i]; by.set(plain(c[13][i]), { id: c[17][k], len: +c[18][k] }); }
   return title => by.get(plain(title));
+}
+/** 一首歌在这张唱片里排第几、共几首：各版本的曲名可能换一种文字写，位置一样 */
+export async function deepSpot(id: string, title: string): Promise<{ i: number; n: number } | undefined> {
+  const g = await part(id); if (!g) return; const { c, at, sum } = g, l = sum(c[2], at), want = plain(title); let t = sum(c[11], l);
+  for (let k = l; k < l + +c[2][at]; k++) { // 没有面号的是小标题，不算一首
+    const all = c[13].slice(t, t += +c[11][k]).filter((_, j, l) => c[12][t - l.length + j]), i = all.findIndex(x => tongues(x).some(y => plain(y) === want)); if (i >= 0) return { i, n: all.length }; }
 }
 export async function deepAlbum(id: string): Promise<Pressed | undefined> {
   const g = await part(id); if (!g) return; const { c, at, sum } = g, v = sum(c[1], at), l = sum(c[2], at); let t = sum(c[11], l);

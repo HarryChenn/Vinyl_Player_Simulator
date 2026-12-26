@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ExternalLink, Heart, MonitorPlay, Play } from 'lucide-react';
 import { getAlbum, getPressing, peekAlbum, type Source } from '../catalog';
 import { loadCovers } from '../catalog/apple';
-import { deepVideos } from '../catalog/deep';
+import { deepSpot, deepVideos } from '../catalog/deep';
 import { picks } from '../catalog/picks';
 import type { Album, Pressing, Holo } from '../catalog/types';
 import { SHAPE } from '../catalog/shape';
@@ -23,8 +23,8 @@ function holoText(p: Pressing, h: Holo) {
   return L(n ? `${n} 面有${zh}，图案是示意，不是原图` : h.kind === 'foil' ? `盘面是${zh}，花纹是示意` : `有${zh}，资料未注明在哪一面；图案是示意，不是原图`, n ? `${en} on side ${n}. The image is a stand-in, not the original artwork.` : h.kind === 'foil' ? `${en} surface. The pattern is a stand-in.` : `${en}; the database does not say which side. The image is a stand-in, not the original artwork.`);
 }
 /** 选中这一版的曲目，一面一列 */
-type Find = Awaited<ReturnType<typeof deepVideos>>;
-const Songs = ({ p, old, find }: { p: Pressing; old?: boolean; find?: Find }) => { const all = p.sides.flatMap(s => s.tracks), n = all.filter(t => find?.(t.title)).length; return <><div className={old ? 'songs old' : 'songs'} aria-busy={old}>{p.sides.filter(s => s.tracks.length).map(s => <ol key={s.name} aria-label={L(`${s.name} 面`, `Side ${s.name}`)}>{s.tracks.map((t, i) => <li key={t.id} className={place.song && t.title.toLowerCase() === place.song.toLowerCase() ? 'mine' : undefined}><i>{s.name}{i + 1}</i><span>{t.title}{t.by && <small>{t.by}</small>}</span><i>{find?.(t.title) && <MonitorPlay role="img" aria-label={L('能放整首', 'Plays in full')} />}<b>{t.assumed ? '' : fmt(t.duration)}</b></i></li>)}</ol>)}</div>
+type Find = Awaited<ReturnType<typeof deepVideos>>; type Spot = Awaited<ReturnType<typeof deepSpot>>;
+const Songs = ({ p, old, find, spot }: { p: Pressing; old?: boolean; find?: Find; spot?: Spot }) => { const all = p.sides.flatMap(s => s.tracks), n = all.filter(t => find?.(t.title)).length, name = place.song.toLowerCase(), mine = name ? all.find(t => t.title.toLowerCase() === name) ?? (spot?.n === all.length ? all[spot.i] : undefined) : undefined; return <><div className={old ? 'songs old' : 'songs'} aria-busy={old}>{p.sides.filter(s => s.tracks.length).map(s => <ol key={s.name} aria-label={L(`${s.name} 面`, `Side ${s.name}`)}>{s.tracks.map((t, i) => <li key={t.id} className={t === mine ? 'mine' : undefined}><i>{s.name}{i + 1}</i><span>{t.title}{t.by && <small>{t.by}</small>}</span><i>{find?.(t.title) && <MonitorPlay role="img" aria-label={L('能放整首', 'Plays in full')} />}<b>{t.assumed ? '' : fmt(t.duration)}</b></i></li>)}</ol>)}</div>
   {n > 0 && <p className="key"><MonitorPlay />{n < all.length ? L('能用 YouTube 放整首，其余放 30 秒试听', 'Plays in full from YouTube; the rest are 30-second previews') : L('每一首都能用 YouTube 放整首', 'Every track plays in full from YouTube')}</p>}</>; };
 /** 换版本时上面的说明和曲目会变长变短，这里让下面的版本格子留在原处：手机上补滚动（Safari 不会自己补），电脑上说明那块只增高不缩回；版本少了页面变短，也不让浏览器往上顶 */
 function useSteady() {
@@ -55,7 +55,7 @@ export function AlbumPage({ src, id, pid = '' }: { src: Source; id: string; pid?
   const rows = useMemo(() => (a?.pressings ?? []).filter(p => !land || p.country === land).sort((x, y) => (x.year || '9999').localeCompare(y.year || '9999')), [a, land, tick]);
   const picked = a?.pressings.find(p => p.id === sel) ?? rows.find(p => p.id === a?.star) ?? rows[0], want = !busy && picked && !picked.sides.length ? picked.id : '';
   // 哪几首有整首的视频，和版本资料存在一起
-  const [find, setFind] = useState<{ id: string; f: Find }>(); useEffect(() => { let on = true; if (src === 'discogs' || src === 'picks') deepVideos(id).then(f => { if (on) setFind({ id, f }); }, () => {}); return () => { on = false; }; }, [src, id]); const vids = find?.id === id ? find.f : undefined;
+  const [find, setFind] = useState<{ id: string; f: Find; spot?: Spot }>(); useEffect(() => { let on = true; if (src === 'discogs' || src === 'picks') Promise.all([deepVideos(id), place.song ? deepSpot(id, place.song) : undefined]).then(([f, spot]) => { if (on) setFind({ id, f, spot }); }, () => {}); return () => { on = false; }; }, [src, id]); const vids = find?.id === id ? find.f : undefined, spot = find?.id === id ? find.spot : undefined;
   const { grid, spec } = useSteady(), songs = useRef<Pressing | undefined>(undefined); if (picked?.sides.length) songs.current = picked; else if (songs.current && !a?.pressings.includes(songs.current)) songs.current = undefined;
   // 停在哪一版，就去读那一版的曲目和详情
   useEffect(() => {
@@ -75,7 +75,7 @@ export function AlbumPage({ src, id, pid = '' }: { src: Source; id: string; pid?
   const peek = (id: string) => ({ onPointerEnter: (e: React.PointerEvent) => { if (e.pointerType === 'mouse') setHover(id); }, onPointerLeave: () => setHover('') });
   return <main><Nav />
     <div className="album"><section className="stand">{href ? <a href={href} tabIndex={-1} aria-hidden="true"><Sleeve seek a={a} p={cur} out={1} size={800} /></a> : <Sleeve seek a={a} size={800} />}
-        {picked && (picked.sides.length ? <Songs p={picked} find={vids} /> : songs.current && !bad ? <Songs old p={songs.current} find={vids} /> : <p className={bad ? 'note bad' : 'note'} role={bad ? 'alert' : undefined}>{bad || L('正在读取曲目…', 'Loading tracks…')}{bad && <button className="text" onClick={() => setAgain(n => n + 1)}>{L('再试一次', 'Try again')}</button>}</p>)}</section>
+        {picked && (picked.sides.length ? <Songs p={picked} find={vids} spot={spot} /> : songs.current && !bad ? <Songs old p={songs.current} find={vids} /> : <p className={bad ? 'note bad' : 'note'} role={bad ? 'alert' : undefined}>{bad || L('正在读取曲目…', 'Loading tracks…')}{bad && <button className="text" onClick={() => setAgain(n => n + 1)}>{L('再试一次', 'Try again')}</button>}</p>)}</section>
       <section className="about"><div className="head-info"><h1 className="title">{a.title}</h1><p className="by">{a.artist}</p><p className="meta">{[a.year, tr(a.genre)].filter(Boolean).join(' · ')}{a.link && <a href={a.link} target="_blank" rel="noreferrer">{a.source === 'archive' ? 'Internet Archive' : a.source === 'musicbrainz' ? 'MusicBrainz' : 'Discogs'}<ExternalLink /></a>}{a.source === 'picks' && <a href={`#/album/discogs/${id}`}>{L('全部版本', 'All pressings')}</a>}</p>
         {picked && <div className="pick"><a className="go" href={href} aria-label={play} title={play}><Play /></a><IconBtn label={kept ? L('取消收藏', 'Remove from collection') : L('收藏', 'Save')} on={kept} onClick={() => { toggleSaved(a, picked); setTick(n => n + 1); }}><Heart /></IconBtn><Follow href={href!} p={picked} a={a} /></div>}
         {cur && <div className="spec" ref={spec}><h2>{lookText(cur.look.text)}</h2>

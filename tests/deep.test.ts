@@ -63,6 +63,7 @@ describe('版本和曲目', () => {
     const { deepVideos } = await serve([...cols, ['2', '1'], ['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc'], ['258', '270', '181'], ['0', '', '1', '0', '', '', '', '1', '', '0']]), one = await deepVideos('38722'), two = await deepVideos('r1');
     expect(one('dreams!')).toEqual({ id: 'aaaaaaaaaaa', len: 258 }); expect(one('The Chain')).toEqual({ id: 'bbbbbbbbbbb', len: 270 }); expect(one('Bonus')).toBeUndefined(); expect(two('Два')).toEqual({ id: 'ccccccccccc', len: 181 }); expect(two('Раз')).toBeUndefined(); expect((await deepVideos('5'))('Dreams')).toBeUndefined();
     const old = await serve(cols); expect((await old.deepVideos('38722'))('Dreams')).toBeUndefined();
+    expect(await old.deepSpot('38722', 'the chain')).toEqual({ i: 1, n: 2 }); expect(await old.deepSpot('38722', 'Two')).toEqual({ i: 3, n: 5 }); expect(await old.deepSpot('r1', 'Dreams')).toBeUndefined();
   });
   it('只写数字的：从 1 重新数起算翻面；两首一面一首；分不清的按时长分，标明是估的', async () => {
     const { fromDump } = await import('../src/catalog/discogs'), v = ['1', '', '', '', '', '1||LP', '0', ''], go = (...at: string[]) => { const p = fromDump(v, at.map(x => [x, 'T' + x, '5:00', ''])); return [p.sides.map(s => s.tracks.length), !!p.assumed?.includes('分面')]; };

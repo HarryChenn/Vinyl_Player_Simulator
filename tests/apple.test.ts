@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Album, Pressing } from '../src/catalog/types';
-import { albumFromApple, loadPreviews, shopsOf, untitled } from '../src/catalog/apple';
+import { albumFromApple, artistCovers, loadPreviews, shopsOf, untitled } from '../src/catalog/apple';
 import { findMusicBrainz } from '../src/catalog/musicbrainz';
 import { blank } from '../src/catalog/guess';
 import { tongues } from '../src/catalog/words';
@@ -54,6 +54,11 @@ describe('试听找对店、认对人', () => {
   });
   it('别的专辑里找同名歌，先要原版，再要现场版', async () => {
     serve((_, q) => q.get('entity') === 'song' ? [song('Master (Live)', 'Live In X', 'Front Two'), song('Master', 'Best Of', 'Front Two')] : []); expect((await loadPreviews(al('Master Single', 'Front Two', pr('US')), pr('US', side('A', 'Master')))).urls).toEqual(['u:Master']);
+  });
+  it('封面先用本人的专辑；和别人合作的同名单曲不当成他那张唱片的封面', async () => {
+    const pic = (title: string, who: string, n: number) => ({ ...row(title, who, n), artworkUrl100: `https://x/${n}/100x100bb.jpg` }), url = (n?: number) => n && `https://x/${n}/600x600bb.jpg`;
+    serve(() => [pic('小鎮舊事(Live) - Single', '丙丁 & 甲乙', 1), pic('山海', '甲乙 & 丙丁', 2), pic('山海 - Single', '甲乙', 3), pic('山海', '甲乙', 4), pic('晚會(Live) - Single', '丙丁 & 甲乙', 5), pic('系列名: 島上的歌 第六集 - 小鎮舊事', '甲乙', 6), pic('獨唱 - Single', '甲乙', 7)]);
+    const l = [al('小鎮舊事', '甲乙'), al('山海', '甲乙'), al('晚會', '甲乙'), al('晚會', '丙丁 & 甲乙'), al('獨唱', '甲乙')]; (await artistCovers('甲乙', ['甲乙'], ['tw']))(l); expect(l.map(a => a.spareUrl)).toEqual([url(6), url(4), undefined, url(5), url(7)]);
   });
   it('没查到曲目的不去问；没有 Apple 店的国家跳过', async () => {
     serve(() => 400); const p = blank({ title: 'X', year: '' }); expect(untitled(p)).toBe(true); expect((await loadPreviews(al('X', 'Y'), p)).urls).toEqual([undefined, undefined]); expect(ask).toEqual([]); expect(await albumFromApple(al('X', 'Y'))).toBeUndefined(); expect(untitled(blank({ title: 'One / Two', year: '' }))).toBe(false);

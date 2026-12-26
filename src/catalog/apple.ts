@@ -76,14 +76,19 @@ export function artistCovers(artist: string, names: string[], stores: string[], 
 }
 /** full：搜索会漏，再按艺人编号把他的专辑列全 */
 async function askCovers(artist: string, names: string[], stores: string[], full: boolean) {
-  const bare = (t: string) => fold(t.replace(/\(.*?\)|\[.*?\]| - (EP|Single)$/g, '').replace(/\bPt\b\.?/i, 'Part')).replace(/ /g, ''), m = new Map<string, string>();
+  const bare = (t: string) => fold(t.replace(/\(.*?\)|\[.*?\]| - (EP|Single)$/g, '').replace(/\bPt\b\.?/i, 'Part')).replace(/ /g, ''), m = new Map<string, { url: string; rank: number }>();
+  // 本人的专辑最可靠，其次本人的单曲，再次和别人一起出的；和别人合作的单曲（3）常是晚会、翻唱，不当成他自己那张唱片的封面
+  const rankOf = (r: Row, who: string) => (names.includes(fold(r.artistName)) || r.artistName === who ? 0 : 2) + (/ - Single$/i.test(r.collectionName) ? 1 : 0), alone = (a: Album) => tongues(a.artist).some(t => fold(t) === fold(artist));
+  const put = (k: string, r: Row, rank: number) => { if (r.artworkUrl100 && rank < (m.get(k)?.rank ?? 9)) m.set(k, { url: r.artworkUrl100.replace(/\d+x\d+bb/, '600x600bb'), rank }); };
   // 搜出来的有别人的致敬专辑和翻唱，只收这位艺人自己的；本国的店里收获少，才再问下一家；一张都没有的，去日本区看看是不是罗马字写的日本艺人
-  const from = performance.now(); for (const s of new Set([...stores, 'jp'])) if (m.size < (stores.includes(s) ? 10 : 1) && limited < from) { const l = await get(`search?term=${encodeURIComponent(artist)}&entity=album&attribute=artistTerm&limit=200&country=${s}`).catch(() => []), who = LOCAL.includes(s) && !native(artist) ? homeName(l) : '', id = full && l.find(r => names.includes(fold(r.artistName)) || !!who && r.artistName === who)?.artistId, all = id ? [...l, ...await discography(id, s).catch(() => [])] : l; for (const r of all) { const k = bare(r.collectionName), by = ` ${fold(r.artistName)} `; if (r.artworkUrl100 && !m.has(k) && (names.some(n => by.includes(` ${n} `)) || who && r.artistName.includes(who))) m.set(k, r.artworkUrl100.replace(/\d+x\d+bb/, '600x600bb')); } }
+  const from = performance.now(); for (const s of new Set([...stores, 'jp'])) if (m.size < (stores.includes(s) ? 10 : 1) && limited < from) { const l = await get(`search?term=${encodeURIComponent(artist)}&entity=album&attribute=artistTerm&limit=200&country=${s}`).catch(() => []), who = LOCAL.includes(s) && !native(artist) ? homeName(l) : '', id = full && l.find(r => names.includes(fold(r.artistName)) || !!who && r.artistName === who)?.artistId, all = id ? [...l, ...await discography(id, s).catch(() => [])] : l; for (const r of all) { const k = bare(r.collectionName), by = ` ${fold(r.artistName)} `, rank = rankOf(r, who); if (names.some(n => by.includes(` ${n} `)) || who && r.artistName.includes(who)) put(k, r, rank); if (rank === 0) for (const x of pieces(r.collectionName, names)) put(bare(x), r, 2); } }
   // 双 A 面单曲两首歌都写在名字里，先按全名对，再按第一首对；名字后面挂着“某某版”的，去掉再对一次
-  return { size: m.size, fill: (l: Album[]) => { for (const a of l) a.spareUrl ??= [...tongues(a.title), a.title.split(' / ')[0], a.title.replace(/ [-–] [^-–]*(edition|version|ver\.|remaster|mix|anniversary)\S*$/i, '')].map(t => m.get(bare(t))).find(Boolean); } };
+  return { size: m.size, fill: (l: Album[]) => { for (const a of l) a.spareUrl ??= [...tongues(a.title), a.title.split(' / ')[0], a.title.replace(/ [-–] [^-–]*(edition|version|ver\.|remaster|mix|anniversary)\S*$/i, '')].map(t => m.get(bare(t))).find(x => x && (x.rank < 3 || !alone(a)))?.url; } };
 }
 /** 古典曲名各国写法不同：Symphonie Nr. 3 = Symphony No. 3 */
 const word = (w: string) => /^(sym?ph|sinf)oni/.test(w) ? 'symphony' : /^(nr|nos|n)$/.test(w) ? 'no' : /^(kon[zc]ert|concerto)/.test(w) ? 'concerto' : /^sonat/.test(w) ? 'sonata' : w;
+/** 华语老唱片在店里常带系列名：復黑王: 島國之情歌 第六集 - 小城故事。拆开来一段段对，艺人名那段不算 */
+const pieces = (t: string, who: string[]) => { const l = t.split(/\s*[:：]\s*|\s*-\s+/); return l.length > 1 ? l.filter(x => native(x) && x.length > 2 && !who.includes(fold(x))) : []; };
 /** 版本用词，不算名字的一部分 */
 const EDITION = /^(the|a|an|deluxe|expanded|special|limited|edition|version|remaster(ed)?|live|mono|stereo|anniversary|original|bonus|tracks?|album|ep|lp|\d+(st|nd|rd|th)?)$/;
 /** 这些地方的店，艺人名常写本国文字，唱片资料上写的却是罗马字 */
@@ -114,7 +119,11 @@ async function findAlbum(a: Album, p?: Pick<Pressing, 'country'>, patience = 0):
   // 名字里多出来的只是艺人名或“豪华版”这类词，也算
   const own = new Set(as.flatMap(x => x.split(' '))), near = (r: Row) => { const l = plain(r.collectionName).split(' ').map(word); return ts.some(t => { const w = t.split(' ').map(word); return w.join('').length > 3 && w.every(x => l.includes(x)) && l.every(x => w.includes(x) || own.has(x) || EDITION.test(x)); }); };
   const count = p && 'sides' in p ? (p as Pressing).sides.reduce((k, x) => k + x.tracks.length, 0) : 0, best = (l: Row[]) => count ? [...l].sort((x, y) => Math.abs((x.trackCount ?? 99) - count) - Math.abs((y.trackCount ?? 99) - count))[0] : l[0];
-  const pick = (l: Row[], who = '') => { const his = l.filter(r => mine(r) || !!who && r.artistName.includes(who)); return best(his.filter(r => named(r, who))) ?? best(his.filter(near)); };
+  const pick = (l: Row[], who = '') => { 
+    // 和别人合作的单曲（晚会、翻唱）不是这张；整张的唱片先不看单曲
+    const lone = (r: Row) => / - Single$/i.test(r.collectionName), his = l.filter(r => (mine(r) || !!who && r.artistName.includes(who)) && !(lone(r) && r.artistName !== who && !as.some(y => y.includes(fold(r.artistName))))), main = count > 3 ? his.filter(r => !lone(r)) : his;
+    return best(main.filter(r => named(r, who))) ?? best(main.filter(near)) ?? best(main.filter(r => pieces(r.collectionName, as).some(x => ts.includes(fold(x))))) ?? best(his.filter(r => named(r, who)));
+  };
   let home: { who: string; store: string } | undefined;
   for (const [i, store] of shopsOf(a, p).entries()) {
     const ask = (term: string, by = '') => get(`search?term=${encodeURIComponent(term)}&entity=album${by}&limit=${by ? 200 : 25}&country=${store}`, patience), local = LOCAL.includes(store); let row: Row | undefined;

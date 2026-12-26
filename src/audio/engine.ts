@@ -147,7 +147,7 @@ export class DeckAudio {
   /** 小窗跟着唱针走；它没跟上时唱针等它，它走在前面就把唱针挪过去 */
   private watch(deck: Deck) {
     deck.hold = false; if (!this.tube) return; this.tube.loud(this.volume);
-    if (this.lead && deck.motor && !deck.hand && !deck.held && (deck.job || !deck.cueUp) && !(deck.down && deck.playing)) return; this.lead = false;
+    if (this.lead && deck.motor && !deck.hand && !deck.held && (deck.job || !deck.cueUp && !(deck.down && deck.playing))) return; this.lead = false;
     const s = deck.spot, l = this.side?.tracks, t = l?.[s.track], on = deck.down && deck.playing && this.viaTube(t), r = this.tube.follow(on ? t!.video : undefined, s.time);
     // 窗口总是停在唱针底下、或者正要落到的那一首
     if (!on && !deck.held && l) { let i = this.ahead(deck); if (deck.atRest && !deck.job && !this.takes(l[i])) i = l.findIndex(x => this.takes(x)); const n = l[i]; if (this.takes(n)) this.tube.prepare(n.video.id, this.viaTube(n) ? undefined : this.resume(i)); }

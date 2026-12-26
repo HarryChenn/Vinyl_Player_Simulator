@@ -67,7 +67,7 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
   const asking = ready && !full && !panel && !!s?.offer && (s.down || s.offer.over);
   const box = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (!st) return; const el = box.current, f = () => { const r = panel || innerWidth < 900 || innerHeight < 560 ? el?.getBoundingClientRect() : undefined, sheet = !!r && r.width > innerWidth * 0.9, low = tubed && innerWidth >= 800 && innerHeight > 560 ? 210 : 0; st.inset(r && !sheet ? innerWidth - r.left : 0, r && sheet ? innerHeight - r.top : low); }, o = new ResizeObserver(f); o.observe(el ?? host.current!); f(); return () => o.disconnect();
+    if (!st) return; const el = box.current, f = () => { const r = panel || innerWidth < 900 || innerHeight < 560 ? el?.getBoundingClientRect() : undefined, sheet = !!r && r.width > innerWidth * 0.9, low = tubed && innerWidth >= 800 && innerHeight > 560 ? 210 : 0; st.inset(r && !sheet ? innerWidth - r.left : 0, r && sheet ? innerHeight - r.top : low); }, o = new ResizeObserver(f); o.observe(host.current!); if (el) o.observe(el); f(); return () => o.disconnect();
   }, [st, panel, p, ready, tubed, asking]);
   const apply = (x: Stage, pr: Pressing, r: { urls: (string | undefined)[]; other?: boolean[]; link?: string }) => { let k = 0, n = 0; pr.sides.forEach((sd, i) => sd.tracks.forEach((t, j) => { const o = r.other?.[k], u = r.urls[k++]; if (u && !t.audioUrl) { x.setTrackAudio(i, j, u, true); t.other = o; n++; } })); if (r.link) setStore(r.link); return n; };
   const flash = (m: string) => { setMsg(m); setTimeout(() => setMsg(''), 4000); };

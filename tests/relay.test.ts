@@ -28,6 +28,11 @@ describe('试听接整首', () => {
   it('能接整首的歌，槽里按整首的长度走；改成只听试听，就按 30 秒试听或原来的长度走', () => {
     const { s, a, d } = make(); expect(d.groove!.bands.map(b => b.play).slice(0, 2)).toEqual([204, 200]); a.offer = false; a.relay(); expect(s.tracks[0].audioDuration).toBe(200);
   });
+  it('在小窗里按了播放：唱臂刚要抬、还没离开盘面的那一帧（高刷新率屏幕），不把视频拉回唱针那里', () => {
+    const { s, a, d } = make(), asked: (number | undefined)[] = []; d.armR = radiusFor(d.groove!, 0, 1); d.lift = 0; d.cueUp = false; d.motor = true; d.rpm = 100 / 3; expect(d.down && d.playing).toBe(true);
+    a.tube = { loud() {}, prepare() {}, settle() {}, length: 0, follow: (c: unknown, at: number) => { asked.push(c ? at : undefined); return undefined; } } as unknown as Tube; a.full = a.lead = true; d.moveTo(radiusFor(d.groove!, 0, 30), true);
+    for (let i = 0; i < 1200 && (d.job || !d.down); i++) { d.step(1 / 240); a.tick(d); } expect(s.tracks[0].video).toBeTruthy(); expect(asked.filter(x => x !== undefined && x < 29)).toEqual([]); for (let i = 0; i < 5; i++) { d.step(1 / 240); a.tick(d); } expect(asked.at(-1)).toBeGreaterThan(29);
+  });
   it('小窗跟的是唱针底下那首；唱臂在路上时，跟正要落到的那首', () => {
     const { a, d } = make(), g = d.groove!; expect(a.ahead(d)).toBe(0); d.armR = radiusFor(g, 2, 50); expect(a.ahead(d)).toBe(2); d.moveTo(radiusFor(g, 4, 0) + 0.005, true); expect(a.ahead(d)).toBe(4); d.job = null; d.armR = g.end - 0.01; expect(a.ahead(d)).toBe(-1);
   });

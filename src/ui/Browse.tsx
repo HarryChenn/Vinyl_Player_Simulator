@@ -9,6 +9,7 @@ import { matchOld, OLD_KINDS, oldRecords } from '../catalog/old';
 import { picks } from '../catalog/picks';
 import type { Album } from '../catalog/types';
 import { inYears, split, tongues } from '../catalog/words';
+import { useTitle } from './media';
 import { getLang, L, tr, useLang } from '../i18n';
 import { Shuffle } from 'lucide-react';
 import { Cover, errText, IconBtn, Nav, place, Sleeve, Token } from './bits';
@@ -30,7 +31,7 @@ export function Browse({ who = '' }: { who?: string }) {
   Object.assign(memo, { tab, q, dec, n, pk, more, deep, tunes, fix, old, kind });
   useEffect(() => { const meta = deepMeta(); void loadAll(meta); let on = true; void meta.then(m => { if (on && m) setTotal(m.total); }, () => {}); void picks().then(l => { if (on) setPk(l); void loadCovers(l).then(() => { if (on) setPk([...l]); }); }); return () => { on = false; }; }, []);
   useLayoutEffect(() => { if (place.y && !who) scrollTo(0, place.y); }, []); const leave = () => { if (!who) place.y = scrollY; place.song = ''; };
-  const text = q.trim(), by = !!who && text === who, aged = !text && tab === 'old';
+  useTitle(who && tongues(who)[0]); const text = q.trim(), by = !!who && text === who, aged = !text && tab === 'old';
   // 老唱片的名单点开这一类、或开始搜索时才取
   const fetchOld = () => { setLost(false); oldRecords().then(setOld, () => setLost(true)); };
   useEffect(() => { if ((aged || text.length > 1) && !old.length) fetchOld(); }, [aged, text]);

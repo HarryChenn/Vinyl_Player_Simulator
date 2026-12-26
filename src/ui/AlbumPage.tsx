@@ -9,16 +9,17 @@ import type { Album, Pressing, Holo } from '../catalog/types';
 import { SHAPE } from '../catalog/shape';
 import { countryName } from '../catalog/country';
 import { detail, lookText } from '../catalog/terms';
-import { credits } from '../catalog/words';
+import { credits, nobody } from '../catalog/words';
 import { isSaved, toggleSaved } from '../catalog/shelf';
 import { getLang, L, tr, useLang } from '../i18n';
 import { fmt } from '../audio/groove';
 import { DiscIcon, errText, IconBtn, Nav, packName, place, rpmText, Sleeve, Token, useOnline } from './bits';
 import { settle } from './trail';
+import { useTitle } from './media';
 import { prime } from '../audio/prime';
 
 /** 署名里的每个名字都能点，去看这个人的其他唱片；合辑和佚名没有这样的一页 */
-const Credit = ({ a }: { a: Album }) => <>{credits(a.artist).map((x, i) => i % 2 || !x.trim() || /^(various( artists)?|群星|unknown( artist)?|no artist|anonymous|佚名)$/i.test(x.trim()) ? x : <a key={i} href={`#/by/${encodeURIComponent(x.trim())}`}>{x}</a>)}</>;
+const Credit = ({ a }: { a: Album }) => <>{credits(a.artist).map((x, i) => i % 2 || nobody(x) ? x : <a key={i} href={`#/by/${encodeURIComponent(x.trim())}`}>{x}</a>)}</>;
 /** 看上去一样的压片放在一起：胶色、尺寸、外形、盘面图案都相同 */
 const alike = (p: Pressing) => [p.look.style, p.look.colors, p.look.drops, p.size, p.shape, p.holo?.kind, p.looks?.map(l => [l.style, l.colors])].join('|');
 const many = (n: number) => L(`${n} 个版本`, `${n} ${n === 1 ? 'pressing' : 'pressings'}`), MORE = 12;
@@ -74,6 +75,7 @@ export function AlbumPage({ src, id, pid = '' }: { src: Source; id: string; pid?
     }, e => { if (on) setBad(errText(e)); });
     t = window.setTimeout(ask, 250); return () => { on = false; clearTimeout(t); };
   }, [a, want, again]);
+  useTitle(a && `${a.title} · ${a.artist}`);
   if (!a) return <main><Nav /><p className={err ? 'note bad' : 'note'} role={err ? 'alert' : 'status'}>{err || L('正在读取专辑…', 'Loading the album…')}{err && <button className="text" onClick={() => setAgain(n => n + 1)}>{L('再试一次', 'Try again')}</button>}</p>{err.includes('Discogs') && <div className="fine"><Token onChange={() => setAgain(n => n + 1)} /></div>}</main>;
   const lands = a.pressings.length > 8 ? [...new Set(a.pressings.map(p => p.country))].sort() : [], groups = new Map<string, Pressing[]>(); for (const p of rows) groups.set(alike(p), [...groups.get(alike(p)) ?? [], p]);
   // 两种样子叫法一样时，带上方括号里的商品名区分

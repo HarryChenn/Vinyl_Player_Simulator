@@ -15,6 +15,7 @@ import { Stage, type Cue, type StageState, type View } from '../scene/stage';
 import { carried, carry, fetchModels } from '../scene/models';
 import { deckName, savedTurntable, TURNTABLES } from '../scene/turntables';
 import { caa } from '../catalog/all';
+import { credits, nobody, tongues } from '../catalog/words';
 import { L, tr, useLang } from '../i18n';
 import { useMedia } from './media';
 import { Cover, errText, IconBtn, Moving, place, rpmText, useOnline } from './bits';
@@ -115,7 +116,7 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
     {err && <div className="sheet" role="alert"><p>{err}</p>{st && <button onClick={() => setAgain(n => n + 1)}><RotateCw />{L('再试一次', 'Try again')}</button>}</div>}
     {panel === 'crate' && <aside ref={box} className="panel" aria-label={L('换唱片', 'Records')}>
       <div className="head"><h2>{L('换一张', 'Pick another')}</h2><IconBtn label={L('关闭', 'Close')} onClick={() => setPanel('')}><X /></IconBtn></div>
-      <Crate now={`${src}/${id}`} go={() => setPanel('')} />
+      <Crate now={`${src}/${id}`} by={a?.artist} go={() => setPanel('')} />
     </aside>}
     {panel && panel !== 'crate' && p && s && <aside ref={box} className={panel === 'tracks' ? 'panel list' : 'panel'} aria-label={panel === 'table' ? L('换唱机', 'Turntables') : L('曲目', 'Tracks')}>
       <div className="head"><h2>{panel === 'table' ? L('唱机', 'Turntable') : L('曲目', 'Tracks')}</h2><IconBtn label={L('关闭', 'Close')} onClick={() => setPanel('')}><X /></IconBtn></div>
@@ -162,13 +163,14 @@ function Songs({ p, s, play }: { p: Pressing; s: StageState; play: (side: number
 }
 
 /** 柜子里的唱片：收藏的、最近放过的，再加上精选 */
-function Crate({ now, go }: { now: string; go: () => void }) {
+function Crate({ now, by = '', go }: { now: string; by?: string; go: () => void }) {
   const [pk, setPk] = useState<Album[]>([]); useEffect(() => { let on = true; void picks().then(l => { if (on) setPk(l); void loadCovers(l).then(() => { if (on) setPk([...l]); }); }); return () => { on = false; }; }, []);
   const seen = new Set([now]), once = (k: string) => !seen.has(k) && !!seen.add(k);
   const mine = [...readShelf('saved'), ...readShelf('recent')].filter(x => once(`${x.src}/${x.id}`)).slice(0, 30).map(x => ({ a: { ...x, source: x.src, year: '', genre: '', pressings: [] } as Album, pid: x.pid, url: x.pressing.coverUrl }));
   const rest = pk.filter(a => once(`picks/${a.id}`)).map(a => ({ a, pid: a.star ?? a.pressings[0].id, url: undefined }));
-  return <><ul className="crates">{[...mine, ...rest].map(({ a, pid, url }) => <li key={a.source + a.id}><a href={`#/play/${a.source}/${encodeURIComponent(a.id)}/${encodeURIComponent(pid)}`} onClick={go}><Cover a={a} size={240} url={url} /><strong>{a.title}</strong><span>{a.artist}</span></a></li>)}</ul>
-    <a className="store" href="#/">{L('去全部唱片里找', 'Browse all records')}</a></>;
+  const who = credits(by).filter((x, i) => i % 2 === 0 && !nobody(x)).slice(0, 2);
+  return <><p className="more">{who.map(x => <a key={x} href={`#/by/${encodeURIComponent(x.trim())}`}>{L(`${tongues(x)[0]} 的其他唱片`, `More by ${tongues(x)[0]}`)}</a>)}<a href="#/">{L('全部唱片', 'All records')}</a></p>
+    <ul className="crates">{[...mine, ...rest].map(({ a, pid, url }) => <li key={a.source + a.id}><a href={`#/play/${a.source}/${encodeURIComponent(a.id)}/${encodeURIComponent(pid)}`} onClick={go}><Cover a={a} size={240} url={url} /><strong>{a.title}</strong><span>{a.artist}</span></a></li>)}</ul></>;
 }
 
 const KEY = 'vinyl-learned', learned = new Set<Cue>((() => { try { return JSON.parse(localStorage.getItem(KEY) ?? '[]') as Cue[]; } catch { return []; } })());

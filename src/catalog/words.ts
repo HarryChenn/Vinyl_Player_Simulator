@@ -36,6 +36,8 @@ export const inYears = (years: Span[], key: string, year: string) => years.every
 const JOINT = /(\s+(?:\/|featuring|feat\.?|ft\.?|with|vs\.?|presents|meets)\s+)/i, PAIR = /(\s*,\s+|\s+(?:&|\+|and)\s+(?!(?:the|his|her|their|friends|orchestra|band)\b))/i, full = (x: string) => /\S\s+\S|[^\x00-\u024f]/.test(x.trim().replace(/^the\s+/i, ''));
 /** 署名里肯定分得开的几方。“&”和逗号可能就在乐队名里，不拆；等号两边是同一个人的两种写法，也不拆 */
 export const parties = (s: string): string[] => s.split(JOINT).filter((_, i) => i % 2 === 0);
+/** 合辑、佚名，不是一个人 */
+export const nobody = (s: string) => !s.trim() || /^(various( artists)?|群星|unknown( artist)?|no artist|anonymous|佚名)$/i.test(s.trim());
 /** 署名拆成一个个名字和中间的连接词（单数位），显示用。“&”和逗号两边都是完整姓名的才当成几个人：Earth, Wind & Fire 是一个乐队 */
 export const credits = (s: string): string[] => s.split(JOINT).flatMap((x, i) => { const l = i % 2 ? [x] : x.split(PAIR); return l.every((y, k) => k % 2 || full(y)) ? l : [x]; });
 /** “原名 = 译名”拆成两个写法。等号只要有一边空着就算，“4x4=12”“= (Equals)”不拆 */

@@ -270,8 +270,9 @@ export class Stage {
   private carryOn(dt: number) { this.contT = this.cont && this.deck.ended && !this.auto && !this.deck.held ? this.contT + dt : 0; if (this.contT < 3.5) return; this.contT = 0; const n = this.onward; if (n < 0) this.stop(); else void this.playAt(n); }
   /** 倒放时间轴：唱臂归位、停转、回到封套 */
   async putAway() {
-    this.cont = false; const { until } = this.script(); if (!await this.still(until)) return;
-    for (const t of [2, 1, 0]) if (this.T > t) { this.goto(t); if (!await until(() => this.T <= t)) return; await wait(250); if (!await until(() => true)) return; } this.auto = false;
+    // 整张都放完了才收的：放回去以后打开柜子，挑下一张
+    const done = this.deck.ended && this.onward < 0; this.cont = false; const { until } = this.script(); if (!await this.still(until)) return;
+    for (const t of [2, 1, 0]) if (this.T > t) { this.goto(t); if (!await until(() => this.T <= t)) return; await wait(250); if (!await until(() => true)) return; } this.auto = false; if (done) this.onShelf?.();
   }
 
   /** 换唱片：1 是拿在手里，0 是已经放回柜子里（画面下方）。换的时候旧的先收好，往身前让过桌沿再放下去，新的再拿上来 */

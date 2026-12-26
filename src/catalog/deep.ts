@@ -1,6 +1,6 @@
 import type { Album } from './types';
 import { own } from '../again';
-import { type Entry, fold, toEntry, type Row } from './all';
+import { type Entry, fold, peekRow, toEntry, type Row } from './all';
 import { binOf, Bytes, inYears, keyOf, loose, split, tongues, wordsOf } from './words';
 // 目录以外的唱片：名单切成小块放在 find/ 里（tools/pack-find.mjs 生成），搜到哪个词才取哪一块，不用登录。
 interface Meta { rows: number; total: number; per: number; bins: number; ids: number; /** 版本和曲目分成几个文件，没有就是没打包 */ albums?: number }
@@ -32,10 +32,11 @@ export async function findDeep(q: string, max = 160, put?: (l: Entry[]) => void)
   const full = lists.filter(l => !l.part), use = [...full.length ? full : lists].sort((a, b) => a.at.size - b.at.size), found: [number, number][] = [];
   for (const i of use[0].at.keys()) if (use.every(l => l.at.has(i))) { let pop = 0, who = 0, exact = 0; for (const l of lists) { const v = l.at.get(i); if (v === undefined) continue; pop = Math.max(pop, v >> 2); who += v >> 1 & 1; exact += v & 1; } found.push([i, pop + who / lists.length * 5 + exact / lists.length * 4]); }
   found.sort((a, b) => b[1] - a[1] || a[0] - b[0]); const out: Entry[] = [], asked = new Set<number>();
-  for (let k = 0; k < found.length && out.length < max && asked.size < 36; k += 24) {
-    const some = found.slice(k, k + 24); some.forEach(([i]) => asked.add(Math.floor(i / m.per)));
+  // 头一批小一点，先有东西看；取多少还是每 24 张看一次
+  for (let k = 0, end = 12; k < found.length && (k === 12 || out.length < max && asked.size < 36); k = end, end = k === 12 ? 24 : k + 24) {
+    const some = found.slice(k, end); some.forEach(([i]) => asked.add(Math.floor(i / m.per)));
     for (const [k, e] of (await Promise.all(some.map(([i]) => row(m, i)))).entries()) { if (!e) continue; const doubt = words.filter((_, w) => !lists[w].at.has(some[k][0])); if (years.length && !inYears(years, e.key ||= fold(`${e.a.artist} ${e.a.title}`), e.a.year)) continue; if (doubt.length) { const have = wordsOf(e.key ||= fold(`${e.a.artist} ${e.a.title}`)); if (!doubt.every(w => have.some(h => h === w || loose(w) && h.startsWith(w)))) continue; } out.push(e); }
-    if (out.length && k + 24 < found.length) put?.(out.slice(0, max));
+    if (out.length && end < found.length) put?.(out.slice(0, max));
   }
   return out.slice(0, max);
 }
@@ -51,13 +52,15 @@ export async function findSongs(q: string, max = 6): Promise<Song[]> {
   // 每个词都落在艺人名里的，搜的是艺人，不是歌
   for (const i of use[0].at.keys()) if (use.every(l => l.at.has(i)) && !lists.every(l => (l.at.get(i) ?? 0) >> 1 & 1)) { let pop = 0, exact = 0; for (const l of lists) { const v = l.at.get(i); if (v === undefined) continue; pop = Math.max(pop, v >> 2); exact += v & 1; } if (pop > star) found.push([i, pop + exact / lists.length * 6]); }
   found.sort((a, b) => b[1] - a[1] || a[0] - b[0]); const near = (w: string, l: string[]) => l.some(h => h === w || loose(w) && h.startsWith(w)), out: { e: Entry; s: number; whole: boolean }[] = [];
-  for (const [k, e] of (await Promise.all(found.slice(0, 40).map(([i]) => row(m, i, dir)))).entries()) {
-    if (!e) continue; const t = wordsOf(fold(e.a.title)), who = wordsOf(fold(e.a.artist)), inside = words.filter(w => near(w, t)).length;
+  // 分批取，一批一个来回：先取最热门的几首，够数了、后面的就算全对上也排不进来，就不取了
+  const top = () => out.filter(x => x.whole).sort((a, b) => b.s - a.s)[max - 1]?.s ?? -1;
+  for (let from = 0, to = 12; from < Math.min(40, found.length) && top() < found[from][1] + 21; from = to, to = 40) for (const [n, e] of (await Promise.all(found.slice(from, to).map(([i]) => row(m, i, dir)))).entries()) {
+    const k = from + n; if (!e) continue; const t = wordsOf(fold(e.a.title)), who = wordsOf(fold(e.a.artist)), inside = words.filter(w => near(w, t)).length;
     // 不在曲名里的词，得是这位艺人的名字，或他的另一种写法（只记在名单里）
-    if (!inside || inside < t.length * 0.4 || words.some((w, n) => !near(w, t) && !near(w, who) && !((lists[n].at.get(found[k][0]) ?? 0) >> 1 & 1)) || words.every(w => near(w, who))) continue; out.push({ e, whole: inside === words.length, s: found[k][1] + inside / t.length * 9 + inside / words.length * 12 });
+    if (!inside || inside < t.length * 0.4 || words.some((w, j) => !near(w, t) && !near(w, who) && !((lists[j].at.get(found[k][0]) ?? 0) >> 1 & 1)) || words.every(w => near(w, who))) continue; out.push({ e, whole: inside === words.length, s: found[k][1] + inside / t.length * 9 + inside / words.length * 12 });
   }
   // 有歌名整个对上的，就不要拿艺人名凑数的
-  const got = out.filter(x => x.whole || !out.some(y => y.whole)).sort((a, b) => b.s - a.s).slice(0, max); return (await Promise.all(got.map(async ({ e }) => { const a = await deepRow(e.a.id); return a && { title: e.a.title, artist: e.a.artist, a }; }))).filter(x => !!x);
+  const got = out.filter(x => x.whole || !out.some(y => y.whole)).sort((a, b) => b.s - a.s).slice(0, max); return (await Promise.all(got.map(async ({ e }) => { const a = peekRow(e.a.id) ?? await deepRow(e.a.id); return a && { title: e.a.title, artist: e.a.artist, a }; }))).filter(x => !!x);
 }
 /** 按编号取一张 */
 export async function deepRow(id: string): Promise<Album | undefined> {

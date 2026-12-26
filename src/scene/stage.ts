@@ -226,10 +226,10 @@ export class Stage {
     this.pickDisc(disc); await wait(300); return until(() => true);
   }
   /** 放第几面的第几首：该翻面就翻，该换碟就换，最后落针 */
-  async playAt(side: number, track = 0) {
+  async playAt(side: number, track = 0, quick = false) {
     if (!this.record || !this.pressing) return; this.unlock(); this.cont = true; const here = side === this.side;
     if (here && this.T >= 3 && this.Tgoal === 3 && this.deck.groove && !this.deck.atRest) { this.stopAuto(); this.cueTrack(track); return; }
-    const { ok, until } = this.script(), disc = side >> 1, was = this.view; this.brisk = this.shown; const name = this.pressing!.sides[side]?.name ?? '';
+    const { ok, until } = this.script(), disc = side >> 1, was = this.view; this.brisk = this.shown || quick; const name = this.pressing!.sides[side]?.name ?? '';
     if (this.T > 2.5 && !here) { this.setView('auto'); this.say(disc === this.discIndex ? L(`翻到 ${name} 面`, `Flipping to side ${name}`) : L(`换到 ${name} 面那张`, `Changing to the disc with side ${name}`)); }
     if (disc !== this.discIndex && !await this.exchange(disc, until)) return;
     for (const t of [1, 2, 3]) {

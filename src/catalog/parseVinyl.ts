@@ -106,6 +106,9 @@ export function parseInch(s: string): string | undefined {
   const m = /(?<![\d.])(\d{1,2} ?½?)\s*(?:"|″)/.exec(s.replace(/\d+\s*[x×]\s*(?=\d)/g, '')), v = m?.[1].replace(' ', ''); return v && !['7', '10', '12'].includes(v) && parseFloat(v) >= 5 && parseFloat(v) <= 12 ? v : undefined;
 }
 
+/** 78 转一类的老唱片，资料写明不是 78 的转速 */
+export const parseSpin = (s: string) => { const n = Number(/\b([6-9]\d)\s?RPM/i.exec(s)?.[1]); return n && n !== 78 ? n : undefined; };
+
 export function parseRpm(s: string, size: DiscSize): Rpm {
   if (/\b78\b/.test(s)) return 78;
   if (/\b45\b/.test(s)) return 45;

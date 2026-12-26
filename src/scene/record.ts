@@ -10,7 +10,7 @@ import { cropLabel } from './photo';
 
 export const HALF = 0.011;
 /** 半个胶厚：越重越厚 */
-export const thickOf = (p: Pressing) => HALF * (0.75 + Math.min(200, p.weight || 140) / 560);
+export const thickOf = (p: Pressing) => p.thick ? p.thick / 200 : HALF * (0.75 + Math.min(200, p.weight || 140) / 560);
 const HOLE_45 = 0.191;
 
 function polarRing(r0: number, r1: number, y0: number, y1: number, R: number, seg = SEG): THREE.BufferGeometry {

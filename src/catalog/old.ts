@@ -1,6 +1,7 @@
 import { again, own } from '../again';
 import { fold } from './all';
 import { fromFormat } from './discogs';
+import { parseVinylLook } from './parseVinyl';
 import type { Album, Pressing, Side, Track } from './types';
 /** 整首能听的老唱片：1925 年中以前出版的 78 转，录音在美国已进入公有领域。名单由 tools/fetch-old.mjs 生成，只有名字和编号；录音和标芯照片打开时向 Internet Archive 现取。 */
 type Row = [num: number, slugA: string, slugB: string, a: string, b: string, whoA: string, whoB: string, label: string, catno: string, year: number, size: 7 | 10 | 12, kind: number];
@@ -8,9 +9,11 @@ type Row = [num: number, slugA: string, slugB: string, a: string, b: string, who
 export const OLD_KINDS = ['蓝调', '爵士', '歌剧', '古典', '舞曲', '夏威夷音乐', '铜管与军乐', '民谣与世界音乐', '宗教音乐', '喜剧'], SITE = 'https://archive.org';
 const itemOf = (r: Row, k: 0 | 1) => `78_${r[1 + k]}_gbia${String(r[0]).padStart(7, '0')}${'ab'[k]}`;
 const rows = new Map<string, Row>();
+/** Edison 的钻石唱片：木粉压的芯，外面一层酚醛树脂，不是虫胶；约四分之一英寸厚，规定 80 转，10 寸的约 10 盎司 */
+const DIAMOND: Partial<Pressing> = { spin: 80, thick: 6.35, weight: 280, look: { ...parseVinylLook('Black'), text: 'Diamond Disc' } };
 export function toOld(r: Row): Album {
   const [num, , , a, b, whoA, whoB, label, catno, year, size, kind] = r, id = String(num); rows.set(id, r);
-  const p: Pressing = { ...fromFormat({ id: '78', year: String(year), country: '', label, catno: catno.replace(/[ -]*\(?[ABLRab]\)?$/, '') }, `${size}", 78 RPM, Shellac`), assumed: ['克重'] };
+  const p: Pressing = { ...fromFormat({ id: '78', year: String(year), country: '', label, catno: catno.replace(/[ -]*\(?[ABLRab]\)?$/, '') }, `${size}", 78 RPM, Shellac`), assumed: ['克重'], ...(label === 'Edison' ? DIAMOND : {}) };
   return { id, source: 'archive', title: a === b ? a : `${a} / ${b}`, artist: whoB && whoB !== whoA ? `${whoA} / ${whoB}` : whoA, year: String(year), genre: OLD_KINDS[kind] ?? '', plain: true, coverUrl: `${SITE}/services/img/${itemOf(r, 0)}`, link: `${SITE}/details/${itemOf(r, 0)}`, pressings: [p] };
 }
 let all: Promise<Album[]> | undefined;

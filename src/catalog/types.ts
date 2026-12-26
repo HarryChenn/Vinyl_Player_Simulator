@@ -70,8 +70,13 @@ export interface Pressing {
   inch?: string;
   shape?: Shape;
   holo?: Holo;
+  /** 唱机上用哪一档 */
   rpm: Rpm;
+  /** 老唱片规定的转速不是 78 时（Edison 80，早年的有 70 到 90 多），照实写，唱盘按它转 */
+  spin?: number;
   weight: number;
+  /** 厚几毫米：只有不按克重算的才写 */
+  thick?: number;
   look: VinylLook;
   /** 多碟而且各张颜色不同时，每张一个 */
   looks?: VinylLook[];

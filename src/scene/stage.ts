@@ -6,7 +6,7 @@ import { Deck, REST_R } from '../audio/deck';
 import { DeckAudio } from '../audio/engine';
 import { Tube } from '../audio/tube';
 import { buildInner, buildSleeve } from './sleeve';
-import { buildRecord, disposeTree } from './record';
+import { buildRecord, disposeTree, HALF } from './record';
 import { buildTurntable, Y0, type TurntableRig } from './turntable';
 import { L } from '../i18n';
 import { savedTurntable, saveTurntable, TURNTABLES, type TurntableSpec } from './turntables';
@@ -121,7 +121,7 @@ export class Stage {
     this.record = buildRecord(a, p, this.discIndex, [g(this.discIndex * 2), g(this.discIndex * 2 + 1)], this.cover, this.photos); this.tag(this.record, 'disc'); this.stain.on(this.record, true); this.scene.add(this.record);
   }
   private seat() {
-    const p = this.pressing!, s = p.sides[this.side]; this.deck.ended = false; this.deck.groove = this.grooves[this.side] ?? null;
+    const p = this.pressing!, s = p.sides[this.side]; this.deck.ended = false; this.deck.groove = this.grooves[this.side] ?? null; this.deck.spin = p.spin;
     this.audio.loadSide(s ?? null, (i, d) => { s.tracks[i].audioDuration = d; const g = this.grooves[this.side] = buildGroove(s, p.size, p.shape); if (this.T > 2.98 && p === this.pressing) this.deck.groove = g; });
   }
   setTrackAudio(side: number, track: number, url: string, clip = false) { const t = this.pressing?.sides[side]?.tracks[track]; if (!t) return; t.audioUrl = url; t.clip = clip; t.other = false; t.audioFrom = t.audioDuration = undefined; if (this.T > 2.98 && side === this.side) this.seat(); }
@@ -400,7 +400,8 @@ export class Stage {
   /** 盘面不会绝对平：算出针尖处的高低，唱臂随它起伏 */
   private ride() {
     if (this.T < 3 || !this.record || this.flip !== this.flipGoal || this.deck.lift > 0.6) return 0; const n = new THREE.Vector3(0, 1, 0).applyQuaternion(this.record.quaternion), p = this.rig.stylus.getWorldPosition(new THREE.Vector3()), k = Math.sign(n.y) || 1; if (Math.abs(n.y) < 0.9) return 0;
-    return -(n.x * p.x + n.z * p.z) / n.y * (1 - this.deck.lift) * Math.abs(k);
+    // 厚的盘面高，唱臂也跟着抬高
+    return (2 * ((this.record.userData.half as number) - HALF) - (n.x * p.x + n.z * p.z) / n.y) * (1 - this.deck.lift) * Math.abs(k);
   }
   private mood() {
     if (this.hour !== this.lit) { this.light = daylight(this.hour); this.lit = this.hour; }

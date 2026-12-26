@@ -19,7 +19,7 @@ function fibre() {
 
 /** 封套：右侧开口，正面朝 +z，中心在原点。前后两片卡纸，上下和书脊是包过去的折边 */
 export function buildSleeve(a: Album, p: Pressing, cover?: CanvasImageSource, back?: CanvasImageSource) {
-  const raw = p.packaging === 'paper', root = new THREE.Group(), w = dimsOf(p).far * 2 + (raw ? 0.06 : 0.13), h = w / 2, T = raw ? 0.006 : 0.01, /** 碟越多越厚 */ gap = 0.021 + LEAF / 2 * (bagsOf(p.sides.length) - 1), die = raw ? dimsOf(p).label + 0.05 : 0;
+  const raw = p.packaging === 'paper', root = new THREE.Group(), w = dimsOf(p).far * 2 + (raw ? 0.06 : 0.13), h = w / 2, T = raw ? 0.006 : 0.01, /** 碟越多越厚 */ gap = Math.max(0.021, thickOf(p) + 0.009) + LEAF / 2 * (bagsOf(p.sides.length) - 1), die = raw ? dimsOf(p).label + 0.05 : 0;
   const tex = (draw: (g: CanvasRenderingContext2D) => void) => { const [c, g] = canvas(1400); draw(g); return canvasTex(c); };
   const front = tex(g => cover ? g.drawImage(cover, 0, 0, 1400, 1400) : drawCover(g, 1400, a));
   const rear = tex(g => back ? g.drawImage(back, 0, 0, 1400, 1400) : drawBack(g, 1400, a, p, cover));

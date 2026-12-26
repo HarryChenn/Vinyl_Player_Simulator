@@ -16,6 +16,9 @@ type ArmJob = { r: number; lower: boolean };
 /** 唱机状态与物理，不依赖 DOM 或 Three */
 export class Deck {
   motor = false; speed: Rpm = 33;
+  /** 盘上这张规定的转速，放在 78 那一档上时按它转 */
+  spin?: number;
+  private get full() { return this.speed === 78 && this.spin || RPM_VALUE[this.speed]; }
   rpm = 0; angle = 0; time = 0;
   /** 针尖到主轴的距离 */
   armR = REST_R;
@@ -36,7 +39,7 @@ export class Deck {
   get down() { return this.lift < 0.02 && this.overDisc; }
   get atRest() { return this.armR > REST_R - 0.02; }
   /** 唱盘到速就按原速放，没到速、被手按着就停；声音不跟着转速变调 */
-  get playing() { return !this.hand && this.rpm > RPM_VALUE[this.speed] * 0.9; }
+  get playing() { return !this.hand && this.rpm > this.full * 0.9; }
   get spot(): NeedleSpot { return this.groove ? spotAt(this.groove, this.armR) : { zone: 'off', track: -1, time: 0 }; }
 
   setCue(up: boolean) {
@@ -62,7 +65,7 @@ export class Deck {
 
   step(dt: number) {
     if (this.motor) this.coast = false; else if (this.hand) this.coast = true;
-    const target = this.motor && !this.hand ? RPM_VALUE[this.speed] : 0;
+    const target = this.motor && !this.hand ? this.full : 0;
     // 直驱电机：约 0.7 秒到速，刹车略慢
     if (this.hand) { const v = this.shove / (Math.PI * 2) / dt * 60; this.rpm += (v - this.rpm) * (1 - Math.exp(-dt * 26)); if (!v && Math.abs(this.rpm) < 0.2) this.rpm = 0; }
     else { const acc = (this.motor ? this.up : this.coast ? 11 : this.brake) * dt, d = target - this.rpm; this.rpm = Math.abs(d) <= acc ? target : this.rpm + Math.sign(d) * acc; }

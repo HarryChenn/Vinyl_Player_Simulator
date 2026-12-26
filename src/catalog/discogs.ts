@@ -3,7 +3,7 @@ import { getJson } from './musicbrainz';
 import { fold, genreName } from './all';
 import { splitSides } from './guess';
 import { holoNotes, parseHolo, parseShape } from './shape';
-import { parseInch, parsePackaging, parseRpm, parseSize, parseVinylLook, parseWeight } from './parseVinyl';
+import { parseInch, parsePackaging, parseRpm, parseSpin, parseSize, parseVinylLook, parseWeight } from './parseVinyl';
 
 const API = 'https://api.discogs.com', KEY = 'discogs-token';
 export const discogsToken = { get: () => localStorage.getItem(KEY) ?? '', set: (t: string) => t ? localStorage.setItem(KEY, t.trim()) : localStorage.removeItem(KEY) };
@@ -47,8 +47,8 @@ export function readFormats(all: Fmt[]) { const fs = all.filter(x => /vinyl|shel
 type Base = Pick<Pressing, 'id' | 'title' | 'year' | 'country' | 'label' | 'catno'>;
 /** f 是完整格式文字；detail 是版本详情里专写胶色和工艺的那一段；discs 是每张碟各自的说明 */
 export function fromFormat(b: Base, f: string, detail?: string, discs?: string[]): Pressing {
-  const size = parseSize(f), w = parseWeight(f), old = /shellac/i.test(f), shape = parseShape(f), holo = parseHolo(f), pic = /\bpicture disc\b/i.test(f), said = colorWords(detail ?? f), words = pic && !/pic/i.test(said) ? [said, 'Picture Disc'].filter(Boolean).join(', ') : said, look = parseVinylLook(words), rpm = old ? 78 : parseRpm(f, size), each = discs?.map(colorWords), looks = each && new Set(each).size > 1 && each.every(Boolean) ? each.map(parseVinylLook) : undefined;
-  return { ...b, size, rpm, weight: w ?? (old ? 200 : size === 7 ? 40 : 140), look: looks ? { ...looks[0], text: look.text } : words ? look : { ...look, text: old ? 'Shellac' : 'Black' }, ...(looks ? { looks } : {}), packaging: old ? 'paper' : parsePackaging(f), inner: old ? 'kraft' : 'white', ...(size === 7 && rpm === 45 && BIG_HOLE.test(b.country) && !shape ? { largeHole: true } : {}), inch: parseInch(f), ...(shape && shape !== 'unknown' ? { shape } : {}), holo, notes: f, sides: [], assumed: [shape === 'unknown' ? '外形' : '', old || words ? !looks && look.loose || '' : '胶色', w || old || size === 7 ? '' : '克重'].filter(Boolean) };
+  const size = parseSize(f), w = parseWeight(f), old = /shellac/i.test(f), shape = parseShape(f), holo = parseHolo(f), pic = /\bpicture disc\b/i.test(f), said = colorWords(detail ?? f), words = pic && !/pic/i.test(said) ? [said, 'Picture Disc'].filter(Boolean).join(', ') : said, look = parseVinylLook(words), spin = old ? parseSpin(f) : undefined, rpm = old && (spin || /\b78\b/.test(f) || !/\b(33|45)\b[^,]*RPM/i.test(f)) ? 78 : parseRpm(f, size), each = discs?.map(colorWords), looks = each && new Set(each).size > 1 && each.every(Boolean) ? each.map(parseVinylLook) : undefined;
+  return { ...b, size, rpm, ...(spin ? { spin } : {}), weight: w ?? (old ? 200 : size === 7 ? 40 : 140), look: looks ? { ...looks[0], text: look.text } : words ? look : { ...look, text: old ? 'Shellac' : 'Black' }, ...(looks ? { looks } : {}), packaging: old ? 'paper' : parsePackaging(f), inner: old ? 'kraft' : 'white', ...(size === 7 && rpm === 45 && BIG_HOLE.test(b.country) && !shape ? { largeHole: true } : {}), inch: parseInch(f), ...(shape && shape !== 'unknown' ? { shape } : {}), holo, notes: f, sides: [], assumed: [shape === 'unknown' ? '外形' : '', old || words ? !looks && look.loose || '' : '胶色', w || old || size === 7 ? '' : '克重'].filter(Boolean) };
 }
 /** 从格式文字里留下真正说胶色和工艺的几段 */
 const colorWords = (t: string) => t.split(',').map(x => x.trim()).filter(x => x && !NOT_COLOR.test(x) && !NOT_DISC.test(x) && (/black/i.test(x) || parseVinylLook(x).style !== 'black')).join(', ');

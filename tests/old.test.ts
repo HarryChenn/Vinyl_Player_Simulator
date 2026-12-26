@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchFull, fillOld, matchOld, OLD_KINDS, readItem, toOld } from '../src/catalog/old';
 import { findLabel } from '../src/scene/photo';
+import { thickOf } from '../src/scene/record';
 import LIST from '../public/catalog/old.json';
 const ROWS = LIST as unknown as Parameters<typeof toOld>[0][];
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
@@ -14,6 +15,10 @@ describe('整首的老唱片', () => {
     expect([a.id, a.title, a.artist, a.genre, a.year]).toEqual(['101463', 'Africa / Shake Your Feet', 'Memphis Five', '爵士', '1924']); expect(a.coverUrl).toBe('https://archive.org/services/img/78_africa_band_gbia0101463a');
     expect([p.rpm, p.size, p.packaging, p.catno, p.look.text]).toEqual([78, 10, 'paper', '14298', 'Shellac']); expect(matchOld(a, ['memphis', 'afr'])).toBe(true); expect(matchOld(a, ['frica'])).toBe(false);
     expect(toOld([2, 'a', 'b', 'X', 'Y', 'One', 'Two', 'L', '9158', 1920, 12, -1])).toMatchObject({ artist: 'One / Two', genre: '' });
+  });
+  it('Edison 的钻石唱片是 80 转的厚盘，不是虫胶；英国的 Edison Bell 是另一家，照旧', () => {
+    const make = (label: string) => toOld([1, 'a', 'b', 'X', 'Y', 'One', '', label, '50443-R', 1917, 10, -1]).pressings[0], p = make('Edison');
+    expect(p).toMatchObject({ rpm: 78, spin: 80, thick: 6.35, weight: 280, catno: '50443', look: { text: 'Diamond Disc', style: 'black' } }); expect(thickOf(p) * 2).toBeCloseTo(0.0635); expect(make('Edison Bell Winner')).toMatchObject({ rpm: 78, weight: 200, look: { text: 'Shellac' } }); expect(make('Edison Bell Winner').spin).toBeUndefined();
   });
   it('挑歌名命名的那份录音，读得出“3:29”和“209.6”两种时长', () => {
     const f = [{ name: '_78_x_a_01_3.5_ET.mp3', length: '10' }, { name: 'Africa - Band.mp3', length: '3:29', size: '6593608' }, { name: 'x_itemimage.jpg', format: 'Item Image' }, { name: 'x.jpg', format: 'JPEG' }];

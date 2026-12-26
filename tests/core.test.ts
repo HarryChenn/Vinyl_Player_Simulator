@@ -66,7 +66,7 @@ describe('唱机', () => {
   const run = (d: Deck, s: number) => { for (let i = 0; i < s * 60; i++) d.step(1 / 60); };
   it('臂角与半径互逆', () => { for (const r of [0.55, 1, 1.46, REST_R]) expect(armRadius(armAngle(r))).toBeCloseTo(r, 6); });
   it('启停有惯性，到速了才出声，电机一停就停', () => {
-    const d = new Deck(); d.motor = true; run(d, 0.2); expect(d.rpm).toBeLessThan(20); expect(d.playing).toBe(false); run(d, 1); expect(d.playing).toBe(true);
+    const d = new Deck(); d.motor = true; run(d, 0.2); expect(d.rpm).toBeLessThan(20); expect(d.playing).toBe(false); run(d, 1); expect(d.playing).toBe(true); d.spin = 80; run(d, 1); expect(d.rpm).toBeCloseTo(100 / 3); d.speed = 78; run(d, 3); expect(d.rpm).toBe(80); d.spin = undefined; run(d, 1); expect(d.rpm).toBe(78);
     d.speed = 45; run(d, 1); expect(d.rpm).toBeCloseTo(45, 5); expect(d.playing).toBe(true); d.motor = false; run(d, 0.2); expect(d.playing).toBe(false); d.motor = true; run(d, 1); d.motor = false; run(d, 0.3); expect(d.rpm).toBeGreaterThan(20); run(d, 2); expect(d.rpm).toBe(0);
   });
   it('自动放针后能播，没转时针不走', () => {
@@ -101,7 +101,9 @@ describe('外部数据转换', () => {
     const c = fromFormat(b, 'Clear/Blue Swirl, 180g, LP, Album', 'Clear/Blue Swirl, 180g'); expect([c.look.style, c.look.text, c.weight]).toEqual(['swirl', 'Clear/Blue Swirl', 180]);
     expect(fromFormat(b, 'LP, Violet, Amber Translucent', 'Violet, Amber Translucent', ['Violet', 'Amber Translucent']).looks!.map(l => l.style)).toEqual(['solid', 'translucent']); expect(fromFormat(b, 'LP, Half-Speed Mastered', 'Half-Speed Mastered').look.style).toBe('black');
     const say = (t: string) => fromFormat(b, `LP, ${t}`, t).look; expect(say('White "360 Sound"').style).toBe('black'); expect(say('Blue Labels, 180g').style).toBe('black'); expect(say('Blue Backsleeve').style).toBe('black'); expect(say('Red [Ruby Red], Textured Sleeve').text).toBe('Red [Ruby Red]');
-    expect(fromFormat({ ...b, country: 'US' }, '10", 78 RPM, Shellac', '')).toMatchObject({ size: 10, rpm: 78, packaging: 'paper' }); expect(fromFormat({ ...b, country: 'Japan' }, '7", 45 RPM, Single', '').largeHole).toBe(true);
+    expect(fromFormat({ ...b, country: 'US' }, '10", 78 RPM, Shellac', '')).toMatchObject({ size: 10, rpm: 78, packaging: 'paper' });
+    const old = (f: string) => { const p = fromFormat({ ...b, country: 'US' }, f + ', Shellac', ''); return [p.rpm, p.spin]; }; expect([old('10", 80 RPM'), old('82 RPM, 12", Single Sided'), old('10"'), old('7", 45 RPM'), old('10", 33 ⅓ RPM'), old('12", 33 ⅓ RPM, 78 RPM')]).toEqual([[78, 80], [78, 82], [78, undefined], [45, undefined], [33, undefined], [78, undefined]]); expect(fromFormat({ ...b, country: 'US' }, '10", 80 RPM', '').spin).toBeUndefined();
+    expect(fromFormat({ ...b, country: 'Japan' }, '7", 45 RPM, Single', '').largeHole).toBe(true);
     const e = (position: string, title: string, type_ = 'track', sub_tracks?: never) => ({ position, title, type_, duration: '1:00', sub_tracks }); expect(discogsSides([e('A1', 'a'), e('B', 'b'), e('CD1-1', 'a'), e('1', 'x')]).map(s => s.name + s.tracks.length)).toEqual(['A1', 'B1']);
     expect(discogsSides([e('', '组曲', 'index', [e('A1a', 'x'), e('A1b', 'y')] as never), e('B1', 'z')]).map(s => s.tracks.length)).toEqual([2, 1]);
     expect(discogsSides([{ position: 'A1', type_: 'track', title: 'a', duration: '3:05' }, { position: 'B1', type_: 'track', title: 'b', duration: '' }]).map(s => s.tracks[0].duration)).toEqual([185, 210]);

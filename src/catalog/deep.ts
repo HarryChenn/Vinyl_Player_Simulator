@@ -46,10 +46,22 @@ export async function deepRow(id: string): Promise<Album | undefined> {
 /** 一张专辑的全部黑胶版本和曲目，原版在前，其余按年份。
  * rows 每行：发行号、年份、国家、厂牌、编号、格式、用第几份曲目、备注；lists 每首：面号、曲名、时长、艺人 */
 export interface Pressed { rows: string[][]; lists: string[][][] }
+/** 只差大小写、标点的算同一首，和 tools/dump/pack.go 的 plain 一样 */
+const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+/** 这张专辑里哪些歌有整首的视频：按曲名查 */
+export async function deepVideos(id: string): Promise<(title: string) => { id: string; len: number } | undefined> {
+  const g = await part(id), none = () => undefined; if (!g?.c[19]) return none; const { c, at, sum } = g, by = new Map<string, { id: string; len: number }>(), v = sum(c[16], at), l = sum(c[2], at), t = sum(c[11], l), n = c[11].slice(l, l + +c[2][at]).reduce((s, x) => s + +x, 0);
+  for (let i = t; i < t + n; i++) if (c[19][i]) { const k = v + +c[19][i]; by.set(plain(c[13][i]), { id: c[17][k], len: +c[18][k] }); }
+  return title => by.get(plain(title));
+}
 export async function deepAlbum(id: string): Promise<Pressed | undefined> {
+  const g = await part(id); if (!g) return; const { c, at, sum } = g, v = sum(c[1], at), l = sum(c[2], at); let t = sum(c[11], l);
+  return { rows: Array.from({ length: +c[1][at] }, (_, i) => c.slice(3, 11).map(x => x[v + i])), lists: Array.from({ length: +c[2][at] }, (_, i) => { const len = +c[11][l + i], from = t; t += len; return Array.from({ length: len }, (_, j) => c.slice(12, 16).map(x => x[from + j])); }) };
+}
+/** 这张专辑所在的那片，和它是片里的第几张 */
+async function part(id: string) {
   const m = await deepMeta(), k = keyOf(id); if (!m?.albums || !Number.isFinite(k)) return; const n = Math.floor(k / 2) % m.albums;
   // 按列存的，写法见 tools/dump/pack.go
   const c = await once('a' + n, async () => { const t = await (await open(`a/${n}`))?.text(); return t?.split('\x02').map(x => x.split('\n')); }), at = c?.[0].indexOf(id) ?? -1; if (!c || at < 0) return;
-  const sum = (l: string[], n: number) => { let s = 0; for (let i = 0; i < n; i++) s += +l[i]; return s; }, v = sum(c[1], at), l = sum(c[2], at); let t = sum(c[11], l);
-  return { rows: Array.from({ length: +c[1][at] }, (_, i) => c.slice(3, 11).map(x => x[v + i])), lists: Array.from({ length: +c[2][at] }, (_, i) => { const len = +c[11][l + i], from = t; t += len; return Array.from({ length: len }, (_, j) => c.slice(12, 16).map(x => x[from + j])); }) };
+  return { c, at, sum: (l: string[], n: number) => { let s = 0; for (let i = 0; i < n; i++) s += +l[i]; return s; } };
 }

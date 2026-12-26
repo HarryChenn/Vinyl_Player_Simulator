@@ -31,6 +31,7 @@ func plain(s string) string {
 //	专辑：编号、几版、几份曲目
 //	版本：发行号、年份、国家、厂牌、编号、格式、用第几份曲目、备注      （原版在前，其余按年份）
 //	曲目：每份几首；面号、曲名、时长、艺人                          （同一张专辑里重复的曲目表只存一份）
+//	视频：每张专辑几个；YouTube 编号、几秒；每首用第几个（空着是没有）
 func pack(dir string) {
 	t0 := time.Now()
 	check(os.RemoveAll(dir + "/a"))
@@ -40,7 +41,7 @@ func pack(dir string) {
 	lw := bufio.NewWriterSize(out, 1<<20)
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	var albums, vers, lists, bytesOut atomic.Int64
+	var albums, vers, lists, bytesOut, vids, sung, songs atomic.Int64
 	parts := make(chan int, Parts)
 	for i := 0; i < Parts; i++ {
 		parts <- i
@@ -53,13 +54,17 @@ func pack(dir string) {
 			for part := range parts {
 				f, err := os.Open(fmt.Sprintf("%s/part%d", dir, part))
 				check(err)
-				by := map[int][]*Rel{}
+				by, more := map[int][]*Rel{}, map[int][]Vid{}
 				for d := json.NewDecoder(bufio.NewReaderSize(f, 1<<20)); d.More(); {
 					r := &Rel{}
 					check(d.Decode(r))
 					k := r.Master * 2
 					if k == 0 {
 						k = r.ID*2 + 1
+					}
+					if r.Fmt == "" {
+						more[k] = append(more[k], r.Vids...)
+						continue
 					}
 					by[k] = append(by[k], r)
 				}
@@ -70,7 +75,7 @@ func pack(dir string) {
 				}
 				for bin, keys := range bins {
 					sort.Ints(keys)
-					cols := make([]bytes.Buffer, 16)
+					cols := make([]bytes.Buffer, 20)
 					put := func(i int, v string) { cols[i].WriteString(v); cols[i].WriteByte('\n') }
 					var rows bytes.Buffer
 					for _, k := range keys {
@@ -123,6 +128,13 @@ func pack(dir string) {
 								put(3+i, v)
 							}
 						}
+						used, song := match(l, sets, more[k], true)
+						put(16, strconv.Itoa(len(used)))
+						vids.Add(int64(len(used)))
+						for _, v := range used {
+							put(17, v.ID)
+							put(18, strconv.Itoa(v.Len))
+						}
 						for _, r := range sets {
 							put(11, strconv.Itoa(len(r.Tracks)))
 							for _, t := range r.Tracks {
@@ -130,6 +142,13 @@ func pack(dir string) {
 								for i := range 4 {
 									put(12+i, c[i])
 								}
+								v := ""
+								if n, ok := song[plain(c[1])]; ok {
+									v = strconv.Itoa(n)
+									sung.Add(1)
+								}
+								put(19, v)
+								songs.Add(1)
 							}
 						}
 						put(0, id)
@@ -164,7 +183,7 @@ func pack(dir string) {
 	wg.Wait()
 	check(lw.Flush())
 	check(out.Close())
-	fmt.Printf("切片 %.0f 秒，%d 张专辑，%d 版，%d 份不同的曲目，%.0f MB\n", time.Since(t0).Seconds(), albums.Load(), vers.Load(), lists.Load(), float64(bytesOut.Load())/1e6)
+	fmt.Printf("切片 %.0f 秒，%d 张专辑，%d 版，%d 份不同的曲目，%d 个视频配上 %d/%d 首，%.0f MB\n", time.Since(t0).Seconds(), albums.Load(), vers.Load(), lists.Load(), vids.Load(), sung.Load(), songs.Load(), float64(bytesOut.Load())/1e6)
 }
 
 // 几首写了时长

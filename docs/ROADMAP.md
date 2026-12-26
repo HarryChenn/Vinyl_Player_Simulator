@@ -37,12 +37,14 @@
 - [x] 整首播放：首页“整首”一类，4,000 张 1925 年中以前的 78 转，录音在美国已进入公有领域。名单 `public/catalog/old.json` 由 `tools/fetch-old.mjs` 从 Internet Archive 的 Great 78 生成（只有名字和编号；只收年份靠得住的）；录音整个取下来再放（`catalog/old.ts`），标芯是真照片，自动找纸边裁圆（`scene/photo.ts`）。每年元旦可以往后加一年
 - [x] 最近播放同一张唱片出现两条（用户报的）：原来按“版本”记，换个版本、或者版本资料的来源换了就多一条；现在按专辑记，旧记录里重复的也合成一条（`shelf.ts`，`tests/shelf.test.ts`）
 - [x] 去掉黑胶音效和变速（用户要求）：底噪、爆豆、低频隆隆、抖晃、失真、串音、混响、电机嗡声、搓盘、尾槽的“嗒”声，连同直驱那台的音高推杆。音乐只有放和停，这样以后接别家的播放器也不冲突
-- [ ] 现代唱片放整首，等用户定（音效已按用户要求去掉，改声音这条限制不再碍事）：① 唱机旁放一个看得见的 YouTube 小窗：免登录、整首；规定至少 200×200、不许遮挡、不许只放声音或改声音，所以没有变速和黑胶底噪，可能有广告。Discogs 整份数据里带用户挂的视频链接，收藏 1000 人以上的专辑 84% 有，约一半的专辑过半曲目能按名字对上。② 听的人登录自己的 Apple Music（MusicKit），要开发者账号。③ Spotify 不合适（开发模式只许五个人用，条款不许改动声音）
+- [x] 现代唱片放整首：用户 2026-12-26 选了 YouTube 小窗（`src/audio/tube.ts`、`Player.tsx` 的 .tube / .ask）。唱针落下就放、抬针就停、挪针就跳；缓冲和放广告时唱盘照转、唱针等着；在小窗里按暂停，唱臂抬起来，拖进度条唱针跟过去；没有视频的那几首放 30 秒试听，视频没了自动换试听
+  - 规定（https://developers.google.com/youtube/terms/required-minimum-functionality 、https://developers.google.com/youtube/terms/developer-policies ）：窗口至少 200×200、前面不许盖东西、不许拆出声音，页面上要有 YouTube 条款和 Google 隐私政策的链接，先同意再用。所以第一次问一句，选择记在这台设备上，没同意之前不连 YouTube；表头和纸盆量不到它的声音，只做个样子
+  - 哪首配哪个视频在提取整份数据时就定好（`tools/dump/videos.go`）：标题里要有这首的曲名，长度接近，现场、混音、翻唱、反应视频不要；专辑上没有的，从同一位艺人的单曲、精选集、CD 上补。写在切片的最后四列，`deep.ts` 的 deepVideos 按曲名查
+  - [ ] 上线后看 `look` 里那一行：机房网络可能被 YouTube 要求登录，放不出来时要真人在浏览器里试
   - QQ 音乐（用户有会员，问能不能用）：不行。2026-12-26 读了官方文档，开放接口“暂不支持个人开发者申请接入”，授权登录要登记公司主体，密钥也不许放在网页里（https://y.qq.com/music_developer/#/docs/openapi#/overview ）。它的外链播放器能嵌进网页，但要先知道歌曲编号，没有公开接口可查。不用非官方接口，也不收用户的登录信息
-  - YouTube 抽查：Discogs 挂的视频，收藏过千的专辑抽 100 条 100 条还能嵌入，其余的抽 100 条 96 条能；还没在真浏览器里试过整首播放
 - [ ] 全部唱片（做好了，差发布）：Discogs 每月公开整份数据（`data.discogs.com`，CC0，2026-12 那期 10.6 GB）。出过黑胶或虫胶的 8,604,472 版，合 4,385,244 张专辑，全部能搜、能看每一版自己的真实曲目。之前抽样的 89 张 89 张都能找到。
-  - 做一期：`tools/dump/get.sh 20261201 目录`（10 分钟，专辑和艺人两份）→ `go run tools/dump/*.go 目录/discogs_20261201_releases.xml.gz 工作目录`（6 分钟）→ `node --max-old-space-size=12000 tools/pack-find.mjs 工作目录 缓存目录 20261201`（2.5 分钟）→ `tar -cf find-20261201.tar -C public/find .`，把地址和 sha256 写进 `tools/find.json`
-  - 数据包 834 MB，等用户同意放到仓库的 Release 里。`tools/find.json` 的地址空着时构建会失败，所以这之前的提交带 `[skip ci]`
+  - 做一期：`tools/dump/get.sh 20261201 目录`（10 分钟，专辑和艺人两份）→ `go run tools/dump/*.go 目录/discogs_20261201_releases.xml.gz 工作目录`（11 分钟）→ `node --max-old-space-size=12000 tools/pack-find.mjs 工作目录 缓存目录 20261201`（2.5 分钟）→ `tar -cf find-20261201.tar -C public/find .`，切成不到 100 MB 的几段，把地址按顺序写进 `tools/find.json` 的 `urls`，再写上整包的 sha256
+  - 数据包约 0.9 GB。用户 2026-12-26 同意放进仓库的公开 Release，但云端会话不许创建 Release（接口明确拒绝），改放哪里等用户定。`tools/find.json` 的 `urls` 空着时构建会失败，所以这之前的提交带 `[skip ci]`
   - [x] 艺人换一种文字写也搜得到：`artists.xml` 里 20.8 万位艺人有另一种文字的写法（具島直子 ↔ Naoko Gushima，披头士 / ビートルズ ↔ The Beatles），按艺人编号对，只进搜索索引、不显示（`tools/dump/names.go`）
   - [ ] 按曲名搜
 - [x] 用自己的音频：一首一个文件、整面一个、整张一个都行，文件和文件夹能直接拖到唱机上；没有曲目的唱片拿文件名排曲目（`catalog/localAudio.ts` 的 planFiles / listFrom），存在这台设备上

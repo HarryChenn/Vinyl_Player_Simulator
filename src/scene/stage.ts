@@ -4,6 +4,7 @@ import type { Album, Pressing, Rpm } from '../catalog/types';
 import { buildGroove, dimsOf, radiusFor, type GrooveMap, type NeedleSpot } from '../audio/groove';
 import { Deck, REST_R } from '../audio/deck';
 import { DeckAudio } from '../audio/engine';
+import { Tube } from '../audio/tube';
 import { buildInner, buildSleeve } from './sleeve';
 import { buildRecord, disposeTree } from './record';
 import { buildTurntable, Y0, type TurntableRig } from './turntable';
@@ -23,7 +24,7 @@ import { GRADE } from './grade';
 export type View = 'auto' | 'top' | 'needle' | 'free';
 export interface StageState {
   T: number; busy: boolean; auto: boolean; sideIndex: number; disc: number; gate: boolean; gatefold: boolean; power: boolean; motor: boolean; speed: Rpm; rpm: number;
-  cueUp: boolean; down: boolean; atRest: boolean; moving: boolean; overDisc: boolean; spot: NeedleSpot; plays: number[]; view: View; message: string; held: boolean; dark: boolean; glow: boolean; table: TurntableSpec; volume: number; hour: number;
+  cueUp: boolean; down: boolean; atRest: boolean; moving: boolean; overDisc: boolean; spot: NeedleSpot; plays: number[]; view: View; message: string; held: boolean; dark: boolean; glow: boolean; table: TurntableSpec; volume: number; hour: number; tube: boolean;
 }
 /** 下一步该碰哪里：给提示点用 */
 export type Cue = 'pull' | 'take' | 'seat' | 'start' | 'speed' | 'arm' | 'lever' | 'lift' | 'flip' | 'swap' | 'store';
@@ -113,7 +114,17 @@ export class Stage {
     const p = this.pressing!, s = p.sides[this.side]; this.deck.ended = false; this.deck.groove = this.grooves[this.side] ?? null;
     this.audio.loadSide(s ?? null, (i, d) => { s.tracks[i].audioDuration = d; const g = this.grooves[this.side] = buildGroove(s, p.size, p.shape); if (this.T > 2.98 && p === this.pressing) this.deck.groove = g; });
   }
-  setTrackAudio(side: number, track: number, url: string) { const t = this.pressing?.sides[side]?.tracks[track]; if (!t) return; t.audioUrl = url; t.other = false; t.audioFrom = t.audioDuration = undefined; if (this.T > 2.98 && side === this.side) this.seat(); }
+  setTrackAudio(side: number, track: number, url: string, clip = false) { const t = this.pressing?.sides[side]?.tracks[track]; if (!t) return; t.audioUrl = url; t.clip = clip; t.other = false; t.audioFrom = t.audioDuration = undefined; if (this.T > 2.98 && side === this.side) this.seat(); }
+  /** 在 box 里开放整首的小窗；给空的就关掉，回到试听 */
+  setTube(box: HTMLElement | null) {
+    this.audio.tube?.dispose(); const again = () => { if (this.T > 2.98 && this.deck.groove) this.seat(); this.emit(); }, all = () => this.pressing?.sides.flatMap(s => s.tracks) ?? [];
+    this.audio.tube = box ? new Tube(box, {
+      fail: id => { for (const t of all()) if (t.video?.id === id) { t.video = undefined; t.audioDuration = undefined; } this.say(L('这首的视频放不了了，换成试听', 'That video is no longer available, using the preview')); again(); },
+      dead: () => { this.setTube(null); this.say(L('连不上 YouTube，先放 30 秒试听', 'Could not reach YouTube, using 30-second previews')); },
+      blocked: () => this.say(L('视频还没开始，点一下视频窗试试', 'The video has not started yet. Try tapping it')),
+      hand: on => { if (!on) this.deck.setCue(true); else if (this.deck.overDisc && this.deck.lift > 0.5) { if (!this.deck.motor) this.toggleMotor(); this.deck.setCue(false); } },
+    }) : undefined; if (!box) for (const t of all()) if (t.video) t.audioDuration = undefined; again();
+  }
   /** 整面换成一个文件：每首从哪一秒开始已经写在曲目上了，这里重排沟槽、换上声音 */
   relay(side: number) { const p = this.pressing!; this.grooves[side] = buildGroove(p.sides[side], p.size, p.shape); if (this.T > 2.98 && side === this.side) this.seat(); }
 
@@ -180,7 +191,7 @@ export class Stage {
     const lag = this.brisk ? 250 : 900; this.brisk = false; if (!await until(() => !!this.deck.groove)) return;
     if (this.pressing!.rpm !== this.deck.speed) { this.setSpeed(this.pressing!.rpm); await wait(400); } if (!ok()) return; if (!this.deck.motor) { this.toggleMotor(); await wait(lag); } if (!ok()) return;
     // 声音还在路上：唱盘先转着，取到了再落针；等太久就不等了
-    const t = this.pressing!.sides[side]?.tracks[track], late = performance.now() + (t?.full ? 60000 : 12000); if (!await until(() => !this.coming || !t || !!t.audioUrl || performance.now() > late)) return;
+    const t = this.pressing!.sides[side]?.tracks[track], late = performance.now() + (t?.full ? 60000 : 12000); if (!await until(() => !this.coming || !t || !!t.audioUrl || this.audio.viaTube(t) || performance.now() > late)) return;
     this.cueTrack(track); if (!await until(() => this.deck.down)) return; this.auto = false; if (this.view === 'auto' && (was === 'top' || was === 'needle')) this.setView(was);
   }
   /** 试听或整首录音正在取 */
@@ -414,7 +425,7 @@ export class Stage {
   subscribe(f: (s: StageState) => void) { this.subs.add(f); f(this.state()); return () => { this.subs.delete(f); }; }
   private emit() { const s = this.state(); this.subs.forEach(f => f(s)); }
   state(): StageState {
-    const d = this.deck; return { T: this.T, busy: this.T !== this.Tgoal || this.flip !== this.flipGoal, auto: this.auto, sideIndex: this.side, disc: this.discIndex, gate: this.gateGoal > 0.5, gatefold: this.pressing?.packaging === 'gatefold', power: this.power, motor: d.motor, speed: d.speed, rpm: d.rpm, cueUp: d.cueUp, down: d.down, atRest: d.atRest, moving: !!d.job || d.held, overDisc: d.overDisc, spot: d.spot, plays: (d.groove?.bands ?? []).map(b => b.play), view: this.view, message: this.message, held: d.held, dark: this.darkGoal > 0, glow: this.pressing?.look.style === 'glow', table: this.spec, volume: this.audio.volume, hour: this.hourGoal };
+    const d = this.deck; return { T: this.T, busy: this.T !== this.Tgoal || this.flip !== this.flipGoal, auto: this.auto, sideIndex: this.side, disc: this.discIndex, gate: this.gateGoal > 0.5, gatefold: this.pressing?.packaging === 'gatefold', power: this.power, motor: d.motor, speed: d.speed, rpm: d.rpm, cueUp: d.cueUp, down: d.down, atRest: d.atRest, moving: !!d.job || d.held, overDisc: d.overDisc, spot: d.spot, plays: (d.groove?.bands ?? []).map(b => b.play), view: this.view, message: this.message, held: d.held, dark: this.darkGoal > 0, glow: this.pressing?.look.style === 'glow', table: this.spec, volume: this.audio.volume, hour: this.hourGoal, tube: !!this.audio.tube };
   }
   dispose() { this.dead = true; this.stopAuto(); cancelAnimationFrame(this.raf); this.ro.disconnect(); removeEventListener('keydown', this.stir); removeEventListener('pointerup', this.onUp); removeEventListener('pointercancel', this.onUp); this.audio.dispose(); this.ctl.dispose(); this.focus.dispose(); this.envRT?.dispose(); this.pm?.dispose(); disposeTree(this.env); disposeTree(this.scene); this.r.dispose(); this.r.domElement.remove(); }
 }

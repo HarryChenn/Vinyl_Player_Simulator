@@ -48,6 +48,12 @@ describe('版本和曲目', () => {
     expect(l[1].sides.map(s => [s.name, s.tracks.map(t => t.title)])).toEqual([['A', ['Dreams']], ['C', ['One', 'Two']], ['D', ['The Chain']], ['D', []]].slice(0, 3).concat([['D', []]]));
     const [r] = await get('r1'); expect(r).toMatchObject({ label: 'RCA', country: 'Japan', size: 7 }); expect(r.sides.map(s => [s.name, s.tracks[0].title, s.tracks[0].duration])).toEqual([['A', 'Раз', 180], ['B', 'Два', 185]]); expect(await deepAlbum('5')).toBeUndefined();
   });
+  it('整首的视频按曲名查，标点大小写不同也算；没有这几列的旧数据当作没有', async () => {
+    const { gzipSync } = await import('node:zlib'), serve = (c: string[][]) => { vi.resetModules(); vi.stubGlobal('fetch', async (u: string) => u === 'find/meta.json' ? new Response('{"rows":2,"albums":1}') : u === 'find/a/0.z' ? new Response(gzipSync(c.map(x => x.join('\n')).join('\x02'))) : new Response('', { status: 404 })); return import('../src/catalog/deep'); };
+    const { deepVideos } = await serve([...cols, ['2', '1'], ['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc'], ['258', '270', '181'], ['0', '', '1', '0', '', '', '', '1', '', '0']]), one = await deepVideos('38722'), two = await deepVideos('r1');
+    expect(one('dreams!')).toEqual({ id: 'aaaaaaaaaaa', len: 258 }); expect(one('The Chain')).toEqual({ id: 'bbbbbbbbbbb', len: 270 }); expect(one('Bonus')).toBeUndefined(); expect(two('Два')).toEqual({ id: 'ccccccccccc', len: 181 }); expect(two('Раз')).toBeUndefined(); expect((await deepVideos('5'))('Dreams')).toBeUndefined();
+    const old = await serve(cols); expect((await old.deepVideos('38722'))('Dreams')).toBeUndefined();
+  });
   it('只写数字的：从 1 重新数起算翻面；两首一面一首；分不清的按时长分，标明是估的', async () => {
     const { fromDump } = await import('../src/catalog/discogs'), v = ['1', '', '', '', '', '1||LP', '0', ''], go = (...at: string[]) => { const p = fromDump(v, at.map(x => [x, 'T' + x, '5:00', ''])); return [p.sides.map(s => s.tracks.length), !!p.assumed?.includes('分面')]; };
     expect(go('1', '2', '3', '1', '2')).toEqual([[3, 2], false]); expect(go('1', '2')).toEqual([[1, 1], false]); expect(go('1', '2', '3', '4')).toEqual([[2, 2], true]); expect(go('A1', 'A2', 'B1')).toEqual([[2, 1], false]);

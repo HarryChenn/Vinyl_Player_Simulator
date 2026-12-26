@@ -23,6 +23,8 @@ export class Deck {
   lift = 1;
   cueUp = true; held = false; hand = false; private stopWhenParked = false;
   groove: GrooveMap | null = null;
+  /** 整首的视频还在缓冲或放广告：唱盘照转，唱针先不往里走 */
+  hold = false;
   job: ArmJob | null = null;
   onDrop?: () => void;
   /** 这一面放到头了：针走到过尾槽，还没有重新放 */
@@ -77,7 +79,7 @@ export class Deck {
       if (Math.abs(e) <= m) { this.armR = this.job.r; const lower = this.job.lower; this.job = null; if (lower) this.cueUp = false; }
       else this.armR = armRadius(a + Math.sign(e) * Math.min(m, Math.max(Math.abs(e) * 2.5 * dt, m * 0.15)));
     }
-    if (this.down && this.groove && this.playing) {
+    if (this.down && this.groove && this.playing && !this.hold) {
       const from = this.armR; this.armR = advance(this.groove, from, dt);
       this.ended = this.spot.zone === 'locked';
       if (this.autoReturn && this.ended) { this.park(); this.stopWhenParked = true; }

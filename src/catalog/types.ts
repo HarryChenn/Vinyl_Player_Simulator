@@ -40,6 +40,10 @@ export interface Track {
   other?: boolean;
   /** 资料没写时长，duration 是估的 */
   assumed?: boolean;
+  /** YouTube 上的整首：编号、几秒（Discogs 用户挂在这张专辑上的） */
+  video?: { id: string; len: number };
+  /** audioUrl 只是 30 秒试听，有整首时让给整首 */
+  clip?: boolean;
   /** 可播放的音频地址；没有时只有底噪 */
   audioUrl?: string;
   /** 整首录音在哪里、多大（字节）：先整个取下来，再交给 audioUrl */

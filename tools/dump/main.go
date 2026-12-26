@@ -37,6 +37,7 @@ type Rel struct {
 	Fmt         string
 	Notes       string
 	Pos, Tracks []string
+	Vids        []Vid `json:",omitempty"`
 }
 
 var genres = []string{"Rock", "Pop", "Electronic", "Jazz", "Funk / Soul", "Hip Hop", "Classical", "Folk, World, & Country", "Latin", "Reggae", "Blues", "Stage & Screen", "Children's", "Non-Music", "Brass & Military"}
@@ -114,12 +115,7 @@ func one(b []byte) *Rel {
 		r.Master, _ = strconv.Atoi(string(in(x, "master_id")))
 		r.Main = attrOf(x[:bytes.IndexByte(x, '>')+1], "is_main_release") == "true"
 	}
-	// 名字在艺人后面，曲目里也有 <title>，所以先跳过艺人
-	rest := b
-	if i := bytes.Index(b, []byte("</artists>")); i >= 0 {
-		rest = b[i:]
-	}
-	r.Artist, r.Title = strings.TrimSpace(numbers.ReplaceAllString(who(in(b, "artists")), "$1")), text(in(rest, "title"))
+	names(b, r)
 	for _, p := range list(in(b, "artists"), "id") {
 		if n, _ := strconv.Atoi(p); n > 0 {
 			r.Who = append(r.Who, n)
@@ -158,11 +154,36 @@ func one(b []byte) *Rel {
 		}
 		r.Notes = strings.Join(l, ". ")
 	}
+	return r
+}
+
+// 同一张专辑的 CD、网络版上也挂着视频，留给黑胶版用
+func onlyVids(b []byte, v []Vid) *Rel {
+	if len(v) == 0 {
+		return nil
+	}
+	r := &Rel{Vids: v}
+	names(b, r)
+	share(r)
+	n, _ := strconv.Atoi(string(in(b, "master_id")))
+	if n == 0 {
+		return nil
+	}
+	return &Rel{Master: n, Vids: v}
+}
+
+// 艺人、专辑名和曲目
+func names(b []byte, r *Rel) {
+	// 名字在艺人后面，曲目里也有 <title>，所以先跳过艺人
+	rest := b
+	if i := bytes.Index(b, []byte("</artists>")); i >= 0 {
+		rest = b[i:]
+	}
+	r.Artist, r.Title = strings.TrimSpace(numbers.ReplaceAllString(who(in(b, "artists")), "$1")), text(in(rest, "title"))
 	for _, t := range tracks(in(b, "tracklist"), "", nil) {
 		r.Pos = append(r.Pos, strings.ToUpper(strings.TrimPrefix(t[0], ">")))
 		r.Tracks = append(r.Tracks, strings.TrimRight(strings.Join(t, "\t"), "\t"))
 	}
-	return r
 }
 
 func check(err error) {
@@ -198,11 +219,15 @@ func sift(file, dir string) {
 						continue
 					}
 					seen.Add(1)
-					x := one(r[i:])
-					if x == nil {
+					x, vids := one(r[i:]), videos(in(r[i:], "videos"))
+					if x != nil {
+						kept.Add(1)
+						if x.Vids = vids; len(vids) > 0 {
+							share(x)
+						}
+					} else if x = onlyVids(r[i:], vids); x == nil {
 						continue
 					}
-					kept.Add(1)
 					b, err := json.Marshal(x)
 					check(err)
 					n := x.Master
@@ -254,9 +279,13 @@ func main() {
 	check(os.MkdirAll(dir, 0o755))
 	if len(os.Args) < 4 {
 		sift(os.Args[1], dir)
+		savePool(dir + "/songs.bin")
 	}
-	names(strings.Replace(os.Args[1], "_releases", "_artists", 1), dir)
+	spellings(strings.Replace(os.Args[1], "_releases", "_artists", 1), dir)
 	if len(os.Args) < 4 || os.Args[3] != "names" {
+		if len(os.Args) > 3 {
+			loadPool(dir + "/songs.bin")
+		}
 		pack(dir)
 	}
 }

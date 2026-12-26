@@ -1,9 +1,9 @@
-// 真实浏览器走一遍，全部用鼠标在 3D 里拖。用法：npm run build && npm run smoke（分 pages / catalog / old / own / ritual / play / set / touch / views / hifi / day / shape 十二段，同时跑）
+// 真实浏览器走一遍，全部用鼠标在 3D 里拖。用法：npm run build && npm run smoke（分 pages / catalog / old / own / ritual / play / set / touch / views / hifi / day / shape / tube / window 十四段，同时跑）
 import { gzipSync } from 'node:zlib'; import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { preview } from 'vite';
-import { fakeApple, PICKS, play, ROWS } from './fake-apple.mjs';
+import { fakeApple, fakeTube, PICKS, play, ROWS } from './fake-apple.mjs';
 const req = createRequire(import.meta.url); let pw; try { pw = req('playwright'); } catch { pw = req(execSync('npm root -g').toString().trim() + '/playwright'); }
 const out = process.env.SMOKE_OUT ?? '.smoke'; mkdirSync(out, { recursive: true });
 const srv = await preview({ preview: { port: 4200 + process.pid % 700 } }), url = srv.resolvedUrls.local[0];
@@ -11,7 +11,7 @@ const b = await pw.chromium.launch({ args: ['--autoplay-policy=no-user-gesture-r
 const ctx = await b.newContext({ viewport: { width: 760, height: 480 }, locale: 'zh-CN' }), page = await ctx.newPage(); await fakeApple(ctx); page.on('pageerror', e => errs.push(e.message)); page.on('console', m => { if (m.type() === 'error' || /THREE|shader/i.test(m.text())) errs.push(m.text()); });
 const shot = n => page.screenshot({ path: `${out}/${part ?? ''}-${n}.png` }), ck = (c, m) => { if (!c) throw new Error('失败：' + m); console.log('✓', part, m); };
 /** 只看手势和状态的几段用低分辨率画，快得多；看颜色和画面的几段照常画 */
-const DBG = ['ritual', 'play', 'set', 'touch', 'pages', 'catalog', 'old', 'own'].includes(process.argv[2]) ? '?debug=fast' : '?debug';
+const DBG = ['ritual', 'play', 'set', 'touch', 'pages', 'catalog', 'old', 'own', 'tube', 'window'].includes(process.argv[2]) ? '?debug=fast' : '?debug';
 const st = (f, a) => page.evaluate(f, a), until = (f, t = 25000) => page.waitForFunction(f, null, { timeout: t, polling: 150 });
 const at = n => st(n => window.stage.spotOf(n), n), drag = async ([x, y], dx, dy) => { await page.mouse.move(x, y); await page.mouse.down(); for (let i = 1; i <= 6; i++) await page.mouse.move(x + dx * i / 6, y + dy * i / 6); await page.waitForTimeout(150); await page.mouse.up(); };
 /** 一段时间里最响的一刻；back 表示一直听到收回包装为止 */
@@ -20,6 +20,8 @@ const settle = async () => { await st(() => window.stage.warp(6)); await until((
 const open = async h => { await page.goto(url + DBG + '#' + h); page.setDefaultTimeout(25000); await page.waitForFunction(id => window.stage?.pressing?.id === id && window.stage.held === 1 && !!window.stage.sleeve && !!document.querySelector('.deck .go'), h.split('/').pop(), { timeout: 40000, polling: 150 }); await settle(); };
 // 一张 12 寸单碟彩胶
 const DISC = play(4805, p => p.q === 1 && /\bred\b/i.test(p.t));
+/** 视频窗至少 200×200，九个点上都没有别的东西挡着 */
+const clear = () => page.evaluate(() => { const r = document.querySelector('.tube iframe').getBoundingClientRect(); let ok = r.width >= 200 && r.height >= 200 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; for (const x of [0.02, 0.5, 0.98]) for (const y of [0.02, 0.5, 0.98]) ok &&= document.elementFromPoint(r.left + r.width * x, r.top + r.height * y)?.tagName === 'IFRAME'; return ok; });
 const PARTS = {
  async pages() {
   await page.goto(url + DBG); page.setDefaultTimeout(25000); await page.waitForSelector('.crate li'); await page.click('.tabs button:nth-child(2)'); await page.waitForTimeout(500); ck(await page.locator('.crate li').count() === PICKS.length, `精选 ${PICKS.length} 张`);
@@ -80,6 +82,27 @@ const PARTS = {
   await st(() => { for (const v of window.stage.audio.voices.values()) v.node.disconnect(); }); await page.waitForTimeout(400); const bare = await loud(800); ck(await st(() => window.stage.deck.playing && window.stage.deck.down) && bare < 0.0005, `唱针在沟槽里，除了音乐没有别的声音（${bare.toFixed(5)}）`); await st(() => { for (const v of window.stage.audio.voices.values()) v.node.connect(v.gain); });
   await page.mouse.move(300, 200); await st(() => { const s = window.stage; const v = s.record.position.clone(); v.x -= 0.9; v.project(s.cam); window.P = [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }); const q = await st(() => window.P); await page.mouse.move(...q); await page.mouse.down(); await until(() => window.stage.deck.rpm < 1); await page.mouse.up(); await until(() => window.stage.deck.rpm > 33); ck(true, '手按住唱片停转，松开继续');
   await page.mouse.click(...await at('lever')); await until(() => window.stage.deck.lift > 0.9); ck(true, '点抬臂杆抬针');
+ },
+ /** YouTube 小窗：先问一句，同意了才连；唱针落下就放、抬起就停、挪开就跳，视频没跟上时唱针等着 */
+ async tube() {
+  const net = await fakeTube(ctx, '4805'), T = f => page.evaluate(f), tube = () => T(() => ({ log: window.TUBE.log.splice(0), s: window.TUBE.s, id: window.TUBE.id, t: window.TUBE.real() })), here = () => st(() => window.stage.deck.spot);
+  await page.setViewportSize({ width: 1100, height: 720 }); await open(DISC); await page.waitForSelector('.ask'); await shot('ask'); ck(net.n === 0 && (await page.locator('.ask strong').innerText()).includes('2'), '先问一句，写明几首能放整首，还没去连 YouTube');
+  await page.click('.ask .yes'); await until(() => !!window.TUBE); ck(await page.locator('.ask').count() === 0 && !(await tube()).log.length, '同意后连上 YouTube，唱片还没上机，什么都不放');
+  await T(() => { window.LAG = 1500; }); await st(() => { const s = window.stage; s.T = s.Tgoal = 3; s.warp(3); void s.playAt(0, 0); }); await until(() => window.stage.deck.down && window.stage.deck.spot.zone === 'track'); const w0 = (await here()).time; await page.waitForTimeout(700); const w1 = (await here()).time; ck(w1 - w0 < 0.3 && await st(() => window.stage.deck.rpm > 33), '视频还在缓冲：唱盘照转，唱针等着'); await until(() => window.TUBE.s === 1); await T(() => { window.LAG = 400; });
+  const pace = await T(async () => { const w = t => new Promise(r => setTimeout(r, t)), s = window.stage; await w(700); const a = s.deck.spot.time, x = performance.now(); let far = 0; for (let i = 0; i < 20; i++) { await w(100); far = Math.max(far, Math.abs(s.deck.spot.time - window.TUBE.real())); } return [(s.deck.spot.time - a) / (performance.now() - x) * 1000, far]; }); ck(Math.abs(pace[0] - 1) < 0.2 && pace[1] < 0.9, `唱针跟着视频走（${pace[0].toFixed(2)} 倍，最多差 ${pace[1].toFixed(2)} 秒）`);
+  ck(await st(() => Math.abs(window.stage.deck.groove.bands[0].play - 216.4) < 0.01) && (await page.locator('.info span').innerText()).includes('/ 3:36'), '这首按视频的真长度走'); ck(await clear(), '视频窗够大，前面没有东西挡着'); await shot('on');
+  await page.click('.cluster .ic:last-child'); await page.waitForTimeout(500); ck(await clear() && (await page.locator('.sides li').nth(2).innerText()).includes('30 秒试听'), '打开曲目面板，小窗让到旁边；没有视频的标着 30 秒试听'); await shot('panel');
+  await tube(); await page.click('.sides section:first-child li:nth-child(2) button'); await until(() => window.TUBE.s === 1 && window.TUBE.id === 'videoBBBBBB' && window.stage.deck.down); { const x = await tube(); ck(x.log.some(x => /^(cue videoBBBBBB|load videoBBBBBB [01])$/.test(x)) && x.t < 3, '点第二首：换成那首的视频从头放'); } await page.keyboard.press('Escape');
+  await st(() => { const d = window.stage.deck; d.setCue(true); }); await until(() => window.TUBE.s === 2); ck(true, '抬针，视频停'); await st(() => { const s = window.stage, d = s.deck, b = d.groove.bands[1]; d.armR = b.r0 - (b.r0 - b.r1) * 0.5; d.setCue(false); }); await until(() => window.TUBE.s === 1 && Math.abs(window.TUBE.real() - 142) < 3); ck((await tube()).log.some(x => /^seek 14[0-3]$/.test(x)), '唱针挪到中间落下，视频跳到那里');
+  await page.waitForTimeout(1200); await T(() => window.TUBE.set(2)); await until(() => window.stage.deck.lift > 0.9); ck(true, '在小窗里按暂停，唱臂抬起来'); await page.waitForTimeout(1000); await T(() => window.TUBE.set(1)); await until(() => window.stage.deck.down && window.TUBE.s === 1); ck(true, '再按播放，唱针落回去');
+  await page.waitForTimeout(1200); await T(() => { window.TUBE.base = 250; window.TUBE.t0 = performance.now(); }); await until(() => Math.abs(window.stage.deck.spot.time - 250) < 4); ck(true, '拖视频的进度条，唱针跟过去'); await T(() => { window.TUBE.base = 282; window.TUBE.t0 = performance.now(); }); await until(() => window.stage.deck.spot.track === 2 && window.stage.audio.voices.get(2)?.el.currentTime > 0.2); ck((await tube()).s !== 1, '放完接下一首：没有视频的放 30 秒试听，视频停着');
+ },
+ /** 小窗的意外和各种屏幕：视频没了、连不上、手机、横屏、关掉 */
+ async window() {
+  const net = await fakeTube(ctx, '4805'), T = f => page.evaluate(f); await page.setViewportSize({ width: 1100, height: 720 }); await open(DISC); await page.click('.ask .yes'); await until(() => !!window.TUBE); await st(() => { const s = window.stage; s.T = s.Tgoal = 3; s.warp(3); });
+  await T(() => { window.BAD = 'videoAAAAAA'; }); await st(() => void window.stage.playAt(0, 0)); await until(() => !window.stage.pressing.sides[0].tracks[0].video && window.stage.deck.down && window.stage.audio.voices.get(0)?.el.currentTime > 0.2); ck(true, '视频放不了，这首自动换成试听');
+  await page.setViewportSize({ width: 390, height: 844 }); await st(() => void window.stage.playAt(0, 1)); await until(() => window.TUBE.s === 1 && window.stage.deck.down); await page.waitForTimeout(600); ck(await clear(), '手机上也不挡'); await shot('phone'); await page.click('.cluster .ic:last-child'); await page.waitForTimeout(500); ck(await clear(), '手机上打开曲目也不挡'); await shot('phone-panel'); await page.keyboard.press('Escape'); await page.setViewportSize({ width: 740, height: 370 }); await page.waitForTimeout(500); ck(await clear(), '横屏也不挡'); await page.setViewportSize({ width: 1100, height: 720 });
+  await page.click('.tube button'); await until(() => !window.TUBE && window.stage.audio.voices.has(1)); ck(await page.locator('.tube').count() === 0, '关掉小窗，回到试听'); net.dead = true; await page.reload(); await page.waitForSelector('.deck .go'); await page.click('.cluster .ic:last-child'); await page.click('.own:has(.lucide-monitor-play) button'); await until(() => document.querySelector('.toast')?.textContent.includes('连不上 YouTube')); ck(true, '记住了选择；连不上时说清楚，照放试听'); const n = errs.findIndex(e => /ERR_FAILED/.test(e)); if (n >= 0) errs.splice(n, 1);
  },
  /** 整首：名单、搜索、专辑页、真标芯、从头放到尾；取不到时说清楚，能再取 */
  async old() {

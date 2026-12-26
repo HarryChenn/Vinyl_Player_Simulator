@@ -33,7 +33,7 @@ func script(s string) (k int) {
 }
 
 // 艺人的本名，加上换了一种文字的写法（Naoko Gushima ↔ 具島直子）。同一种文字的花样写法太多，用处不大，不收；每种文字留最短的四个
-func names(file, dir string) {
+func spellings(file, dir string) {
 	f, err := os.Open(file)
 	check(err)
 	defer f.Close()

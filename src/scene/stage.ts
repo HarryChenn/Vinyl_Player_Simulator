@@ -374,7 +374,7 @@ export class Stage {
     const v = new THREE.Vector3(), R = this.pressing ? dimsOf(this.pressing).far : 1.5, o = this.rig.controls;
     if (n === 'pull') this.sleeve!.localToWorld(v.set(R * 0.84, 0, 0.05)); else if (n === 'take') this.inner!.localToWorld(v.set(R * 0.5, 0, 0.05)); else if (n === 'seat') v.copy(this.record!.position).add(new THREE.Vector3(0, -R * 0.68, 0.1));
     else if (n === 'flip' || n === 'swap' || n === 'store') v.copy(this.record!.position).add(new THREE.Vector3(0, 0.03, R * 0.68));
-    else if (n === 'stylus') this.rig.stylus.getWorldPosition(v); else if (n === 'vol') this.hifi?.knob.getWorldPosition(v); else (n === 'speed' ? o[`rpm${this.pressing!.rpm}`] : n === 'lever' ? o.cue : n === 'lift' ? o.arm : o[n]).getWorldPosition(v);
+    else if (n === 'stylus') this.rig.stylus.getWorldPosition(v); else if (n === 'vol') (this.hifi?.knob ?? o.vol)?.getWorldPosition(v); else (n === 'speed' ? o[`rpm${this.pressing!.rpm}`] : n === 'lever' ? o.cue : n === 'lift' ? o.arm : o[n]).getWorldPosition(v);
     if (n === 'arm' || n === 'lift') this.rig.controls.arm.localToWorld(v.set(0.33, 0.03, 0)); v.project(this.cam); return [(v.x + 1) / 2 * this.el.clientWidth, (1 - v.y) / 2 * this.el.clientHeight];
   }
   get dragging() { return this.drag?.moved ? this.drag.id : ''; }
@@ -452,7 +452,7 @@ export class Stage {
       this.sleeve.updateMatrixWorld();
       const f = this.sleeve.userData.flap as THREE.Object3D | null; if (f) f.rotation.y = -this.gate * (Math.PI - 0.12);
     }
-    this.rig.update(this.deck, this.power, !!this.pressing?.largeHole, this.ride(), dt); this.camera(dt); this.msgT -= dt; if (this.msgT < 0) this.message = ''; this.emitT -= dt; if (this.emitT < 0) { this.emitT = 0.1; this.emit(); }
+    this.rig.update(this.deck, this.power, !!this.pressing?.largeHole, this.ride(), dt, this.audio.volume); this.camera(dt); this.msgT -= dt; if (this.msgT < 0) this.message = ''; this.emitT -= dt; if (this.emitT < 0) { this.emitT = 0.1; this.emit(); }
   }
   /** 盘面不会绝对平：算出针尖处的高低，唱臂随它起伏 */
   private ride() {

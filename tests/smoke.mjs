@@ -36,7 +36,7 @@ const PARTS = {
   await page.click('.lang'); ck(await page.getAttribute('input[type=search]', 'placeholder') === "Album, artist or song" && await page.title() === 'Vinyl Simulator', '切到英文');
   await page.click('.crate li:nth-child(2) a'); await page.waitForSelector('.versions li'); await page.click('.versions li:nth-child(3) button'); ck(!/[\u4e00-\u9fff]/.test((await page.locator('.spec, .bar, .meta').allInnerTexts()).join('')), '英文界面的版本说明没有漏翻'); await page.click('.lang');
   await page.click('.pick .ic'); await page.click('.pick .go'); await until(() => !!window.stage?.sleeve && !!document.querySelector('.deck .go'));
-  await page.goto(url + DBG + '#/shelf'); await page.waitForSelector('.crate li'); ck(await page.locator('.crate li').count() === 2, '收藏和最近播放');
+  await page.goto(url + DBG + '#/shelf'); await page.waitForSelector('.crate li'); ck(await page.locator('.crate li').count() === 2, '收藏和最近播放'); { const t = await page.locator('.crate li a > span').first().innerText(), out = await page.locator('.crate .sleeve').first().evaluate(e => getComputedStyle(e).getPropertyValue('--out')); ck(/ · .*[胶透纹]/.test(t) && +out > 0, `收藏的是彩胶，封套边上露出来，写着颜色（${t}）`); }
   await ctx.route(/apple\.com|mzstatic/, r => r.abort()); await page.evaluate(() => { location.hash = '#/'; location.reload(); }); await page.click('.tabs button:nth-child(2)'); await page.waitForFunction(n => document.querySelectorAll('.crate canvas.cover').length === n, PICKS.filter(a => !a.mb).length); ck(true, '连不上 Apple 时用占位封面'); for (let i = errs.length; i--;) if (/ERR_FAILED/.test(errs[i])) errs.splice(i, 1);
  },
  async catalog() {
@@ -211,6 +211,7 @@ const PARTS = {
   // 自己动手放：放完一面提示翻面，点唱片就翻
   await st(() => { const s = window.stage; s.goto(3); s.warp(4); s.cueTrack(0); }); await run('s.deck.down'); await end(); ck(await st(() => window.stage.next()) === 'lift', '自己放时，放完停在尾槽，等你抬唱臂'); await st(() => window.stage.doNext()); ck(await run('s.next() === "flip"'), '唱臂放回去，提示翻面');
   await page.mouse.click(...await at('flip')); ck(await run('s.side === 1 && s.flip === s.flipGoal && !s.auto') && await st(() => window.stage.T) === 3, '点一下盘上的唱片，翻到 B 面'); await st(() => window.stage.cueTrack(0)); await run('s.deck.down'); await end(); await st(() => window.stage.doNext()); ck(await run('s.next() === "swap"'), 'B 面放完，提示换下一张');
+  await st(async () => { await window.stage.setTurntable('case'); await window.stage.rig.ready; }); await until(() => !window.stage.hifi && !!window.stage.rig.controls.vol); await page.waitForTimeout(600); { const v = () => st(() => window.stage.state().volume), a = await v(); await drag(await at('vol'), -60, 40); const b = await v(); await shot('case'); ck(b < a - 0.05 && await st(() => window.stage.deck.atRest), `手提箱没有功放，拖它台面上的旋钮调音量（${a} → ${b.toFixed(2)}）`); }
  },
  async views() {
   await open(DISC); await st(() => { const s = window.stage; s.T = s.Tgoal = 3; s.cueTrack(0); s.warp(3); }); await until(() => window.stage.deck.down && window.stage.deck.rpm > 33);

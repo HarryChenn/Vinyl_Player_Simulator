@@ -10,8 +10,10 @@ import type { TurntableSpec } from './turntables';
 export const Y0 = 1.3;
 const PIVOT = new THREE.Vector3(1.75, 0, -1.25), BASE = Math.atan2(PIVOT.z * -1, PIVOT.x * -1), BETA = 0.37;
 const ARM_Y = 0.2;
+/** 音量旋钮从头到尾转多少 */
+export const TURN = Math.PI * 1.5;
 
-export interface TurntableRig { root: THREE.Group; /** 模型装好了 */ ready: Promise<void>; /** 会投影的零件此刻摆成什么样，变了就要重画影子 */ parts: number; platter: THREE.Group; stylus: THREE.Object3D; hits: THREE.Object3D[]; controls: Record<string, THREE.Object3D>; light(id: string, k: number): void; /** 键按一下就弹回；hold 是手指还压着哪个键 */ press(id: string): void; hold(id: string): void; /** ride：针尖处盘面的起伏高度，唱臂跟着走 */ update(d: Deck, power: boolean, adaptor: boolean, ride?: number, dt?: number): void; radiusFromPoint(p: THREE.Vector3): number; armPlaneY: number }
+export interface TurntableRig { root: THREE.Group; /** 模型装好了 */ ready: Promise<void>; /** 会投影的零件此刻摆成什么样，变了就要重画影子 */ parts: number; platter: THREE.Group; stylus: THREE.Object3D; hits: THREE.Object3D[]; controls: Record<string, THREE.Object3D>; light(id: string, k: number): void; /** 键按一下就弹回；hold 是手指还压着哪个键 */ press(id: string): void; hold(id: string): void; /** ride：针尖处盘面的起伏高度，唱臂跟着走 */ update(d: Deck, power: boolean, adaptor: boolean, ride?: number, dt?: number, volume?: number): void; radiusFromPoint(p: THREE.Vector3): number; armPlaneY: number }
 
 export const std = (color: string, metalness = 0, roughness = 0.5, extra: THREE.MeshPhysicalMaterialParameters = {}) => new THREE.MeshPhysicalMaterial({ color, metalness, roughness, ...extra });
 export function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; return m; }
@@ -30,6 +32,8 @@ export function buildTurntable(spec: TurntableSpec): TurntableRig {
   spec.speeds.forEach((r, i) => { const x = 1.12 + i * 0.27, g = part(`rpm${r}`); zone(`rpm${r}`, g, box(0.27, 0.18, 0.42), x, 1.17, 1.56); mark(`rpm${r}`, g, x, 1.19, 1.575); });
   const CUE = new THREE.Vector3(2.32, 1.24, -0.98), cue = part('cue', root, CUE.x, CUE.y, CUE.z); zone('cue', cue, box(0.3, 0.3, 0.7), 0, 0, 0.24); mark('cue', cue, 0, 0.03, 0.42);
   const tower = part('power', root, -1.55, 0, 1.02); if (B === 'dj') zone('power', tower, cyl(0.17, 0.17, 0.28, 16), 0, 1.26, 0); const crank = part('crank', root, 0, 0.66, 0.5);
+  // 手提箱自己出声，音量旋钮就在台面上；其余几台的在功放上（hifi.ts），留声机没有
+  const VOL = new THREE.Vector3(2.32, 1.14, 1.46), dial = part('vol', root, VOL.x, VOL.y, VOL.z); if (B === 'case') { zone('vol', dial, box(0.56, 0.3, 0.52), 0, 0.08, 0); mark('vol', dial, 0, 0.13, 0); }
   if (B === 'horn') zone('start', crank, box(0.6, 0.9, 0.3), 3.2, -0.3, 0);
 
   // 唱臂：swing 绕立柱转，arm 还会抬
@@ -57,12 +61,12 @@ export function buildTurntable(spec: TurntableSpec): TurntableRig {
   const cables = new THREE.Group(); cables.name = 'cables'; root.add(cables);
   if (B !== 'horn' && B !== 'case') cables.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[1.27, 0.43, -1.8], [1.28, 0.36, -2.05], [1.5, 0.05, -2.3], [2.7, 0.03, -2.5], [4.6, 0.03, -2.75], [5.6, 0.03, -3.15], [5.9, -0.02, -3.36]].map(v => new THREE.Vector3(...(v as [number, number, number])))), 90, 0.03, 10), std('#1a1a1a', 0, 0.6)));
 
-  const mats = surface(looks(spec)), glowing: Record<string, THREE.MeshPhysicalMaterial[]> = {}, live = /^(start|rpm\d+|cue|arm|yoke)$/;
+  const mats = surface(looks(spec)), glowing: Record<string, THREE.MeshPhysicalMaterial[]> = {}, live = /^(start|rpm\d+|cue|vol|arm|yoke)$/;
   const ready = model(`tt-${spec.id}`).then(({ scene, ao }) => {
     for (const o of [...scene.children]) {
       const name = o.name.replace('~', ''), to = parts[name]; if (!to) continue; const id = name === 'yoke' ? 'arm' : name; o.userData.name = name;
       // 模型按唱机整体的坐标做；自己会转的部件，原点在转轴上
-      if (to === cue) o.position.sub(CUE); if (to === crank || to === tower) o.position.sub(to.position); to.add(o);
+      if (to === cue) o.position.sub(CUE); if (to === crank || to === tower || to === dial) o.position.sub(to.position); to.add(o);
       const own = live.test(name) ? id : ''; const got = mats.dress(o, own, ao); if (own) (glowing[own] ??= []).push(...got);
     }
   });
@@ -73,7 +77,8 @@ export function buildTurntable(spec: TurntableSpec): TurntableRig {
     light(id, k) { for (const m of glowing[id] ?? []) if (!/^lamp/.test(m.name)) { m.emissive.set('#ffffff'); m.emissiveIntensity = k; } },
     press(id) { pressed[id] = 1; }, hold(id) { if (held) pressed[held] = 1; held = id; },
     radiusFromPoint(p) { const a = Math.atan2(p.z - PIVOT.z, p.x - PIVOT.x); let t = BASE - a; if (t < -Math.PI) t += Math.PI * 2; const th = Math.min(armAngle(2.04), Math.max(armAngle(0.52), t)); return Math.sqrt(2.15 ** 2 + ARM_LEN ** 2 - 2 * 2.15 * ARM_LEN * Math.cos(th)); },
-    update(d, power, ad, ride = 0, dt = 0) {
+    update(d, power, ad, ride = 0, dt = 0, volume = 0.5) {
+      dial.rotation.y = TURN / 2 - volume * TURN;
       platter.rotation.y = -d.angle; swing.rotation.y = -(BASE - armAngle(d.armR)); arm.rotation.z = d.lift * 0.042 + ride / ARM_LEN;
       if (blur && still && stillMat) { const k = Math.min(1, Math.max(0, (d.rpm - 6) / 16)), a = strobeAngle(d.angle, d.rpm, d.time, d.speed); blur.opacity = k; stillMat.opacity = power ? k * 0.95 : 0; still.offset.x = (((LAMP - SPAN / 2 + a) / Math.PI / 2) % 1 + 1) % 1; }
       // 键按下去马上到底，松开弹回来；选中的转速键停在低一点的位置

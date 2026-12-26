@@ -3,12 +3,10 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { contactShadow } from './extras';
 import { canvas } from './art';
 import { canvasTex } from './record';
-import { mesh, std } from './turntable';
+import { mesh, std, TURN } from './turntable';
 import { model, surface, tile, type Look } from './models';
 import type { TurntableSpec } from './turntables';
 
-/** 功放旋钮从最小到最大转 270° */
-const TURN = Math.PI * 1.5;
 export interface Meter { l: number; r: number; kick: number }
 export interface Hifi { root: THREE.Group; ready: Promise<void>; knob: THREE.Object3D; light(k: number): void; update(m: Meter, volume: number, dt: number): void }
 

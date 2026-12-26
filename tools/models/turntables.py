@@ -1,5 +1,5 @@
 """六台唱机，造型都是原创。用法：python turntables.py 字体.ttf 输出目录 [机型…]；环境变量 RES 遮蔽图边长、SPP 采样
-每个能动的部件是一个节点（platter、arm、yoke、start、rpm33、cue、power、crank…），网页按名字接上动作。唱臂在自己的坐标里做：原点是支点，x 指向唱头。"""
+每个能动的部件是一个节点（platter、arm、yoke、start、rpm33、cue、vol、power、crank…），网页按名字接上动作。唱臂在自己的坐标里做：原点是支点，x 指向唱头。"""
 import sys, os, math
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit import *
@@ -190,6 +190,10 @@ def case(M):
     arm_base(M, DECK - .02, 'cream', 'gold', .36); arm_rest(M, post='cream', clip='cream'); cue_lever(M, knob='cream')
     button('start', -1.42, 1.5, M, r=.15, h=.09, m='gold'); node('start'); turned([(0, 0), (.105, 0), (.105, .008), (0, .012)], M['cream'], (-1.42, DECK + .084, 1.5), n=40, b=.003)
     for r, x in ((33, 1.12), (45, 1.39), (78, 1.66)): button(f'rpm{r}', x, 1.575, M, r=.08, h=.045, m='gold')
+    # 音量旋钮：台面上一圈刻度，钮上一条指示线，正中朝里
+    node('static'); vx, vz = 2.32, 1.46; text('VOL', vx, DECK + .0015, 1.70, .045, M['ink'])
+    for i in range(11): t = math.radians(-135 + 27 * i); lathe([(0, 0), (.0085 if i % 5 else .013, 0), (0, .0012)], M['ink'], (vx + .205 * math.sin(t), DECK, vz - .205 * math.cos(t)), n=16, **g())
+    node('vol'); turned([(0, 0), (.165, 0), (.165, .012), (.15, .018), (0, .018)], M['gold'], (vx, DECK, vz), n=64, b=.003); knurled([(0, .018), (.142, .018), (.142, .105), (.13, .12), (.118, .124), (0, .124)], M['cream'], (vx, DECK, vz), teeth=48, depth=.007, band=(.03, .104)); turned([(0, .12), (.108, .12), (.108, .128), (0, .131)], M['gold'], (vx, DECK, vz), n=56, b=.003); plate(vx - .009, vx + .009, vz - .1, vz - .02, DECK + .1295, DECK + .1325, M['ink'], 0, 0, 1, fine=0)
     node('platter'); turned([(0, -.13), (1.29, -.13), (1.325, -.11), (1.325, -.02), (1.31, 0), (1.285, 0), (1.285, -.02), (0, -.02)], M['alu'], (0, 1.295, 0), n=128, b=.008); mat_rings(M, 1.275, .52, 'rubber'); spindle(M); adaptor(M)
     arm('straight', M, 'cream', 'cream', 'cream', r=.036)
 

@@ -18,6 +18,8 @@ function part(s: string): string | undefined {
 /** 胶色的说法。中文：“Blue Translucent” → “半透明蓝胶”；方括号里的商品名照抄 */
 export function lookText(text: string, short = false): string {
   if (text === 'Shellac') return L('虫胶', 'Shellac'); if (text === 'Diamond Disc') return L('钻石唱片', 'Diamond Disc'); if (getLang() !== 'zh' || CJK.test(text)) return short ? tr(text).replace(/\s*\[.*?\]/g, '') : tr(text);
+  // “Red Heart”：颜色后面直接跟外形
+  const cut = /^([\w ]+?)[ -](heart|star)(?:[ -]shaped)?$/i.exec(text.trim()), hue = cut && part(cut[1]); if (hue) return (cut[2].toLowerCase() === 'heart' ? '心形' : '星形') + hue + (/[黑白红蓝黄绿粉橙紫金银灰棕青]$/.test(hue) ? '胶' : '');
   // “Green [Forest Green]”：方括号里说得更细、又翻得出来的，直接叫森林绿。画的也是那种颜色
   const fine = /^([\w-]+) *[[(]([^\])]+)[\])]$/.exec(text.trim()); if (fine && COLOR[fine[1].toLowerCase()] && !/[,/&+]| and /.test(fine[2])) { const c = (t: string) => parseVinylLook(t), zh = part(fine[2]); if (zh && c(fine[2]).style !== 'black' && c(text).colors.join() === c(fine[2]).colors.join() && c(text).style === c(fine[2]).style) return /[黑白红蓝黄绿粉橙紫金银灰棕青]$/.test(zh) ? zh + '胶' : zh; }
   // 说的不是胶色的几段（店家限定、附赠品）放到括号里照抄

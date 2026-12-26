@@ -216,12 +216,14 @@ const PARTS = {
   await st(() => { const s = window.stage; s.goto(3); s.warp(4); s.cueTrack(0); }); await run('s.deck.down'); await end(); ck(await st(() => window.stage.next()) === 'lift', '自己放时，放完停在尾槽，等你抬唱臂'); await st(() => window.stage.doNext()); ck(await run('s.next() === "flip"'), '唱臂放回去，提示翻面');
   await page.mouse.click(...await at('flip')); ck(await run('s.side === 1 && s.flip === s.flipGoal && !s.auto') && await st(() => window.stage.T) === 3, '点一下盘上的唱片，翻到 B 面'); await st(() => window.stage.cueTrack(0)); await run('s.deck.down'); await end(); await st(() => window.stage.doNext()); ck(await run('s.next() === "swap"'), 'B 面放完，提示换下一张');
   await st(async () => { await window.stage.setTurntable('case'); await window.stage.rig.ready; }); await until(() => !window.stage.hifi && !!window.stage.rig.controls.vol); await page.waitForTimeout(600); { const v = () => st(() => window.stage.state().volume), a = await v(); await drag(await at('vol'), -60, 40); const b = await v(); await shot('case'); ck(b < a - 0.05 && await st(() => window.stage.deck.atRest), `手提箱没有功放，拖它台面上的旋钮调音量（${a} → ${b.toFixed(2)}）`); }
+  // 自动播放两步之间停顿的那一下点封套：听手的，收回去，不接着往下演
+  await st(() => { const s = window.stage; s.stop(); s.shown = false; s.T = s.Tgoal = 0; s.setView('auto'); s.warp(2); void s.autoplay(); }); await st(async () => { const s = window.stage; for (let i = 0; i < 200 && s.T < 2; i++) { s.warp(0.2); await new Promise(r => setTimeout(r, 5)); } }); const mid = await st(() => { const s = window.stage, was = s.T; s.stopAuto(); void s.putAway(); return was; }); ck(mid === 2 && await run('s.T === 0 && !s.auto'), '自动播放半路点封套，唱片收回去，不会卡住');
  },
  async views() {
   await open(DISC); await st(() => { const s = window.stage; s.T = s.Tgoal = 3; s.cueTrack(0); s.warp(3); }); await until(() => window.stage.deck.down && window.stage.deck.rpm > 33);
   { const off = await st(() => !window.stage.focus.shot); await st(() => { window.stage.setView('needle'); window.stage.warp(3); }); await page.waitForFunction(() => !!window.stage.focus.shot); ck(off && await st(() => window.stage.r.getContext().getError()) === 0, '针尖视角才有景深，没有图形错误'); await st(() => { window.stage.setView('auto'); window.stage.warp(3); }); }
   await drag([30, 200], 120, 20); ck(await st(() => window.stage.view) === 'free', '拖空白处转视角'); await page.click('.cluster .ic:nth-last-child(3)');
-  await page.click('.deck .go'); await until(() => window.stage.deck.atRest && window.stage.deck.rpm < 1); ck(true, '停下，唱臂归位'); await settle();
+  await page.click('.deck .go'); await until(() => window.stage.deck.atRest && window.stage.deck.rpm < 1); ck(true, '停下，唱臂归位'); await page.keyboard.press('9'); await page.waitForTimeout(200); ck(await st(() => !window.stage.deck.motor && window.stage.deck.atRest && !window.stage.deck.job), '按了这一面没有的曲目号，唱机不动'); await settle();
   await page.click('.cluster .ic:nth-last-child(2)'); await page.click('.decks li:nth-child(2) button'); ck(await st(() => window.stage.state().table.id) === 'walnut', '看图换唱机'); await page.keyboard.press('Escape'); await page.waitForTimeout(100);
  },
  async top() {

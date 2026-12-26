@@ -33,9 +33,11 @@ export function Browse() {
   const fetchOld = () => { setLost(false); oldRecords().then(setOld, () => setLost(true)); };
   useEffect(() => { if ((aged || text.length > 1) && !old.length) fetchOld(); }, [aged, text]);
   // 目录里有的马上出来，接着翻分片名单；停下来不打字了，再到数据库里找，顺便配上封面
-  const deeper = async (t: string) => keep(await findDeep(t).catch(() => []));
+  const deeper = async (t: string, put?: (l: Entry[]) => void) => keep(await findDeep(t, undefined, l => put?.(keep(l))).catch(() => []));
   const known = async (id: number) => {
-    const [rows, l] = await Promise.all([deeper(text), findSongs(text).catch(() => [])]); if (id === run.current) setTunes({ of: text, l }); await loadAll(deepMeta()); if (id !== run.current) return rows; const near = joined(state.list, text), to = near || (rows.length || find(state.list, text).length || pk.some(x => matchPick(x, text)) ? '' : spelled(state.list, text)), more = to ? await deeper(to) : [];
+    // 歌曲排在唱片上面，两样都有了才一起露出来，免得把正在看的往下推
+    const songs = findSongs(text).catch(() => []), show = async (part: Entry[]) => { const l = await songs; if (id !== run.current) return; setTunes({ of: text, l }); if (part.length) setDeep(part); };
+    const rows = await deeper(text, l => void show(l)); await show(rows); await loadAll(deepMeta()); if (id !== run.current) return rows; const near = joined(state.list, text), to = near || (rows.length || find(state.list, text).length || pk.some(x => matchPick(x, text)) ? '' : spelled(state.list, text)), more = to ? await deeper(to) : [];
     if (id === run.current) setFix(to ? { of: text, to, same: !!near, rows: more } : undefined); return rows;
   };
   const online = async () => { clearTimeout(timer.current); const id = ++run.current; if (text.length < 2 && !/[^\x00-\x7f]/.test(text)) return; setNet('busy'); const rows = await known(id); if (id !== run.current) return; setDeep(rows); const s = split(text), ask = s.name && s.years.length && !rows.some(e => s.years.every(y => fold(e.a.title).includes(y.word))) ? s.name : joined(state.list, text) || text; try { await searchOnline(ask, l => { if (id !== run.current) return false; setMore(l); return true; }, rows); if (id === run.current) { setNet(''); setFin(text); } } catch (e) { if (id === run.current) { setNet(errText(e)); setFin(text); } } };

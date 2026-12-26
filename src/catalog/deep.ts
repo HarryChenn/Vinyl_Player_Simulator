@@ -24,8 +24,8 @@ async function hits(m: Meta, w: string, dir = ''): Promise<Hits> {
   const head = r.at; for (const x of take) { r.at = head + x.from; for (let i = 0, p = 0; i < x.n; i++) { const v = r.int(); p += Math.floor(v / 32); at.set(p, Math.max(at.get(p) ?? 0, v % 32 * 2 + (x.exact ? 1 : 0))); } }
   return { at, part };
 }
-/** 按名字搜，热门的在前；艺人名对上的比专辑名对上的靠前 */
-export async function findDeep(q: string, max = 160): Promise<Entry[]> {
+/** 按名字搜，热门的在前；艺人名对上的比专辑名对上的靠前。名字分批取，每到一批就把目前有的交给 put，后来的只接在后面 */
+export async function findDeep(q: string, max = 160, put?: (l: Entry[]) => void): Promise<Entry[]> {
   const s = split(q), years = s.name ? s.years : [], words = wordsOf(fold(s.name || q)), m = words.length ? await deepMeta() : undefined; if (!m) return [];
   const lists = await Promise.all(words.map(w => hits(m, w))); if (lists.some(l => !l.at.size)) return [];
   // 太常见的词名单不全，只用来排序，取到名字以后再核对；在名单里找到的不用核对，那也可能是艺人的另一种写法
@@ -35,6 +35,7 @@ export async function findDeep(q: string, max = 160): Promise<Entry[]> {
   for (let k = 0; k < found.length && out.length < max && asked.size < 36; k += 24) {
     const some = found.slice(k, k + 24); some.forEach(([i]) => asked.add(Math.floor(i / m.per)));
     for (const [k, e] of (await Promise.all(some.map(([i]) => row(m, i)))).entries()) { if (!e) continue; const doubt = words.filter((_, w) => !lists[w].at.has(some[k][0])); if (years.length && !inYears(years, e.key ||= fold(`${e.a.artist} ${e.a.title}`), e.a.year)) continue; if (doubt.length) { const have = wordsOf(e.key ||= fold(`${e.a.artist} ${e.a.title}`)); if (!doubt.every(w => have.some(h => h === w || loose(w) && h.startsWith(w)))) continue; } out.push(e); }
+    if (out.length && k + 24 < found.length) put?.(out.slice(0, max));
   }
   return out.slice(0, max);
 }

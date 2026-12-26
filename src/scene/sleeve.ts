@@ -60,6 +60,8 @@ export function buildSleeve(a: Album, p: Pressing, cover?: CanvasImageSource, ba
   root.userData = { w, flap, depth: depth + (flap ? 0.07 : 0.04) }; return root;
 }
 
+/** 纸边这种极窄的面，正好和视线平行时深度算不准，会隔着封面透出一条细线：越斜的面越往后推 */
+const thin = <T extends THREE.Material>(m: T): T => { m.polygonOffset = true; m.polygonOffsetFactor = 2; m.polygonOffsetUnits = 1; return m; };
 export function buildInner(p: Pressing, a: Album) {
   const root = new THREE.Group(), w = dimsOf(p).far * 2 + (p.packaging === 'paper' ? 0.02 : 0.06), hole = p.inner !== 'printed', lr = dimsOf(p).label;
   const color = { white: '#f3f1ec', kraft: '#c6a77a', black: '#1b1b1d', printed: '#ffffff' }[p.inner], h = w / 2;
@@ -67,8 +69,8 @@ export function buildInner(p: Pressing, a: Album) {
   if (!hole) { map.dispose(); const [c, g] = canvas(1024); drawCover(g, 1024, a, true); g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(0, 0, 1024, 1024); g.fillStyle = '#1b1b1b'; g.font = `700 40px ${FONT}`; p.sides.flatMap(x => x.tracks).slice(0, 14).forEach((t, i) => g.fillText(t.title, 80, 130 + i * 62)); map = canvasTex(c); }
   // 薄纸贴着唱片：盘面处顶起来，边上塌下去，封底一侧两角剪圆
   const R = dimsOf(p).far, round = 0.075, rims = [rimOf(w, [0.012, 0.012, round, round]), rimOf(w, [round, round, 0.012, 0.012])], wave = (y: number, q: number) => 0.0016 * Math.sin(y * 5 + q) * Math.sin(y * 2.3 + q * 2), lid = thickOf(p) + 0.0022, skin = (q: number): Lift => (x, y) => lid + 0.003 * (1 - ease(Math.hypot(x, y), R, R + 0.06)) + wave(y, q) * ease(x, h * 0.5, h);
-  const m = new THREE.MeshStandardMaterial({ map, bumpMap: pm.bump, bumpScale: 1.6, roughness: 0.86 }), dim = new THREE.MeshStandardMaterial({ map: pm.map, roughness: 0.92, color: '#e2ded6' });
-  for (const [q, turn, rim] of [[0.4, 0, rims[0]], [2.1, Math.PI, rims[1]]] as const) { const z = skin(q), g = new THREE.Group(); for (const o of [new THREE.Mesh(panel(rim, w, z, { hole: hole ? lr * 0.98 : 0 }), m), new THREE.Mesh(panel(rim, w, z, { hole: hole ? lr * 0.98 : 0, back: true, inset: 0.0012 }), hole ? dim : m), new THREE.Mesh(lip(rim, w, z, 0.0012), m)]) { o.castShadow = o.receiveShadow = true; g.add(o); } g.rotation.y = turn; root.add(g); }
-  for (const side of ['left', 'top', 'bottom'] as const) { const o = new THREE.Mesh(fold(w, side, (x, y) => -skin(2.1)(-x, y), skin(0.4), 0.002, round), m), uv = o.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5, 0.01); root.add(o); }
+  const m = new THREE.MeshStandardMaterial({ map, bumpMap: pm.bump, bumpScale: 1.6, roughness: 0.86 }), dim = new THREE.MeshStandardMaterial({ map: pm.map, roughness: 0.92, color: '#e2ded6' }), edge = thin(m.clone());
+  for (const [q, turn, rim] of [[0.4, 0, rims[0]], [2.1, Math.PI, rims[1]]] as const) { const z = skin(q), g = new THREE.Group(); for (const o of [new THREE.Mesh(panel(rim, w, z, { hole: hole ? lr * 0.98 : 0 }), m), new THREE.Mesh(panel(rim, w, z, { hole: hole ? lr * 0.98 : 0, back: true, inset: 0.0012 }), hole ? dim : m), new THREE.Mesh(lip(rim, w, z, 0.0012), edge)]) { o.castShadow = o.receiveShadow = true; g.add(o); } g.rotation.y = turn; root.add(g); }
+  for (const side of ['left', 'top', 'bottom'] as const) { const o = new THREE.Mesh(fold(w, side, (x, y) => -skin(2.1)(-x, y), skin(0.4), 0.002, round), edge), uv = o.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5, 0.01); root.add(o); }
   root.userData = { w }; return root;
 }

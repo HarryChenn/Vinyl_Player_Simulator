@@ -23,9 +23,10 @@ const Credit = ({ a }: { a: Album }) => <>{credits(a.artist).map((x, i) => i % 2
 /** 看上去一样的压片放在一起：胶色、尺寸、外形、盘面图案都相同 */
 const alike = (p: Pressing) => [p.look.style, p.look.colors, p.look.drops, p.size, p.shape, p.holo?.kind, p.looks?.map(l => [l.style, l.colors])].join('|');
 const many = (n: number) => L(`${n} 个版本`, `${n} ${n === 1 ? 'pressing' : 'pressings'}`), MORE = 12;
+const HOLO: Record<Holo['kind'], [string, string]> = { hologram: ['全息图像', 'Hologram'], laser: ['激光刻纹', 'Laser etching'], foil: ['镭射膜', 'Holographic foil'], etched: ['蚀刻', 'Etching'] };
 /** 盘面上有什么、在哪一面；图案不是照原唱片画的，要说明 */
 function holoText(p: Pressing, h: Holo) {
-  const n = h.side === undefined ? '' : p.sides[h.side]?.name ?? String.fromCharCode(65 + h.side), [zh, en] = { hologram: ['全息图像', 'Hologram'], laser: ['激光刻纹', 'Laser etching'], foil: ['镭射膜', 'Holographic foil'], etched: ['蚀刻', 'Etching'] }[h.kind];
+  const n = h.side === undefined ? '' : p.sides[h.side]?.name ?? String.fromCharCode(65 + h.side), [zh, en] = HOLO[h.kind];
   return L(n ? `${n} 面有${zh}，图案是示意，不是原图` : h.kind === 'foil' ? `盘面是${zh}，花纹是示意` : `有${zh}，资料未注明在哪一面；图案是示意，不是原图`, n ? `${en} on side ${n}. The image is a stand-in, not the original artwork.` : h.kind === 'foil' ? `${en} surface. The pattern is a stand-in.` : `${en}; the database does not say which side. The image is a stand-in, not the original artwork.`);
 }
 /** 选中这一版的曲目，一面一列 */
@@ -79,7 +80,10 @@ export function AlbumPage({ src, id, pid = '' }: { src: Source; id: string; pid?
   if (!a) return <main><Nav /><p className={err ? 'note bad' : 'note'} role={err ? 'alert' : 'status'}>{err || L('正在读取专辑…', 'Loading the album…')}{err && <button className="text" onClick={() => setAgain(n => n + 1)}>{L('再试一次', 'Try again')}</button>}</p>{err.includes('Discogs') && <div className="fine"><Token onChange={() => setAgain(n => n + 1)} /></div>}</main>;
   const lands = a.pressings.length > 8 ? [...new Set(a.pressings.map(p => p.country))].sort() : [], groups = new Map<string, Pressing[]>(); for (const p of rows) groups.set(alike(p), [...groups.get(alike(p)) ?? [], p]);
   // 两种样子叫法一样时，带上方括号里的商品名区分
-  const nameOf = (p: Pressing, short = true) => [lookText(p.look.text, short), p.shape && !lookText(p.look.text, short).includes(L(...SHAPE[p.shape])) && L(...SHAPE[p.shape]), p.size !== 12 && `${p.inch ?? p.size}″`].filter(Boolean).join(' '), named = [...groups.values()].map(l => nameOf(l[0])), called = (l: Pressing[], p: Pressing) => { const n = nameOf(p); return named.filter(x => x === n).length > 1 ? nameOf(l.find(x => /\[/.test(x.look.text)) ?? p, false) : n; };
+  const nameOf = (p: Pressing, short = true) => [lookText(p.look.text, short), p.shape && !lookText(p.look.text, short).includes(L(...SHAPE[p.shape])) && L(...SHAPE[p.shape]), p.size !== 12 && `${p.inch ?? p.size}″`].filter(Boolean).join(' '), named = [...groups.values()].map(l => nameOf(l[0])), twice = (l: string[], n: string) => l.filter(x => x === n).length > 1,
+    // 名字一样、样子不一样的，把差在哪儿说出来：备注里才写半透明的、带蚀刻的、多碟各不相同的；还分不开就连商品名一起写
+    differ = (p: Pressing) => { const n = nameOf(p), h = p.holo && HOLO[p.holo.kind]; return !twice(named, n) ? n : (p.look.style === 'translucent' && !/透明|trans|clear/i.test(n) ? L('半透明', 'Translucent ') : '') + n + (h ? L(` + ${h[0]}`, ` + ${h[1].toLowerCase()}`) : '') + (p.looks ? ` × ${p.looks.length}` : ''); },
+    told = [...groups.values()].map(l => differ(l[0])), called = (l: Pressing[], p: Pressing) => twice(told, differ(l[0])) ? nameOf(l.find(x => /\[/.test(x.look.text)) ?? p, false) : differ(l[0]) === nameOf(l[0]) ? nameOf(p) : differ(p);
   const cur = a.pressings.find(p => p.id === hover) ?? picked, kept = !!picked && isSaved(a, picked), href = picked && `#/play/${a.source}/${encodeURIComponent(a.id)}/${encodeURIComponent(picked.id)}`, play = L('放上唱机', 'Play on the turntable'), same = picked && groups.get(alike(picked)) || [], discs = cur ? Number(/^(\d+) ?×/.exec(cur.notes ?? '')?.[1] ?? 1) : 1, more = cur ? detail(cur).join('，') : '';
   const peek = (id: string) => ({ onPointerEnter: (e: React.PointerEvent) => { if (e.pointerType === 'mouse') setHover(id); }, onPointerLeave: () => setHover('') });
   return <main><Nav />

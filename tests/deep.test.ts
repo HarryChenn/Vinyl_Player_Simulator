@@ -101,6 +101,8 @@ describe('格式说明的中文', () => {
   });
   it('胶色按词翻，有不认识的词就留原文', async () => {
     const { lookText, term } = await import('../src/catalog/terms'), { setLang } = await import('../src/i18n'); setLang('zh'); for (const [a, b] of [['Red Heart', '心形红胶'], ['Clear Star Shaped', '星形透明'], ['Black', '黑胶'], ['Red', '红胶'], ['Blue Translucent', '半透明蓝胶'], ['Light Blue Translucent', '半透明浅蓝胶'], ['White With Red Splatter', '白 + 红泼溅'], ['Clear', '透明'], ['Emerald Green', '祖母绿胶'], ['Oxblood Red', '牛血红胶'], ['Clear w/ Black Smoke', '透明 + 黑烟雾'], ['Pink Opaque [Kiss Pink]', '不透明粉胶（Kiss Pink）'], ['Zoetrope Wax', 'Zoetrope Wax'], ['红色透明胶', '红色透明胶']]) expect(lookText(a)).toBe(b);
+    // 商品名、测试压片的代号照抄在括号里，颜色照翻；翻不全的整句不动
+    expect(lookText('Beige Opaque "In The Trees"')).toBe('不透明米色（In The Trees）'); expect(lookText('Red (Battery Brick)', true)).toBe('红胶'); expect(lookText('BRY - Purple Translucent')).toBe('半透明紫胶（BRY）'); expect(lookText('"Swimming Blue" Transparent Blue with Opaque Green', true)).toBe('透明蓝 + 不透明绿'); expect(lookText('R (Sting) / Purple Translucent', true)).toBe('R (Sting) / Purple Translucent'); expect(lookText('Clear Opaque', true)).toBe('透明');
     expect(lookText('Pink Opaque [Kiss Pink]', true)).toBe('不透明粉胶'); expect(['1st Press', 'Monarch Pressing', '50th Anniversary Edition', 'Blue Labels', 'Reissue', 'textured sleeve', 'KP Mastering'].map(term)).toEqual(['第 1 版', 'Monarch 压制', '50 周年版', '蓝标芯', '再版', '压纹封套', 'KP Mastering']);
   });
 });

@@ -51,8 +51,10 @@ const shade = (hex: string) => '#' + rgb(hex).map(v => Math.round(v * 0.5).toStr
 const OVER = /^(.+?)(?:\s+with|,?\s*\bw\/|\s+w)\s*((?:(?!\bwith\b|\bw\/).)*\b(?:splatter|spatter|speckle|splash|splat)\w*.*)$/, WINGS = /^(.*\b(?:butterfly(?: wings?)?|pin ?wheels?|spinners?|merge|quad|cornetto|smash|smush|(?:sun|star)?burst|blob|color[- ]in[- ]color)\b(?:\s*(?:\[[^\]]*\]|\([^)]*\)))?)(.*(?:splatter|spatter|speckle|splash|splat).*)$/, SPOTS = /splatter|spatter|speckle|splash|\bsplat|inkspot|confetti|sprinkle/;
 
 /** 把 "Red & Black Splatter, 180 Gram" 这类自由文字解析成外观 */
+/** 深浅写在颜色后面的：Blue Light、Blue (Dark)。后面还跟着颜色的，深浅说的是那一个 */
+const HUES = 'red|blue|green|yellow|pink|purple|orange|gr[ea]y|brown|teal|turquoise', BACKWARD = new RegExp(`\\b(${HUES}) ?[[(]? ?(light|dark|pale)\\b ?[\\])]?(?! ?-?(?:${HUES}|gold|silver|black|white)\\b)`, 'g');
 export function parseVinylLook(raw: string | undefined): VinylLook {
-  const text = (raw ?? '').trim(), t = text.toLowerCase().replace(/colour/g, 'color'), body = t.replace(/\[[^\]]*\]|\([^)]*\)/g, ' ');
+  const text = (raw ?? '').trim(), t = text.toLowerCase().replace(/colour/g, 'color').replace(BACKWARD, '$2 $1'), body = t.replace(/\[[^\]]*\]|\([^)]*\)/g, ' ');
   const over = SPOTS.test(body) ? WINGS.exec(t) ?? OVER.exec(t) : null; if (over) { const under = parseVinylLook(over[1]), drops = findColors(over[2]).filter(c => !under.colors.includes(c) || under.colors.length > 1); if (drops.length && !['black', 'solid', 'clear', 'translucent', 'splatter'].includes(under.style)) return { ...under, drops, text }; }
   const colors = findColors(t), has = (re: RegExp) => re.test(t), said = (re: RegExp) => re.test(body), two = colors.length > 1;
   const seeThrough = has(/trans(lucent|parent|parant|lucid)|\bclear\b|crystal|black ice|ultraclear/);

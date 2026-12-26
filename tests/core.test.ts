@@ -14,6 +14,7 @@ describe('胶色解析', () => {
   it('颜色按出现顺序，长词优先', () => {
     expect(parseVinylLook('Light Blue and Pink Splatter').colors).toEqual(['#8fc1e3', '#e58aa6']);
     expect(parseVinylLook('Transparent Green').colors).toEqual(['#17764a']);
+    expect(['Blue Light', 'Blue (Light)', 'Light Blue'].map(t => parseVinylLook(t).colors[0])).toEqual(['#8fc1e3', '#8fc1e3', '#8fc1e3']); expect(parseVinylLook('Blue (Dark)').colors).toEqual(['#17254f']); expect(parseVinylLook('Red, Light Blue').colors).toEqual(['#b9151f', '#8fc1e3']); expect(parseVinylLook('Red Dark Green Marble').colors[0]).toBe('#b9151f');
     expect(parseVinylLook('Blue and White Splatter on Clear').colors).toEqual(['#dfe6e4', '#1d57ab', '#f1efe9']); expect(parseVinylLook('Lavender Marbled').colors).toEqual(['#a68fd0', '#534868']);
   });
   it('尺寸、转速、克重', () => {

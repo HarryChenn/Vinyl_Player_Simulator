@@ -28,6 +28,8 @@ export class Deck {
   groove: GrooveMap | null = null;
   /** 整首的视频还在缓冲或放广告：唱盘照转，唱针先不往里走 */
   hold = false;
+  /** 唱针往里走的快慢，1 是照槽里写的时间走 */
+  pace = 1;
   job: ArmJob | null = null;
   onDrop?: () => void;
   /** 这一面放到头了：针走到过尾槽，还没有重新放 */
@@ -83,7 +85,7 @@ export class Deck {
       else this.armR = armRadius(a + Math.sign(e) * Math.min(m, Math.max(Math.abs(e) * 2.5 * dt, m * 0.15)));
     }
     if (this.down && this.groove && this.playing && !this.hold) {
-      const from = this.armR; this.armR = advance(this.groove, from, dt);
+      const from = this.armR; this.armR = advance(this.groove, from, dt * this.pace);
       this.ended = this.spot.zone === 'locked';
       if (this.autoReturn && this.ended) { this.park(); this.stopWhenParked = true; }
     }

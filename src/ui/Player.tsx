@@ -162,13 +162,15 @@ const KEY = 'vinyl-learned', learned = new Set<Cue>((() => { try { return JSON.p
 function Overlay({ st, p, onShelf }: { st: Stage; p: Pressing; onShelf: () => void }) {
   const ring = useRef<HTMLButtonElement>(null), tag = useRef<HTMLDivElement>(null), tip = useRef<HTMLDivElement>(null), [cue, setCue] = useState<Cue | null>(null);
   useEffect(() => {
-    let cur: Cue | null = null, since = performance.now();
+    let cur: Cue | null = null, last: Cue | null = null, since = performance.now(); const learn = (c: Cue) => { if (learned.has(c)) return; learned.add(c); try { localStorage.setItem(KEY, JSON.stringify([...learned])); } catch { /* 禁用存储 */ } };
     st.onFrame = () => {
       const n = st.next(), now = performance.now(), r = ring.current, t = tag.current; if (!r || !t) return;
-      if (n !== cur) { if (cur && n !== cur && !st.state().auto) { learned.add(cur); try { localStorage.setItem(KEY, JSON.stringify([...learned])); } catch { /* 禁用存储 */ } } cur = n; since = now; setCue(n); }
+      // 真的走到了下一步才算会了；拖到一半退回来，马上再提示一次
+      if (st.auto) last = null; else if (!n && last && st.deck.down && (last === 'arm' || last === 'lever')) { learn(last); last = null; }
+      if (n !== cur) { if (n) { if (last && n !== last) learn(last); last = n; } cur = n; since = now; setCue(n); }
       const show = !!n && now - since > (learned.has(n) ? 6000 : 350); r.classList.toggle('show', show); if (n) { const [x, y] = st.spotOf(n); r.style.transform = `translate(${x}px,${y}px)`; const w = innerWidth, h = r.lastElementChild as HTMLElement, half = h.offsetWidth / 2 + 12; h.style.marginLeft = `${Math.max(half - x, 0) + Math.min(w - half - x, 0)}px`; }
       const d = st.deck; let text = '', at: 'stylus' | 'vol' = 'stylus';
-      if (d.held && d.overDisc) { const q = d.spot, side = p.sides[st.state().sideIndex]; text = q.track >= 0 ? `${side.name}${q.track + 1}  ${side.tracks[q.track].title}  ${fmt(q.time)}` : L('外圈', 'Lead-in'); }
+      if (d.held && d.overDisc) { const q = d.spot, side = p.sides[st.state().sideIndex]; const t = side.tracks[q.track]; text = t ? `${side.name}${q.track + 1}  ${t.title}${t.clip && !st.audio.takes(t) ? '' : `  ${fmt(q.time)}`}` : L('外圈', 'Lead-in'); }
       else if (st.dragging === 'vol') { at = 'vol'; text = L(`音量 ${Math.round(st.state().volume * 100)}`, `Volume ${Math.round(st.state().volume * 100)}`); }
       t.classList.toggle('show', !!text); if (text) { t.textContent = text; const [x, y] = st.spotOf(at); t.style.transform = `translate(${x}px,${y}px) translate(-50%,-3.6rem)`; }
     };
@@ -178,7 +180,7 @@ function Overlay({ st, p, onShelf }: { st: Stage; p: Pressing; onShelf: () => vo
     st.onShelf = onShelf;
     return () => { st.onFrame = undefined; st.onHover = undefined; st.onShelf = undefined; };
   }, [st, p]);
-  const text: Record<Cue, string> = { pull: L('往右拖出内袋', 'Drag right to pull out the inner sleeve'), take: L('往右抽出唱片', 'Drag right to slide the record out'), seat: L('拖到唱盘上，点一下翻面', 'Drag it onto the platter, tap to flip'), start: L('按一下开机', 'Press to start'), speed: L(`切到 ${spinText(p.rpm)}`, `Set to ${spinText(p.rpm)}`), arm: L('拖到唱片上，松手落针', 'Drag over the record, let go to play'), lever: L('放下抬臂杆', 'Lower the cue lever'), lift: L('放完了，把唱臂拖回去', 'Side finished, drag the arm back'), flip: L('点一下唱片，翻面', 'Tap the record to flip it'), swap: L('这张放完了，换下一张', 'Disc finished, get the next one'), store: L('都放完了，收回封套', 'All done, put it away') };
+  const text: Record<Cue, string> = { pull: L('往右拖出内袋', 'Drag right to pull out the inner sleeve'), take: L('往右抽出唱片', 'Drag right to slide the record out'), seat: L('往下拖，放到唱盘上；点一下翻面', 'Drag down onto the platter, tap to flip'), start: L('按一下开机', 'Press to start'), speed: L(`切到 ${spinText(p.rpm)}`, `Set to ${spinText(p.rpm)}`), arm: L('拖到唱片上，松手落针', 'Drag over the record, let go to play'), lever: L('放下抬臂杆', 'Lower the cue lever'), lift: L('放完了，把唱臂拖回去', 'Side finished, drag the arm back'), flip: L('点一下唱片，翻面', 'Tap the record to flip it'), swap: L('这张放完了，换下一张', 'Disc finished, get the next one'), store: L('都放完了，收回封套', 'All done, put it away') };
   // 刚按过、焦点还在上面时不藏，等下一步的名字换上来
   const held = !!ring.current && document.activeElement === ring.current;
   return <><button ref={ring} className={`cue ${cue ?? ''}`} tabIndex={cue || held ? 0 : -1} aria-hidden={!cue && !held} aria-label={cue ? undefined : L('正在进行', 'In progress')} onClick={() => st.doNext()}><i /><span>{cue ? text[cue] : ''}</span></button><div ref={tag} className="tag" /><div ref={tip} className="tag tip" /></>;

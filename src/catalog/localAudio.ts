@@ -17,7 +17,7 @@ export async function restoreAudio(album: string, p: Pressing, bare: boolean) {
   await Promise.all(p.sides.map(async (sd, s) => { if (sd.tracks.every(t => t.audioUrl)) return; const x = await take<{ file: File; from: number; dur: number }>(`${album}/long/${s}`); if (x) spread(sd, URL.createObjectURL(x.file), x.from, x.dur, true); }));
 }
 /** 一整段按曲目时长的比例分给这一面的每首；keep：已经有声音的那首不动 */
-export function spread(sd: Side, url: string, from: number, dur: number, keep = false) { const all = sd.tracks.reduce((n, t) => n + t.duration, 0) || 1; let at = from; for (const t of sd.tracks) { const len = dur * t.duration / all; if (!keep || !t.audioUrl) Object.assign(t, { audioUrl: url, audioFrom: at, audioDuration: len }); at += len; } }
+export function spread(sd: Side, url: string, from: number, dur: number, keep = false) { const all = sd.tracks.reduce((n, t) => n + t.duration, 0) || 1; let at = from; for (const t of sd.tracks) { const len = dur * t.duration / all; if (!keep || !t.audioUrl) Object.assign(t, { audioUrl: url, audioFrom: at, audioDuration: len, clip: false, other: false }); at += len; } }
 const norm = (s: string) => s.toLowerCase().replace(/\.[a-z0-9]+$/, '').replace(/[^\p{L}\p{N}]+/gu, '');
 /** 先按曲名匹配，剩下的按文件名顺序填进空位 */
 export function matchFiles(names: string[], titles: string[]): (number | -1)[] {

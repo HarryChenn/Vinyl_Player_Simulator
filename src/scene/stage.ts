@@ -42,7 +42,7 @@ export class Stage {
   private sleeve?: THREE.Group; private inner?: THREE.Group; /** 套装里每张碟的内袋，inner 是正在用的那张 */ private bags: THREE.Group[] = []; private peek: number[] = []; private record?: THREE.Group; private grooves: GrooveMap[] = [];
   private album?: Album; private pressing?: Pressing;
   private T = 0; private Tgoal = 0; private flip = 0; private flipGoal = 0; private gate = 0; private gateGoal = 0; private yaw = 0; private pitchA = 0; private yawGoal = 0; private pitchGoal = 0;
-  private discIndex = 0; private side = 0; private power = true; private auto = false; private autoRun = 0; private view: View = 'auto'; private message = ''; private msgT = 0;
+  private discIndex = 0; private side = 0; private power = true; auto = false; private autoRun = 0; private view: View = 'auto'; private message = ''; private msgT = 0;
   private raf = 0; private last = 0; private subs = new Set<(s: StageState) => void>(); private emitT = 0; private dead = false; private loadId = 0; private ro: ResizeObserver;
   private drag: { id: string; x: number; y: number; T: number; yaw: number; pitch: number; moved: boolean; dp: number; gate: number; off: number; /** 抽的时候：从哪一步开始、已经抽出几成、往哪边抽 */ base: number; a0: number; dir: number; /** 抓起唱片时它已经偏了多少 */ sx: number; sy: number } | null = null; private hitX = 0; private shift = new THREE.Vector2(); private tapDeck = false; private ray = new THREE.Raycaster(); private camGoal = { p: new THREE.Vector3(), t: new THREE.Vector3() }; private camInit = false;
 
@@ -131,7 +131,7 @@ export class Stage {
   setOffer(v: boolean) {
     const a = this.audio, d = this.deck; if (a.offer === v) return; const i = a.ahead(d), u = a.heard(d), was = a.over, song = a.takes(this.songs[i]), t0 = d.spot.time; a.offer = v; if (!v) a.full = a.lead = false;
     for (const t of this.pressing?.sides.flatMap(s => s.tracks) ?? []) if (t.video) t.audioDuration = undefined; a.relay();
-    if (d.groove && !v && was >= 0) this.nextTrack(); else if (d.groove && !d.job && u && !v) d.armR = radiusFor(d.groove, i, u.at); else if (d.groove && v && !song && d.spot.track === i && a.takes(this.songs[i])) { d.armR = radiusFor(d.groove, i, t0); a.anchor(i, 0); } this.emit();
+    if (d.groove && !v && was >= 0) this.nextTrack(); else if (d.groove && !d.job && u && !v) { d.armR = radiusFor(d.groove, i, u.at); a.anchor(i, 0); } else if (d.groove && v && !song && d.spot.track === i && a.takes(this.songs[i])) { d.armR = radiusFor(d.groove, i, u?.at ?? t0); a.anchor(i, 0); } this.emit();
   }
   /** 接着放整首：小窗从试听结束的地方放起来，唱臂随后落到那里。小窗还没开的话，开好了再接 */
   goOn() {
@@ -160,7 +160,7 @@ export class Stage {
       fail: (id, wanted) => {
         const a = this.audio, d = this.deck, i = a.ahead(d), mine = this.songs[i]?.video?.id === id, u = a.heard(d), wait = a.over === i; for (const t of this.pressing?.sides.flatMap(s => s.tracks) ?? []) if (t.video?.id === id) t.video = t.audioDuration = undefined; a.relay(); if (!mine || !d.groove) return this.emit();
         // 正要放它：回头放试听；试听正放着：接着放，不断；试听放完了在等：去下一首
-        const r = radiusFor(d.groove, i, wanted ? 0 : u?.at ?? 0); if (wanted) this.say(this.songs[i].audioUrl ? L('这首的视频放不了，换成试听', 'That video is not available, playing the preview') : L('这首的视频放不了', 'That video is not available')); if (wait) this.nextTrack(); else if (wanted && d.job) d.job.r = r; else if (wanted || u) d.armR = r; this.emit();
+        const r = radiusFor(d.groove, i, wanted ? 0 : u?.at ?? 0); if (wanted) this.say(this.songs[i].audioUrl ? L('这首的视频放不了，换成试听', 'That video is not available, playing the preview') : L('这首的视频放不了', 'That video is not available')); if (wait) this.nextTrack(); else if (wanted && d.job) d.job.r = r; else if (wanted || u) { d.armR = r; a.anchor(i, 0); } this.emit();
       },
       dead: () => { this.setTube(null); this.setOffer(false); this.say(L('连不上 YouTube，先放 30 秒试听', 'Could not reach YouTube, using 30-second previews')); },
       blocked: () => this.say(L('视频还没开始，点一下视频窗试试', 'The video has not started yet. Try tapping it')),
@@ -466,7 +466,9 @@ export class Stage {
   /** 屏幕够宽时让一点位置给功放和左边的音箱 */
   private camera(dt: number) {
     this.yieldTo(dt);
-    const asp = this.cam.aspect, g = this.camGoal, k = Math.min(1, Math.max(0, (this.T - 2.1) / 0.8)), wide = Math.max(1, (asp < 1 ? 1.2 : 1.45) / asp), sm = THREE.MathUtils.smoothstep, pair = Math.max(this.gate, sm(this.T, 0, 0.6) * (1 - sm(this.T, 1.5, 2)));
+    const asp = this.cam.aspect, g = this.camGoal, k = Math.min(1, Math.max(0, (this.T - 2.1) / 0.8)), wide = Math.max(1, (asp < 1 ? 1.2 : 1.45) / asp), sm = THREE.MathUtils.smoothstep, 
+      // 窄屏上往外抽时让出右边一点地方，抽好了再靠近，不然手里的东西太小
+      pair = Math.max(this.gate, sm(this.T, 0, 0.5) * (1 - sm(this.T, 1.5, 2)) * (0.3 + 0.45 * sm(Math.abs(this.T - 1), 0, 0.35)));
     if (this.view === 'free') { if (this.roam) this.cam.position.copy(this.roam); this.ctl.update(); this.roam = this.cam.position.clone(); this.indoors(); return; } this.roam = null;
     if (this.view === 'top') { g.t.set(0.45, 1.2, 0.02); g.p.set(0.45, 1.2 + 7.6 * wide, 0.12); }
     else if (this.view === 'needle') { const p = this.rig.stylus.getWorldPosition(new THREE.Vector3()); g.t.copy(p).add(new THREE.Vector3(0, 0.03, 0)); g.p.copy(p).add(new THREE.Vector3(-0.9, 0.55, 1.75)); }

@@ -66,7 +66,7 @@ export function buildTurntable(spec: TurntableSpec): TurntableRig {
       const own = live.test(name) ? id : ''; const got = mats.dress(o, own, ao); if (own) (glowing[own] ??= []).push(...got);
     }
   });
-  void ready.then(() => { rev++; });
+  void ready.then(() => { rev++; }, () => {});
   const pressed: Record<string, number> = {}; let rev = 0, held = '', turn = 0, wind = 0, was = false;
   return {
     root, ready, get parts() { return (rev + cue.rotation.x + start.position.y * 8 + tower.rotation.y + crank.rotation.x) || 0; }, platter, stylus, hits, controls, armPlaneY: armTop,

@@ -65,13 +65,16 @@ describe('唱机', () => {
   const g = buildGroove({ name: 'A', tracks: [{ id: 'a', title: '', duration: 240 }] }, 12);
   const run = (d: Deck, s: number) => { for (let i = 0; i < s * 60; i++) d.step(1 / 60); };
   it('臂角与半径互逆', () => { for (const r of [0.55, 1, 1.46, REST_R]) expect(armRadius(armAngle(r))).toBeCloseTo(r, 6); });
-  it('启停有惯性，45 转放 33 转唱片会变快', () => {
-    const d = new Deck(); d.motor = true; run(d, 0.2); expect(d.rpm).toBeLessThan(20); run(d, 1); expect(d.rate).toBeCloseTo(1, 5);
-    d.speed = 45; run(d, 1); expect(d.rate).toBeCloseTo(1.35, 5); d.motor = false; run(d, 0.3); expect(d.rpm).toBeGreaterThan(20); run(d, 2); expect(d.rpm).toBe(0);
+  it('启停有惯性，到速了才出声，电机一停就停', () => {
+    const d = new Deck(); d.motor = true; run(d, 0.2); expect(d.rpm).toBeLessThan(20); expect(d.playing).toBe(false); run(d, 1); expect(d.playing).toBe(true);
+    d.speed = 45; run(d, 1); expect(d.rpm).toBeCloseTo(45, 5); expect(d.playing).toBe(true); d.motor = false; run(d, 0.2); expect(d.playing).toBe(false); d.motor = true; run(d, 1); d.motor = false; run(d, 0.3); expect(d.rpm).toBeGreaterThan(20); run(d, 2); expect(d.rpm).toBe(0);
   });
   it('自动放针后能播，没转时针不走', () => {
     const d = new Deck(); d.groove = g; d.moveTo(1.48, true); run(d, 12); expect(d.down).toBe(true); const r = d.armR; run(d, 5); expect(d.armR).toBe(r);
     d.motor = true; run(d, 30); expect(d.spot.zone).toBe('track'); run(d, 260); expect(d.spot.zone).toBe('locked'); d.park(); run(d, 12); expect(d.atRest).toBe(true);
+  });
+  it('音乐按原速放：转速选错、换机型都不变速，手按着唱片就停在原处', () => {
+    for (const speed of [33, 45, 78] as const) { const d = new Deck(); d.groove = g; d.speed = speed; d.motor = true; run(d, 3); d.armR = 1.3; d.cueUp = false; run(d, 3); const t0 = d.spot.time; run(d, 20); expect(d.spot.time - t0).toBeCloseTo(20, 1); d.touch(true); const r = d.armR; for (let i = 0; i < 60; i++) { d.push(0.2); d.step(1 / 60); } expect(d.armR).toBe(r); d.touch(false); run(d, 5); expect(d.armR).toBeLessThan(r); }
   });
   it('没有唱片的位置不能落针', () => { const d = new Deck(); d.armR = 1.2; expect(d.setCue(false)).toBe(false); d.groove = g; expect(d.setCue(false)).toBe(true); });
 });
@@ -143,12 +146,6 @@ describe('国家与试听', () => {
   it('封面取色：最多的在前，留住少量的鲜艳色', () => { const px = [...Array(90).fill([10, 12, 40, 255]), ...Array(10).fill([230, 40, 30, 255])].flat(); const c = paletteFrom(px); expect(c.slice(0, 2)).toEqual(['#0a0c28', '#e6281e']); });
 });
 
-import { CARTRIDGES, innerDistortion } from '../src/audio/cartridges';
-it('唱头：越靠内圈失真越大，细针更小', () => {
-  for (const c of Object.values(CARTRIDGES)) expect(innerDistortion(c, 0.65)).toBeGreaterThan(innerDistortion(c, 1.1));
-  expect(innerDistortion(CARTRIDGES.coil, 0.65)).toBeLessThan(innerDistortion(CARTRIDGES.conical, 0.65));
-});
-
 import { getLang, L, setLang, tr } from '../src/i18n';
 import { TURNTABLES } from '../src/scene/turntables';
 describe('双语与直接操作', () => {
@@ -160,18 +157,17 @@ describe('双语与直接操作', () => {
   const g = buildGroove({ name: 'A', tracks: [{ id: 'a', title: '', duration: 60 }] }, 7), run = (d: Deck, s: number) => { for (let i = 0; i < s * 60; i++) d.step(1 / 60); };
   it('手拖唱臂到唱片上，松手就落针；放回臂托不落', () => { const d = new Deck(); d.groove = g; d.motor = true; d.grab(); run(d, 0.5); d.drag(0.8); d.release(); run(d, 2); expect(d.down).toBe(true); d.grab(); run(d, 0.5); d.drag(1.9); d.release(); expect(d.atRest).toBe(true); expect(d.cueUp).toBe(true); });
   it('提臂自动开转的机型，放回就停', () => { const d = new Deck(); d.groove = g; d.autoStart = true; d.grab(); run(d, 0.5); d.drag(1.5); expect(d.motor).toBe(true); d.drag(2); d.release(); expect(d.motor).toBe(false); });
-  it('手拨唱盘：跟着手转，松手靠惯性慢慢停；往回拨时唱针退着走', () => {
+  it('手拨唱盘：跟着手转，松手靠惯性慢慢停', () => {
     const d = new Deck(); d.touch(true); for (let i = 0; i < 60; i++) { d.push(Math.PI / 60); d.step(1 / 60); } expect(d.angle).toBeCloseTo(Math.PI, 5); expect(d.rpm).toBeCloseTo(30, 0);
     d.touch(false); run(d, 1); expect(d.rpm).toBeGreaterThan(12); run(d, 3); expect(d.rpm).toBe(0);
     d.touch(true); for (let i = 0; i < 30; i++) { d.push(-Math.PI / 60); d.step(1 / 60); } expect(d.rpm).toBeLessThan(-25);
-    const g = buildGroove({ name: 'A', tracks: [{ id: '1', title: '1', duration: 200 }] }, 12), b = g.bands[0], r = (b.r0 + b.r1) / 2; expect(advance(g, r, -2)).toBeGreaterThan(r); expect(advance(g, b.r0 - 1e-6, -50)).toBeLessThanOrEqual(b.r0);
   });
   it('手按住唱片，唱盘停住，松开继续', () => { const d = new Deck(); d.motor = true; run(d, 2); d.touch(true); run(d, 1); expect(d.rpm).toBe(0); d.touch(false); run(d, 2); expect(d.rpm).toBeCloseTo(100 / 3, 3); });
 });
 
 import { strobeAngle } from '../src/audio/deck';
-it('频闪：转速准时 180 点那排不动，音高偏了就漂', () => {
-  const drift = (pitch: number, speed: 33 | 45) => { const d = new Deck(); d.speed = speed; d.pitch = pitch; d.motor = true; run2(d, 4); const pat = () => { const x = strobeAngle(d.angle, d.rpm, d.time, speed) * 180 / Math.PI / 2; return x - Math.floor(x); }; const a = pat(); run2(d, 0.35); const e = Math.abs(pat() - a); return Math.min(e, 1 - e); };
+it('频闪：转速准时 180 点那排不动，慢了就漂', () => {
+  const drift = (speed: 33 | 45, up = 62) => { const d = new Deck(); d.speed = speed; d.up = up; d.motor = true; run2(d, 4); const pat = () => { const x = strobeAngle(d.angle, d.rpm, d.time, speed) * 180 / Math.PI / 2; return x - Math.floor(x); }; const a = pat(); run2(d, 0.35); const e = Math.abs(pat() - a); return Math.min(e, 1 - e); };
   const run2 = (d: Deck, s: number) => { for (let i = 0; i < Math.round(s * 60); i++) d.step(1 / 60); };
-  expect(drift(0, 33)).toBeLessThan(0.02); expect(drift(0, 45)).toBeLessThan(0.02); expect(drift(0.01, 33)).toBeGreaterThan(0.1);
+  expect(drift(33)).toBeLessThan(0.02); expect(drift(45)).toBeLessThan(0.02); expect(drift(33, 8)).toBeGreaterThan(0.1);
 });

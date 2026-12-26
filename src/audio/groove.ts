@@ -61,12 +61,10 @@ export function radiusFor(g: GrooveMap, track: number, time: number): number {
 }
 
 /**
- * 唱针随唱片转动向内走。dt 已乘以相对转速（1 = 正常速度），返回新半径。
+ * 唱针随播放向内走 dt 秒，返回新半径。
  * 非音乐区的螺距更大，所以走得快。
  */
 export function advance(g: GrooveMap, r: number, dt: number): number {
-  // 手往回拨：在同一段里退回去
-  if (dt < 0) { const s = spotAt(g, r), b = s.zone === 'track' ? g.bands[s.track] : null; return b ? Math.min(b.r0, r - dt * (b.r0 - b.r1) / b.play) : r; }
   let left = dt, cur = r;
   for (let guard = 0; left > 1e-9 && guard < 64; guard++) {
     const s = spotAt(g, cur);

@@ -15,14 +15,14 @@ type ArmJob = { r: number; lower: boolean };
 
 /** 唱机状态与物理，不依赖 DOM 或 Three */
 export class Deck {
-  motor = false; speed: Rpm = 33; pitch = 0;
+  motor = false; speed: Rpm = 33;
   rpm = 0; angle = 0; time = 0;
   /** 针尖到主轴的距离 */
   armR = REST_R;
   /** 0 = 针在槽里，1 = 完全抬起 */
   lift = 1;
   cueUp = true; held = false; hand = false; private stopWhenParked = false;
-  groove: GrooveMap | null = null; discRpm: Rpm = 33;
+  groove: GrooveMap | null = null;
   job: ArmJob | null = null;
   onDrop?: () => void;
   /** 这一面放到头了：针走到过尾槽，还没有重新放 */
@@ -33,7 +33,8 @@ export class Deck {
   get overDisc() { return !!this.groove && this.armR < this.groove.dims.radius; }
   get down() { return this.lift < 0.02 && this.overDisc; }
   get atRest() { return this.armR > REST_R - 0.02; }
-  get rate() { return this.rpm / RPM_VALUE[this.discRpm]; }
+  /** 唱盘到速就按原速放，没到速、被手按着就停；声音不跟着转速变调 */
+  get playing() { return !this.hand && this.rpm > RPM_VALUE[this.speed] * 0.9; }
   get spot(): NeedleSpot { return this.groove ? spotAt(this.groove, this.armR) : { zone: 'off', track: -1, time: 0 }; }
 
   setCue(up: boolean) {
@@ -59,7 +60,7 @@ export class Deck {
 
   step(dt: number) {
     if (this.motor) this.coast = false; else if (this.hand) this.coast = true;
-    const target = this.motor && !this.hand ? RPM_VALUE[this.speed] * (1 + this.pitch) : 0;
+    const target = this.motor && !this.hand ? RPM_VALUE[this.speed] : 0;
     // 直驱电机：约 0.7 秒到速，刹车略慢
     if (this.hand) { const v = this.shove / (Math.PI * 2) / dt * 60; this.rpm += (v - this.rpm) * (1 - Math.exp(-dt * 26)); if (!v && Math.abs(this.rpm) < 0.2) this.rpm = 0; }
     else { const acc = (this.motor ? this.up : this.coast ? 11 : this.brake) * dt, d = target - this.rpm; this.rpm = Math.abs(d) <= acc ? target : this.rpm + Math.sign(d) * acc; }
@@ -76,8 +77,8 @@ export class Deck {
       if (Math.abs(e) <= m) { this.armR = this.job.r; const lower = this.job.lower; this.job = null; if (lower) this.cueUp = false; }
       else this.armR = armRadius(a + Math.sign(e) * Math.min(m, Math.max(Math.abs(e) * 2.5 * dt, m * 0.15)));
     }
-    if (this.down && this.groove && this.rpm !== 0) {
-      const from = this.armR; this.armR = advance(this.groove, from, dt * this.rate);
+    if (this.down && this.groove && this.playing) {
+      const from = this.armR; this.armR = advance(this.groove, from, dt);
       this.ended = this.spot.zone === 'locked';
       if (this.autoReturn && this.ended) { this.park(); this.stopWhenParked = true; }
     }

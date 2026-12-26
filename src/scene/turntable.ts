@@ -29,7 +29,6 @@ export function buildTurntable(spec: TurntableSpec): TurntableRig {
   const start = part('start'); zone('start', start, box(0.56, 0.24, 0.46), -1.42, 1.2, 1.5); mark('start', start, -1.42, 1.19, 1.5);
   spec.speeds.forEach((r, i) => { const x = 1.12 + i * 0.27, g = part(`rpm${r}`); zone(`rpm${r}`, g, box(0.27, 0.18, 0.42), x, 1.17, 1.56); mark(`rpm${r}`, g, x, 1.19, 1.575); });
   const CUE = new THREE.Vector3(2.32, 1.24, -0.98), cue = part('cue', root, CUE.x, CUE.y, CUE.z); zone('cue', cue, box(0.3, 0.3, 0.7), 0, 0, 0.24); mark('cue', cue, 0, 0.03, 0.42);
-  const pitch = part('pitch'); mark('pitch', pitch, 2.47, 1.22, 0.72); if (spec.pitch) zone('pitch', pitch, box(0.36, 0.2, 0.26), 2.47, 1.2, 0.72);
   const tower = part('power', root, -1.55, 0, 1.02); if (B === 'dj') zone('power', tower, cyl(0.17, 0.17, 0.28, 16), 0, 1.26, 0); const crank = part('crank', root, 0, 0.66, 0.5);
   if (B === 'horn') zone('start', crank, box(0.6, 0.9, 0.3), 3.2, -0.3, 0);
 
@@ -58,7 +57,7 @@ export function buildTurntable(spec: TurntableSpec): TurntableRig {
   const cables = new THREE.Group(); cables.name = 'cables'; root.add(cables);
   if (B !== 'horn' && B !== 'case') cables.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[1.27, 0.43, -1.8], [1.28, 0.36, -2.05], [1.5, 0.05, -2.3], [2.7, 0.03, -2.5], [4.6, 0.03, -2.75], [5.6, 0.03, -3.15], [5.9, -0.02, -3.36]].map(v => new THREE.Vector3(...(v as [number, number, number])))), 90, 0.03, 10), std('#1a1a1a', 0, 0.6)));
 
-  const mats = surface(looks(spec)), glowing: Record<string, THREE.MeshPhysicalMaterial[]> = {}, live = /^(start|rpm\d+|cue|pitch|arm|yoke)$/;
+  const mats = surface(looks(spec)), glowing: Record<string, THREE.MeshPhysicalMaterial[]> = {}, live = /^(start|rpm\d+|cue|arm|yoke)$/;
   const ready = model(`tt-${spec.id}`).then(({ scene, ao }) => {
     for (const o of [...scene.children]) {
       const name = o.name.replace('~', ''), to = parts[name]; if (!to) continue; const id = name === 'yoke' ? 'arm' : name; o.userData.name = name;
@@ -80,11 +79,11 @@ export function buildTurntable(spec: TurntableSpec): TurntableRig {
       // 键按下去马上到底，松开弹回来；选中的转速键停在低一点的位置
       const dip = (id: string) => { const v = held === id ? 1 : pressed[id] ?? 0; if (v > 0) pressed[id] = Math.max(0, v - dt * 5); const t = Math.min(1, v * 1.6); return t * t * (3 - 2 * t); };
       start.position.y = -0.02 * dip('start') - (d.motor ? 0.006 : 0); for (const r of spec.speeds) parts[`rpm${r}`].position.y = -0.012 * dip(`rpm${r}`) - (d.speed === r ? 0.009 : 0);
-      cue.rotation.x += ((d.cueUp ? -0.35 : 0.12) - cue.rotation.x) * (dt ? 1 - Math.exp(-dt * 16) : 1); pitch.position.z = d.pitch / 0.08 * 0.62; adaptor.visible = ad;
+      cue.rotation.x += ((d.cueUp ? -0.35 : 0.12) - cue.rotation.x) * (dt ? 1 - Math.exp(-dt * 16) : 1); adaptor.visible = ad;
       turn += ((power ? 0 : 0.7) - turn) * (dt ? 1 - Math.exp(-dt * 14) : 1); tower.rotation.y = turn;
       // 留声机：开的时候摇柄转两圈上弦
       if (d.motor && !was) wind = Math.PI * 4; was = d.motor; if (wind > 0) { const q = Math.min(wind, dt * 9); wind -= q; crank.rotation.x -= q; }
-      for (const r of [33, 45, 78] as const) mats.lamp(`lamp${r}`, power && d.speed === r ? 3 : 0); mats.lamp('lampP', power ? 3 : 0); mats.lamp('lampZ', power && Math.abs(d.pitch) < 0.0015 ? 3 : 0); glow.intensity = power && B === 'dj' ? 0.55 : 0;
+      for (const r of [33, 45, 78] as const) mats.lamp(`lamp${r}`, power && d.speed === r ? 3 : 0); mats.lamp('lampP', power ? 3 : 0); glow.intensity = power && B === 'dj' ? 0.55 : 0;
     },
   };
 }
@@ -96,7 +95,7 @@ function looks(spec: TurntableSpec): Record<string, Look> {
     alu: { color: '#cdd0d0', metalness: 1, roughness: 0.27, brush: true }, satin: { color: '#c6c9c9', metalness: 1, roughness: 0.31, brush: true }, steel: { color: '#e4e6e6', metalness: 1, roughness: 0.1 }, brass: { color: B === 'horn' ? '#cfa352' : '#c9a052', metalness: 1, roughness: B === 'horn' ? 0.2 : 0.24 }, gold: { color: '#dcb866', metalness: 1, roughness: 0.22 },
     black: { color: '#17181a', metalness: 0.35, roughness: 0.36 }, dark: { color: '#1c1d1f', roughness: 0.5 }, rubber: { color: '#161616', roughness: 0.88 }, wood: { map: tile('walnut'), color: B === 'horn' ? '#e0a488' : B === 'auto' ? '#f0cda6' : '#ffffff', roughness: 0.45, clearcoat: 0.3, clearcoatRoughness: 0.28 },
     felt: { color: B === 'slab' ? '#e6e5e0' : B === 'horn' ? '#33503c' : B === 'case' ? '#b9ad94' : '#3b3734', roughness: 1, map: B === 'slab' ? null : tile(B === 'case' ? 'cloth' : 'wool') }, glass: { color: '#d6ebe4', roughness: 0.06, transparent: true, opacity: 0.42, clearcoat: 1, clearcoatRoughness: 0.03 }, leather: { color: spec.color, roughness: 0.62, bumpMap: tile('wool', false), bumpScale: 0.35 }, cream: { color: '#ece5d2', roughness: 0.42 },
-    white: { color: '#efefeb', roughness: 0.3, clearcoat: 0.5, clearcoatRoughness: 0.15 }, red: { color: '#b5322a', roughness: 0.4 }, accent: { color: spec.accent, roughness: 0.3, clearcoat: 0.6 }, fader: { color: '#d6d9d9', metalness: 0.9, roughness: 0.3 }, ink: { color: B === 'case' || B === 'slab' ? '#3a3a38' : '#17181a', roughness: 0.6 }, inkl: { color: '#e4ded0', roughness: 0.6 },
-    lamp33: lamp('#3a1410', B === 'dj' ? '#ff4326' : '#ffb24a'), lamp45: lamp('#3a1410', B === 'dj' ? '#ff4326' : '#ffb24a'), lamp78: lamp('#3a1410', B === 'dj' ? '#ff4326' : '#ffb24a'), lampP: lamp('#4a1510', '#ff4a26'), lampZ: lamp('#0f2a16', '#4be36d'), w1: wire('#d23b2f'), w2: wire('#f1f1ee'), w3: wire('#2f8f4e'), w4: wire('#3a68b8'),
+    white: { color: '#efefeb', roughness: 0.3, clearcoat: 0.5, clearcoatRoughness: 0.15 }, red: { color: '#b5322a', roughness: 0.4 }, accent: { color: spec.accent, roughness: 0.3, clearcoat: 0.6 }, ink: { color: B === 'case' || B === 'slab' ? '#3a3a38' : '#17181a', roughness: 0.6 }, inkl: { color: '#e4ded0', roughness: 0.6 },
+    lamp33: lamp('#3a1410', B === 'dj' ? '#ff4326' : '#ffb24a'), lamp45: lamp('#3a1410', B === 'dj' ? '#ff4326' : '#ffb24a'), lamp78: lamp('#3a1410', B === 'dj' ? '#ff4326' : '#ffb24a'), lampP: lamp('#4a1510', '#ff4a26'), w1: wire('#d23b2f'), w2: wire('#f1f1ee'), w3: wire('#2f8f4e'), w4: wire('#3a68b8'),
   };
 }

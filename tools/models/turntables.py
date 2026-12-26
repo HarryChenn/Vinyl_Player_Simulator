@@ -1,5 +1,5 @@
 """六台唱机，造型都是原创。用法：python turntables.py 字体.ttf 输出目录 [机型…]；环境变量 RES 遮蔽图边长、SPP 采样
-每个能动的部件是一个节点（platter、arm、yoke、start、rpm33、cue、pitch、power、crank…），网页按名字接上动作。唱臂在自己的坐标里做：原点是支点，x 指向唱头。"""
+每个能动的部件是一个节点（platter、arm、yoke、start、rpm33、cue、power、crank…），网页按名字接上动作。唱臂在自己的坐标里做：原点是支点，x 指向唱头。"""
 import sys, os, math
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit import *
@@ -9,7 +9,7 @@ FONT_FILE, OUT = sys.argv[1], sys.argv[2]; WHICH = sys.argv[3:] or ['direct', 'w
 Y0, HALF, ARM_Y, PIVOT_DIST, ARM_LEN, BETA = 1.3, .011, .2, 2.15, 2.3, .37
 PX, PZ, TOP = 1.75, -1.25, Y0 + HALF + ARM_Y; ang = lambda r: math.acos((PIVOT_DIST ** 2 + ARM_LEN ** 2 - r * r) / (2 * PIVOT_DIST * ARM_LEN)); BASE = math.atan2(-PZ, -PX); REST = BASE - ang(2.04)
 CB, SB = math.cos(BETA), math.sin(BETA); NX, NZ = ARM_LEN - .52 * CB, -.52 * SB; DECK = 1.14
-NAMES = 'body body2 alu steel satin black rubber dark wood felt glass brass leather cream grille gold white red ink inkl accent fader window lamp33 lamp45 lamp78 lampP lampZ w1 w2 w3 w4'.split()
+NAMES = 'body body2 alu steel satin black rubber dark wood felt glass brass leather cream grille gold white red ink inkl accent window lamp33 lamp45 lamp78 lampP w1 w2 w3 w4'.split()
 
 # ---------- 唱臂 ----------
 def cartridge(kind, M):
@@ -105,21 +105,16 @@ def button(n, x, z, M, w=0, d=0, r=0, h=.065, m='satin', label='', y=DECK, ink='
 def direct(M):
     node('static'); cx = .5; well = 1.705
     plate(-1.71, 2.71, -1.755, 1.755, .2, .60, M['rubber'], .16, .05, 4, both=True); plate(-1.735, 2.735, -1.78, 1.78, .585, .70, M['dark'], .16, .02, 2)
-    slot = bcut(2.30, 2.64, -.06, 1.50, DECK - .03, 2, .03); pocket = [bcut(-1.42 - .235, -1.42 + .235, 1.5 - .175, 1.5 + .175, DECK - .05, 2, .045)] + [bcut(1.12 + .27 * i - .115, 1.12 + .27 * i + .115, 1.575 - .09, 1.575 + .09, DECK - .04, 2, .03) for i in range(3)]
-    plate(-1.76, 2.76, -1.805, 1.805, .685, DECK, M['body'], .13, .075, 6, [ccut(0, 0, well, DECK - .055, 2, 160), ccut(-1.40, -1.42, .205, DECK - .035, 2, 64), slot, *pocket], .012)
+    pocket = [bcut(-1.42 - .235, -1.42 + .235, 1.5 - .175, 1.5 + .175, DECK - .05, 2, .045)] + [bcut(1.12 + .27 * i - .115, 1.12 + .27 * i + .115, 1.575 - .09, 1.575 + .09, DECK - .04, 2, .03) for i in range(3)]
+    plate(-1.76, 2.76, -1.805, 1.805, .685, DECK, M['body'], .13, .075, 6, [ccut(0, 0, well, DECK - .055, 2, 160), ccut(-1.40, -1.42, .205, DECK - .035, 2, 64), *pocket], .012)
     # 台面分区：唱臂那一角压低一条线，四颗内六角螺丝
     for x, z in ((-1.62, -1.68), (2.62, -1.68), (2.62, 1.67), (-1.14, 1.70)): turned([(0, 0), (.032, 0), (.032, .006), (0, .006)], M['steel'], (x, DECK, z), n=24, b=.002); lathe([(0, 0), (.017, 0), (0, .0005)], M['ink'], (x, DECK + .0066, z), n=6, **g())
     for x in (-.95, 1.95): plate(x - .2, x + .2, -1.87, -1.79, .78, 1.06, M['black'], .0, .015, 3); plate(x - .14, x + .14, -1.885, -1.86, .84, 1.0, M['dark'], 0, .01, 2)
     feet(M, .22); rear(M, .3, .56, -1.755)
     turned([(0, 0), (.186, 0), (.186, .03), (.16, .046), (.055, .05), (.037, .046), (.037, .0)], M['satin'], (-1.40, DECK - .035, -1.42), n=72, b=.004)
-    # 音高推杆：槽、刻度
-    plate(2.315, 2.625, -.045, 1.485, DECK - .03, DECK - .012, M['black'], .02, .003, 1, [bcut(2.462, 2.478, .06, 1.38, DECK - .05, 2, .006)], 0)
-    for i in range(-8, 9): z = .72 + i / 8 * .62; L = .075 if i % 4 == 0 else .05 if i % 2 == 0 else .03; strip(2.335, 2.335 + L, DECK - .0105, z - .0028, z + .0028, M['inkl']); strip(2.605 - L, 2.605, DECK - .0105, z - .0028, z + .0028, M['inkl'])
-    for t, z in (('+8', 1.36), ('+4', 1.03), ('0', .72), ('−4', .41), ('−8', .08)): text(t, 2.225, DECK + .0015, z, .06, M['ink'])
-    text('PITCH  ±8%', 2.47, DECK + .0015, 1.60, .052, M['ink'], space=1.1); text('START / STOP', -1.42, DECK + .0015, 1.268, .046, M['ink'], space=1.1); text('CUE', 2.32, DECK + .0015, -.42, .055, M['ink'], space=1.1); text('LIFT', 2.46, DECK + .0015, -.80, .038, M['ink']); text('STATIC LINE   D–33', 1.98, .92, 1.8065, .085, M['ink'], 'front', space=1.15); text('DIRECT DRIVE', -1.32, .92, 1.8065, .055, M['ink'], 'front', space=1.25)
+    text('START / STOP', -1.42, DECK + .0015, 1.268, .046, M['ink'], space=1.1); text('CUE', 2.32, DECK + .0015, -.42, .055, M['ink'], space=1.1); text('LIFT', 2.46, DECK + .0015, -.80, .038, M['ink']); text('STATIC LINE   D–33', 1.98, .92, 1.8065, .085, M['ink'], 'front', space=1.15); text('DIRECT DRIVE', -1.32, .92, 1.8065, .055, M['ink'], 'front', space=1.25)
     text('45', -1.40, DECK + .0015, -1.17, .05, M['ink'])
     for r, x in ((33, 1.12), (45, 1.39), (78, 1.66)): lathe([(0, 0), (.013, 0), (.012, .005), (0, .009)], M[f'lamp{r}'], (x, DECK, 1.435), n=16, **g())
-    lathe([(0, 0), (.014, 0), (.013, .005), (0, .009)], M['lampZ'], (2.225, DECK, .80), n=16, **g())
     # 抗滑旋钮
     knurled([(0, 0), (.1, 0), (.105, .008), (.105, .062), (.095, .07), (0, .07)], M['satin'], (2.42, DECK, -1.46), teeth=60, depth=.005, band=(.007, .063)); strip(2.416, 2.424, DECK + .0715, -1.555, -1.49, M['ink'])
     for i in range(9): strip_r(2.42, -1.46, .125, .15 if i % 2 else .165, -math.pi * .95 + i / 8 * math.pi * .9, .003, DECK + .0015, M['ink'])
@@ -128,9 +123,6 @@ def direct(M):
     for i, r in enumerate((33, 45, 78)): button(f'rpm{r}', 1.12 + .27 * i, 1.575, M, .2, .15, h=.022, label=str(r))
     node('power'); turned([(0, 0), (.15, 0), (.15, .03), (0, .03)], M['satin'], (-1.55, DECK, 1.02), n=56, b=.006); knurled([(.112, .03), (.118, .036), (.118, .10), (.112, .106), (.104, .11), (.104, .19), (.09, .205), (0, .21)], M['satin'], (-1.55, DECK, 1.02), teeth=56, depth=.005, band=(.035, .101))
     k = len(bag); plate(.085, .125, -.045, .045, .115, .18, M['black'], .01, .008, 2); plate(.122, .1275, -.03, .03, .127, .168, M['lampP'], .004, 0, 1, fine=0); moved(k, Matrix.Translation(P(-1.55, DECK, 1.02)) @ rot('y', math.degrees(math.atan2(1.02, 1.55)))); text('ON  ·  OFF', -1.55, DECK + .0015, 1.215, .034, M['ink'])
-    node('pitch'); plate(2.47 - .13, 2.47 + .13, .72 - .085, .72 + .085, DECK - .008, DECK + .07, M['fader'], .02, .02, 3, (), 0)
-    for q in (-.06, -.045, -.03, .03, .045, .06): plate(2.355, 2.585, .72 + q - .004, .72 + q + .004, DECK + .066, DECK + .077, M['fader'], .002, .002, 1, (), 0)
-    strip(2.36, 2.58, DECK + .0712, .715, .725, M['ink'])
     node('platter'); turned([(1.52, .0), (1.60, .0), (1.603, -.006), (1.597, -.012), (1.50, -.012)][::-1], M['alu'], (0, 1.283, 0), n=160, b=.003); turned([(1.45, 1.135), (1.672, 1.135), (1.676, 1.139), (1.668, 1.145)], M['alu'], (0, 0, 0), n=160, b=.002); turned([(0, 1.268), (1.53, 1.268), (1.53, 1.283)], M['alu'], n=128, b=.003); mat_rings(M, 1.51); spindle(M); adaptor(M)
     arm('s', M)
 

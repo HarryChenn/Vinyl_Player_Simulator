@@ -22,7 +22,7 @@ describe('试听接整首', () => {
     const { s, a } = make(); expect(s.tracks.some(t => a.viaTube(t))).toBe(false); a.tube = {} as Tube; a.coming = true; expect(s.tracks.map(t => a.viaTube(t))).toEqual([false, false, false, false, false, false]);
     a.coming = false; expect(s.tracks.map(t => a.viaTube(t))).toEqual([false, true, false, false, false, false]); a.full = true; expect(s.tracks.map(t => a.viaTube(t))).toEqual([true, true, false, false, true, true]);
   });
-  it('从试听结束的 1:00 接；没有试听的从头，短到接不上的也从头', () => { const { a } = make(); expect([0, 1, 4, 5].map(i => a.resume(i))).toEqual([60, 0, 0, 60]); });
+  it('从试听停下的 0:30 接；唱针放在中间的，从那之后 30 秒接；没有试听、后面没剩什么的从头', () => { const { a } = make(); expect([0, 1, 4, 5].map(i => a.resume(i))).toEqual([30, 0, 30, 30]); a.anchor(0, 100); expect([0, 5].map(i => a.resume(i))).toEqual([130, 30]); a.anchor(0, 174); expect(a.resume(0)).toBe(0); });
   it('能接整首的歌，槽里按整首的长度走；改成只听试听，就按 30 秒试听或原来的长度走', () => {
     const { s, a, d } = make(); expect(d.groove!.bands.map(b => b.play).slice(0, 2)).toEqual([204, 200]); a.offer = false; a.relay(); expect(s.tracks[0].audioDuration).toBe(200);
   });

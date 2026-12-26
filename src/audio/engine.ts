@@ -3,8 +3,6 @@ import type { Deck } from './deck';
 import { radiusFor } from './groove';
 import type { Tube } from './tube';
 
-/** 试听一般从歌曲的第几秒截起 */
-const CUT = 30;
 interface Voice { el: HTMLAudioElement; gain: GainNode; node: MediaElementAudioSourceNode; /** 从文件的第几秒开始 */ from: number }
 
 /** 音乐原样放：不变速、不加底噪和音染。每帧由 Deck 状态决定放哪一首、放到哪里；另有手上动作的声音 */
@@ -32,14 +30,14 @@ export class DeckAudio {
   /** 这首此刻由小窗放：选了整首，或者根本没有试听 */
   viaTube(t?: Track) { return !!this.tube && this.takes(t) && (this.full || !t.audioUrl && !this.coming); }
   /** 试听从唱针落下的那一秒放起 */
-  private clip = { track: -1, base: 0 };
+  private clip = { track: -1, base: 0, done: false };
   private span(i: number) { const d = this.voices.get(i)?.el.duration; return d && isFinite(d) ? d : 30; }
   /** 唱针底下这段试听放到第几秒、一共几秒 */
-  heard(deck: Deck) { const s = deck.spot, t = this.side?.tracks[s.track]; return s.track >= 0 && s.track === this.clip.track && this.takes(t) && !this.viaTube(t) ? { at: Math.min(this.span(s.track), Math.max(0, s.time - this.clip.base)), len: this.span(s.track) } : null; }
+  heard(deck: Deck) { const s = deck.spot, t = this.side?.tracks[s.track]; return s.track >= 0 && s.track === this.clip.track && !this.clip.done && this.takes(t) && !this.viaTube(t) ? { at: Math.min(this.span(s.track), Math.max(0, s.time - this.clip.base)), len: this.span(s.track) } : null; }
   /** 唱针底下的，或者正要落到的那一首；过了最后一首是 -1 */
   ahead(deck: Deck) { const r = deck.job?.r ?? deck.armR; return deck.groove?.bands.findIndex(b => b.r1 < r) ?? -1; }
-  /** 整首该从第几秒接：试听结束的地方。Apple 不说试听截自哪一段，各商店一般从第 30 秒截起（TuneCore 的说明），按这个算；没有试听就从头 */
-  resume(i: number) { const t = this.side?.tracks[i], n = Math.round(this.span(i)), len = t?.video?.len ?? 0, end = Math.min(CUT, Math.max(0, len - n)) + n; return t?.audioUrl && end < len - 5 ? end : 0; }
+  /** 整首该从第几秒接：试听放完、唱针停下的地方，从头放的就是 0:30；没有试听、或者后面已经没剩什么，就从头 */
+  resume(i: number) { const t = this.side?.tracks[i], end = Math.round((this.clip.track === i ? this.clip.base : 0) + this.span(i)); return t?.audioUrl && end < (t.video?.len ?? 0) - 5 ? end : 0; }
   /** 左右响度（均方根）和低频此刻的位置：功放表头和纸盆用。只算音乐，不算手上的动作声 */
   meter() {
     // 小窗里的声音量不到（它的规定也不许拆），表头和纸盆只跟着放、停和音量做个样子
@@ -97,10 +95,12 @@ export class DeckAudio {
   /** 能不能放整首变了：重排每首在槽里占几秒，正在放的声音不断 */
   relay() { this.side?.tracks.forEach((t, i) => { const d = this.voices.get(i)?.el.duration; if (this.takes(t)) this.onDuration?.(i, t.video.len); else if (t.audioFrom === undefined) this.onDuration?.(i, d && isFinite(d) ? d : t.duration); }); }
   /** 从现在起，这首的试听算是从槽里的第 base 秒放起的 */
-  anchor(track: number, base: number) { this.clip = { track, base }; }
+  anchor(track: number, base: number) { this.clip = { track, base, done: false }; }
 
   tick(deck: Deck) {
     this.watch(deck); const c = this.ctx; if (!c) return; const t = c.currentTime, s = deck.spot, on = deck.down && deck.playing && s.zone === 'track';
+    // 唱臂移开了，回来就是重新放
+    if (deck.job || deck.atRest) this.clip.track = -1;
     if (this.over >= 0 && (deck.job || deck.held || s.track !== this.over || deck.down && !deck.cueUp)) this.over = -1;
     this.master.gain.setTargetAtTime(this.volume, t, 0.03); this.foley.gain.setTargetAtTime(Math.min(1, this.volume * 1.2), t, 0.03);
     for (const [i, v] of this.voices) {
@@ -115,10 +115,13 @@ export class DeckAudio {
   }
   /** 能接整首的歌，槽里的时间就是整首的时间，试听只占其中 30 秒：唱针落在哪，试听就从哪放起，放完抬针等着 */
   private part(deck: Deck, i: number) {
-    const s = deck.spot, len = this.span(i), play = deck.groove!.bands[i].play, c = this.clip; if (c.track !== i || s.time < c.base - 0.3 || s.time > c.base + len + 0.5) this.anchor(i, Math.min(s.time, Math.max(0, play - len)));
+    const s = deck.spot, len = this.span(i), play = deck.groove!.bands[i].play, c = this.clip;
+    // 放完又原地落针：同一段再放一遍，唱针回到这段的开头
+    if (c.track === i && c.done && Math.abs(s.time - c.base - len) < 1) { deck.armR = radiusFor(deck.groove!, i, c.base) - 1e-6; this.anchor(i, c.base); return 0; }
+    if (c.track !== i || c.done || s.time < c.base - 0.3 || s.time > c.base + len + 0.5) this.anchor(i, Math.min(s.time, Math.max(0, play - len)));
     const at = s.time - this.clip.base; if (at >= Math.min(len + 0.1, play - this.clip.base - 0.15)) this.rise(deck); return at;
   }
-  private rise(deck: Deck) { this.over = deck.spot.track; this.clip.track = -1; deck.cueUp = true; this.lever(); }
+  private rise(deck: Deck) { this.over = deck.spot.track; this.clip.done = true; deck.cueUp = true; this.lever(); }
   /** 小窗跟着唱针走；它没跟上时唱针等它，它走在前面就把唱针挪过去 */
   private watch(deck: Deck) {
     deck.hold = false; if (!this.tube) return; this.tube.loud(this.volume);

@@ -53,7 +53,7 @@ export class Stage {
     this.room(); r.localClippingEnabled = true; this.spec = savedTurntable(); this.rig = buildTurntable(this.spec); this.scene.add(this.rig.root); this.stain.on(this.scene); this.wire(); this.clock.place(this.spec); this.tune();
     this.staged = Promise.allSettled([this.ready, this.rig.ready, this.hifi?.ready, this.clock.ready]).then(() => Promise.race([laid(), wait(6000)])).then(() => new Promise<void>(ok => { requestAnimationFrame(() => requestAnimationFrame(() => ok())); setTimeout(ok, 1500); })).then(() => { this.shownUp = true; if (!this.dead) this.emit(); });
     this.ctl = new OrbitControls(this.cam, r.domElement); this.ctl.enableDamping = true; this.ctl.enablePan = false; this.ctl.minDistance = 1.4; this.ctl.maxDistance = 21; this.ctl.maxPolarAngle = 1.5; this.ctl.enabled = false;
-    this.deck.onDrop = () => this.audio.needleDrop(); this.audio.onError = () => this.say(L('有音频没能加载', 'Some audio could not be loaded'));
+    this.deck.onDrop = () => this.audio.needleDrop(); this.audio.onError = () => this.say(L('有音频没能加载', 'Some audio could not be loaded')); this.audio.onShut = () => this.say(L('浏览器要点一下才肯出声：点一下画面', 'Your browser needs a tap before it plays sound: tap anywhere'));
     const d = r.domElement; d.style.touchAction = 'none'; d.addEventListener('pointerdown', this.onDown, { capture: true }); d.addEventListener('pointermove', this.onMove); for (const n of ['pointerdown', 'pointermove'] as const) d.addEventListener(n, this.stir); addEventListener('keydown', this.stir); d.addEventListener('pointerleave', () => { if (!this.drag) this.setHover('', 0, 0); }); d.addEventListener('wheel', () => { if (this.view !== 'free') this.setView('free'); }, { capture: true, passive: true }); addEventListener('pointercancel', this.onUp); addEventListener('pointerup', this.onUp);
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(el); this.resize(); this.raf = requestAnimationFrame(this.frame); document.addEventListener('visibilitychange', this.hide);
   }
@@ -344,7 +344,8 @@ export class Stage {
       const v = d.T + dy * 1.9, k = this.wpp(); if (d.T > 2.5 && v < 2.97 && this.Tgoal === 3) this.goto(2); this.shift.set(d.sx + (e.clientX - d.x) * k, d.T > 2.5 ? Math.max(0, 2 - v) / 1.9 * H * k : d.sy - (e.clientY - d.y) * k); if (this.T >= 2 || d.T > 2.5) this.T = this.Tgoal = Math.min(3, Math.max(2, v)); }
   };
   private onUp = () => {
-    const d = this.drag; this.drag = null; this.empty = null; this.rig.hold(''); if (this.tapRoom === 'lamp') this.toggleLamp(); else if (this.tapRoom) this.onShelf?.(); this.tapRoom = ''; if (this.tapDeck) { this.tapDeck = false; this.stopAuto(); if (this.T < 2.5) this.goto(3); } this.ctl.enabled = this.view === 'free'; this.r.domElement.style.cursor = ''; if (!d) return; this.deck.touch(false);
+    // 触屏上手指离开才算点击，浏览器这时才放行声音
+    this.unlock(); const d = this.drag; this.drag = null; this.empty = null; this.rig.hold(''); if (this.tapRoom === 'lamp') this.toggleLamp(); else if (this.tapRoom) this.onShelf?.(); this.tapRoom = ''; if (this.tapDeck) { this.tapDeck = false; this.stopAuto(); if (this.T < 2.5) this.goto(3); } this.ctl.enabled = this.view === 'free'; this.r.domElement.style.cursor = ''; if (!d) return; this.deck.touch(false);
     if (this.deck.held) { if (d.moved) this.deck.release(); else { this.deck.held = false; this.say(L('按住唱臂拖到唱片上，松手落针', 'Drag the arm over the record and let go')); } return; }
     if (d.id === 'spin') return;
     if (d.moved) {

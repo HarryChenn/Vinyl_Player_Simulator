@@ -1,4 +1,4 @@
-// 真实浏览器走一遍，全部用鼠标在 3D 里拖。用法：npm run build && npm run smoke（分 pages / catalog / old / own / ritual / play / set / hand / touch / jump / views / hifi / day / shape / holo / tube / video / window / away / stall 二十段，同时跑）
+// 真实浏览器走一遍，全部用鼠标在 3D 里拖。用法：npm run build && npm run smoke（分 pages / catalog / old / own / ritual / play / set / hand / touch / jump / views / hifi / day / shape / holo / tube / video / window / away / stall / tap 二十一段，同时跑）
 import { gzipSync } from 'node:zlib'; import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -89,7 +89,7 @@ const PARTS = {
   const rides = await st(() => { const s = window.stage, v = []; for (let i = 0; i < 60; i++) { s.warp(1 / 30); v.push(s.ride()); } return [Math.min(...v), Math.max(...v)]; }); ck(rides[1] - rides[0] > 0.0005 && rides[1] - rides[0] < 0.03, `唱臂随盘面起伏（${((rides[1] - rides[0]) * 100).toFixed(2)} mm）`);
   const rms = await page.evaluate(async () => { const n = window.stage.audio.analyser, d = new Float32Array(n.fftSize); let m = 0, vu = 0; for (let i = 0; i < 25; i++) { n.getFloatTimeDomainData(d); m = Math.max(m, Math.hypot(...d) / Math.sqrt(d.length)); vu = Math.max(vu, window.stage.audio.meter().l); await new Promise(r => setTimeout(r, 100)); } window.VU = vu; return m; }); ck(rms > 0.01, `有声音输出（RMS ${rms.toFixed(3)}）`); ck(await st(() => window.VU) > 0.01, '功放表头跟着音乐走');
   const pace = await st(async () => { const s = window.stage, w = t => new Promise(r => setTimeout(r, t)), v = s.audio.voices.get(0).el; s.deck.armR = s.deck.groove.bands[0].r0 - 0.001; s.deck.speed = 45; await w(1200); const a = v.currentTime, t = performance.now(); await w(3000); const k = (v.currentTime - a) / (performance.now() - t) * 1000; s.deck.speed = 33; return [k, v.playbackRate]; }); ck(pace[1] === 1 && Math.abs(pace[0] - 1) < 0.15, `拨到 45 转，音乐还是原速（${pace[0].toFixed(2)} 倍）`);
-  await st(() => { for (const v of window.stage.audio.voices.values()) v.node.disconnect(); }); await page.waitForTimeout(400); const bare = await loud(800); ck(await st(() => window.stage.deck.playing && window.stage.deck.down) && bare < 0.0005, `唱针在沟槽里，除了音乐没有别的声音（${bare.toFixed(5)}）`); await st(() => { for (const v of window.stage.audio.voices.values()) v.node.connect(v.gain); });
+  await st(() => { for (const v of window.stage.audio.voices.values()) v.unit.node.disconnect(); }); await page.waitForTimeout(400); const bare = await loud(800); ck(await st(() => window.stage.deck.playing && window.stage.deck.down) && bare < 0.0005, `唱针在沟槽里，除了音乐没有别的声音（${bare.toFixed(5)}）`); await st(() => { for (const v of window.stage.audio.voices.values()) v.unit.node.connect(v.gain); });
   await page.mouse.move(300, 200); await st(() => { const s = window.stage; const v = s.record.position.clone(); v.x -= 0.9; v.project(s.cam); window.P = [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }); const q = await st(() => window.P); await page.mouse.move(...q); await page.mouse.down(); await until(() => window.stage.deck.rpm < 1); await page.mouse.up(); await until(() => window.stage.deck.rpm > 33); ck(true, '手按住唱片停转，松开继续');
   // 手放的针多半落在歌的中间：试听还是从头放，走完剩下的槽正好放完；抬起来原地再放，接着刚才的
   await st(() => { const s = window.stage, b = s.deck.groove.bands[0]; s.deck.setCue(true); s.warp(0.6); s.deck.armR = b.r0 - (b.r0 - b.r1) * 0.6; s.deck.setCue(false); }); const clip = () => st(() => { const s = window.stage, u = s.audio.heard(s.deck); return { at: u?.at, len: u?.len, t: s.deck.spot.time, i: s.deck.spot.track, el: s.audio.voices.get(0).el.currentTime }; }); await until(() => window.stage.deck.down && window.stage.audio.heard(window.stage.deck)?.at > 1);
@@ -116,6 +116,24 @@ const PARTS = {
   await st(() => { const d = window.stage.deck; d.setCue(true); }); await until(() => window.TUBE.s === 2); ck(true, '抬针，视频停'); await st(() => { const s = window.stage, d = s.deck, b = d.groove.bands[1]; d.armR = b.r0 - (b.r0 - b.r1) * 0.5; d.setCue(false); }); await until(() => window.TUBE.s === 1 && Math.abs(window.TUBE.real() - 142) < 3); ck((await tube()).log.some(x => /^seek 14[0-3]$/.test(x)), '唱针挪到中间落下，视频跳到那里');
   await page.waitForTimeout(1200); await T(() => window.TUBE.set(2)); await until(() => window.stage.deck.lift > 0.9); ck(true, '在小窗里按暂停，唱臂抬起来'); await page.waitForTimeout(1000); await tube(); await T(() => window.TUBE.go()); await until(() => window.stage.deck.down && window.TUBE.s === 1); await page.waitForTimeout(400); ck(!(await tube()).log.length && Math.abs((await here()).time - (await tube()).t) < 1.5, '再按播放，视频不停，唱针自己落回去跟上');
   await page.waitForTimeout(1200); await T(() => { window.TUBE.base = 250; window.TUBE.t0 = performance.now(); }); await until(() => Math.abs(window.stage.deck.spot.time - 250) < 4); ck(true, '拖视频的进度条，唱针跟过去'); await T(() => { window.TUBE.base = 282; window.TUBE.t0 = performance.now(); }); await until(() => window.stage.deck.spot.track === 2 && window.stage.audio.voices.get(2)?.el.currentTime > 0.2); ck((await tube()).s !== 1 && (await page.locator('.tube .row').innerText()).includes('只放试听'), '放完接下一首：没有视频的放 30 秒试听，视频停着');
+ },
+ /** 按 Safari 的规矩来：只有点击当场启动的播放器才许出声。唱针落下离那一下点击已经十几秒了，也得有声音 */
+ async tap() {
+  const strict = await pw.chromium.launch({ args: ['--autoplay-policy=user-gesture-required', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  // page.evaluate 每次都附带一下“用户手势”，会把锁解开；这里直接走 CDP，不带
+  const phone = async () => {
+    const c = await strict.newContext({ viewport: { width: 390, height: 640 }, isMobile: true, hasTouch: true, locale: 'zh-CN' }), p = await c.newPage(), cdp = await c.newCDPSession(p); await fakeApple(c); p.on('pageerror', e => errs.push(e.message));
+    const run = async x => (await cdp.send('Runtime.evaluate', { expression: x, returnByValue: true, userGesture: false })).result.value, wait = async (x, m) => { for (const end = Date.now() + 40000; Date.now() < end; await new Promise(r => setTimeout(r, 200))) if (await run(x)) return; throw new Error('失败：' + m + ' ' + await run(`(() => { const s = window.stage; return location.hash + (s ? JSON.stringify({ T: s.T, side: s.side, down: s.deck.down, track: s.deck.spot.track, voices: [...s.audio.voices].map(([i, v]) => i + (v.el.paused ? '停' : '放') + v.el.currentTime.toFixed(1)).join(), ctx: s.audio.ctx?.state }) : ''); })()`)); };
+    const tap = async q => { const [x, y] = await run(`(() => { const e = document.querySelector(${JSON.stringify(q)}); e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`); await touch(x, y); }, touch = async (x, y) => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
+    const heard = async (side, i, m) => { await wait(`(() => { const s = window.stage, e = s?.audio.voices.get(${i})?.el; return !!e && s.side === ${side} && s.deck.down && s.deck.spot.track === ${i} && !e.paused && e.currentTime > 0.5; })()`, m); ck(true, m); };
+    return { p, run, wait, tap, touch, heard };
+  };
+  try { await Promise.all([(async () => {
+    const { p, run, wait, tap, heard } = await phone(); await p.goto(url + '?debug=fast#' + DISC.replace('/play/', '/album/')); await wait(`!!document.querySelector('.songs a[href]')`, '专辑页'); await tap('.songs ol:nth-child(1) li:nth-child(2) a'); await heard(0, 1, '点歌直达：过了十几秒针才落下，照样出声');
+    await run('void window.stage.playAt(1, 0)'); await heard(1, 0, '自己翻到 B 面，没有新的点击，也出声'); await tap('.top a.ic'); await wait(`!!document.querySelector('.songs a[href]')`, '回到专辑页'); await tap('.songs ol:nth-child(1) li:nth-child(1) a'); await heard(0, 0, '回专辑页再点一首，也出声');
+  })(), (async () => {
+    const { p, run, wait, touch, heard } = await phone(); await p.goto(url + '?debug=fast#' + DISC); await wait(`window.stage?.held === 1 && !!window.stage.sleeve && !!document.querySelector('.player.staged .go')`, '唱机页'); await run('void window.stage.playAt(0, 0)'); await wait(`/点一下画面/.test(document.querySelector('.toast').textContent)`, '一下都没点过：写明要点一下'); ck(true, '一下都没点过：写明要点一下'); await touch(190, 120); await heard(0, 0, '点一下画面，声音就出来'); await p.context().close();
+  })()]); } finally { await strict.close(); }
  },
  /** 已经同意过的人，和各种意外：小窗停在哪、直接按小窗的播放、视频没了、连不上、手机、横屏、关掉 */
  async stall() {
@@ -178,10 +196,6 @@ const PARTS = {
  /** 双碟：翻面、换碟、点歌、整套放下去 */
  async set() {
   await open(play(556257, p => p.q === 2)); const run = f => st(async f => { const ok = new Function('s', 'return ' + f); for (let i = 0; i < 600 && !ok(window.stage); i++) { window.stage.warp(0.4); await new Promise(r => setTimeout(r, 25)); } return ok(window.stage); }, f), end = () => st(() => { const s = window.stage, g = s.deck.groove; s.deck.armR = g.dims.locked + 0.004; s.warp(1); }), side = () => st(() => window.stage.side);
-  ck(await st(() => window.stage.bags.length === 2 && window.stage.bags[1].position.x > window.stage.bags[0].position.x), '双碟封套里露出两张内袋');
-  const mate = () => st(() => { const s = window.stage, i = s.bags.findIndex(b => b !== s.inner), v = s.record.position.clone().set(s.inner.userData.w / 2 - 0.03, 0.2, 0); s.bags[i].updateMatrixWorld(); s.bags[i].localToWorld(v).project(s.cam); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; });
-  await drag(await mate(), 200, 0); await settle(); ck(await st(() => window.stage.T === 1 && window.stage.discIndex === 1), '抓着后面那张往右抽，出来的就是第二张');
-  await page.mouse.move(...await mate()); await page.waitForTimeout(200); ck((await page.locator('.tip.show').innerText()).includes('A/B'), '封套靠墙时，指着露出来的那张会写明是 A/B'); await page.mouse.click(...await mate()); ck(await run('s.T === 2 && !s.auto && s.discIndex === 0'), '点一下就换成那一张，拿在手里');
   // 自动放：四面一路放下去，放完停下
   await page.click('.deck .go'); ck(await run('s.deck.down && s.deck.spot.track === 0') && await side() === 0, '自动播放，A 面落针');
   await end(); ck(await run('s.side === 1 && s.deck.down') && await st(() => window.stage.T) === 3, 'A 面放完，自己翻到 B 面接着放'); await end(); ck(await run('s.side === 2 && s.deck.down'), 'B 面放完，自己换第二张'); await shot('c');
@@ -190,8 +204,12 @@ const PARTS = {
  },
  async hand() {
   await open(play(556257, p => p.q === 2)); const run = f => st(async f => { const ok = new Function('s', 'return ' + f); for (let i = 0; i < 600 && !ok(window.stage); i++) { window.stage.warp(0.4); await new Promise(r => setTimeout(r, 25)); } return ok(window.stage); }, f), end = () => st(() => { const s = window.stage, g = s.deck.groove; s.deck.armR = g.dims.locked + 0.004; s.warp(1); }), side = () => st(() => window.stage.side);
+  ck(await st(() => window.stage.bags.length === 2 && window.stage.bags[1].position.x > window.stage.bags[0].position.x), '双碟封套里露出两张内袋');
+  const mate = () => st(() => { const s = window.stage, i = s.bags.findIndex(b => b !== s.inner), v = s.record.position.clone().set(s.inner.userData.w / 2 - 0.03, 0.2, 0); s.bags[i].updateMatrixWorld(); s.bags[i].localToWorld(v).project(s.cam); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; });
+  await drag(await mate(), 200, 0); await settle(); ck(await st(() => window.stage.T === 1 && window.stage.discIndex === 1), '抓着后面那张往右抽，出来的就是第二张');
+  await page.mouse.move(...await mate()); await page.waitForTimeout(200); ck((await page.locator('.tip.show').innerText()).includes('A/B'), '封套靠墙时，指着露出来的那张会写明是 A/B'); await page.mouse.click(...await mate()); ck(await run('s.T === 2 && !s.auto && s.discIndex === 0'), '点一下就换成那一张，拿在手里');
   // 自己动手放：放完一面提示翻面，点唱片就翻
-  await st(() => window.stage.goto(2)); await run('s.T === 2'); await st(() => void window.stage.swap(1)); await run('s.T === 2 && !s.auto && s.discIndex === 1'); await st(() => void window.stage.swap(0)); await run('s.T === 2 && !s.auto && s.discIndex === 0'); await st(() => { const s = window.stage; s.goto(3); s.warp(4); s.cueTrack(0); }); await run('s.deck.down'); await end(); ck(await st(() => window.stage.next()) === 'lift', '自己放时，放完停在尾槽，等你抬唱臂'); await st(() => window.stage.doNext()); ck(await run('s.next() === "flip"'), '唱臂放回去，提示翻面');
+  await st(() => { const s = window.stage; s.goto(3); s.warp(4); s.cueTrack(0); }); await run('s.deck.down'); await end(); ck(await st(() => window.stage.next()) === 'lift', '自己放时，放完停在尾槽，等你抬唱臂'); await st(() => window.stage.doNext()); ck(await run('s.next() === "flip"'), '唱臂放回去，提示翻面');
   await page.mouse.click(...await at('flip')); ck(await run('s.side === 1 && s.flip === s.flipGoal && !s.auto') && await st(() => window.stage.T) === 3, '点一下盘上的唱片，翻到 B 面'); await st(() => window.stage.cueTrack(0)); await run('s.deck.down'); await end(); await st(() => window.stage.doNext()); ck(await run('s.next() === "swap"'), 'B 面放完，提示换下一张');
  },
  async views() {

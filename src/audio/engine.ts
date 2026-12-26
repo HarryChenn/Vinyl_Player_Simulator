@@ -1,14 +1,15 @@
 import type { Side, Track } from '../catalog/types';
 import type { Deck } from './deck';
 import { radiusFor } from './groove';
+import { drop, give, prime, take, type Unit } from './prime';
 import type { Tube } from './tube';
 
-interface Voice { el: HTMLAudioElement; gain: GainNode; node: MediaElementAudioSourceNode; /** 从文件的第几秒开始 */ from: number }
+interface Voice { el: HTMLAudioElement; gain: GainNode; unit: Unit; /** 从文件的第几秒开始 */ from: number }
 
 /** 音乐原样放：不变速、不加底噪和音染。每帧由 Deck 状态决定放哪一首、放到哪里；另有手上动作的声音 */
 export class DeckAudio {
   private ctx?: AudioContext;
-  private voices = new Map<number, Voice>();
+  private voices = new Map<number, Voice>(); private ears = new AbortController();
   private master!: GainNode;
   volume = 0.8;
   analyser?: AnalyserNode;
@@ -57,8 +58,8 @@ export class DeckAudio {
 
   /** 必须在用户手势里调用一次；第一次启动时返回 true */
   unlock(): boolean {
-    if (this.ctx) { void this.ctx.resume(); return false; }
-    const c = this.ctx = new AudioContext(); this.master = c.createGain(); this.master.gain.value = this.volume; this.analyser = c.createAnalyser(); this.master.connect(this.analyser).connect(c.destination);
+    if (this.ctx) { prime(); return false; }
+    const c = this.ctx = prime(); this.master = c.createGain(); this.master.gain.value = this.volume; this.analyser = c.createAnalyser(); this.master.connect(this.analyser).connect(c.destination);
     const two = c.createGain(), split = c.createChannelSplitter(2), low = c.createBiquadFilter(); two.channelCount = 2; two.channelCountMode = 'explicit'; /* 单声道录音也让两个表头一起走 */ low.type = 'lowpass'; low.frequency.value = 110; this.master.connect(two).connect(split); this.master.connect(low); this.taps = [0, 1, 2].map(i => { const n = c.createAnalyser(); n.fftSize = 1024; if (i < 2) split.connect(n, i); else low.connect(n); return n; });
     this.foleyInit(c); return true;
   }
@@ -89,17 +90,17 @@ export class DeckAudio {
   click() { this.tap(0.28, 1900, 0.022); this.tap(0.2, 520, 0.04, 0.008); }
 
   loadSide(side: Side | null, onDuration: (i: number, d: number) => void) {
-    for (const v of this.voices.values()) { v.el.pause(); v.el.removeAttribute('src'); v.node.disconnect(); }
+    this.ears.abort(); const { signal } = this.ears = new AbortController(); for (const v of this.voices.values()) { v.gain.disconnect(); give(v.unit); }
     const mine = this.voices = new Map(); this.side = side; this.onDuration = onDuration;
     this.over = this.clip.track = -1; this.lead = false; if (!side) return;
     for (let i = 0; i < side.tracks.length; i++) {
       const t = side.tracks[i], url = t.audioUrl; if (this.takes(t)) onDuration(i, t.video.len);
       if (!url || !this.ctx) continue;
-      const el = new Audio(); el.crossOrigin = 'anonymous'; el.preload = 'auto'; el.src = url;
-      el.addEventListener('loadedmetadata', () => { if (this.voices === mine && isFinite(el.duration) && t.audioFrom === undefined && !this.takes(t)) onDuration(i, el.duration); });
-      el.addEventListener('error', () => { if (this.voices === mine) this.onError?.(); });
-      const node = this.ctx.createMediaElementSource(el), gain = this.ctx.createGain(); gain.gain.value = 0; node.connect(gain).connect(this.master);
-      mine.set(i, { el, gain, node, from: t.audioFrom ?? 0 });
+      const unit = take(), { el } = unit; el.src = url;
+      el.addEventListener('loadedmetadata', () => { if (this.voices === mine && isFinite(el.duration) && t.audioFrom === undefined && !this.takes(t)) onDuration(i, el.duration); }, { signal });
+      el.addEventListener('error', () => { if (this.voices === mine) this.onError?.(); }, { signal });
+      const gain = this.ctx.createGain(); gain.gain.value = 0; unit.node!.connect(gain).connect(this.master);
+      mine.set(i, { el, gain, unit, from: t.audioFrom ?? 0 });
     }
   }
   /** 能不能放整首变了：重排每首在槽里占几秒，正在放的声音不断 */
@@ -120,7 +121,7 @@ export class DeckAudio {
         // 接着放：声音不去追唱针，画面卡一下也不会重放一小段；声音还没到，唱针等它，最多等 15 秒
         if (on && (e.ended || !e.paused)) { const late = !e.ended && !e.error && e.readyState < 3 && at < (e.duration || 1e9) - 0.5; run.slow = late ? run.slow || performance.now() : 0; if (late && performance.now() - run.slow < 15000) deck.hold = true; continue; }
         if (Math.abs(e.currentTime - at) > 0.25) e.currentTime = at;
-        if (e.paused && at < (e.duration || 1e9) - 0.05) e.play().catch(() => {});
+        if (e.paused && at < (e.duration || 1e9) - 0.05) e.play().catch((x: Error) => { if (x.name === 'NotAllowedError') this.knock(); });
       } else if (!v.el.paused) v.el.pause();
     }
     if (!going) { this.run.track = -1; this.run.slow = 0; }
@@ -147,6 +148,12 @@ export class DeckAudio {
     const g = deck.groove!, end = g.bands[i].play - 1, t = deck.spot.time, c = this.clip; if (c.track !== i || c.done || Math.abs(t - c.last) > 0.4) { if (t > end) deck.armR = radiusFor(g, i, end); this.anchor(i, Math.min(t, end)); }
     this.clip.last = deck.spot.time; deck.pace = this.rate(deck, i); return Math.max(0, (this.clip.last - this.clip.base) / deck.pace);
   }
+  /** 浏览器不让出声：说一声，等人点一下画面，就在那一下里放 */
+  private knock() {
+    if (this.shut) return; this.shut = true; this.onShut?.(); const kinds = ['pointerup', 'touchend', 'click', 'keydown'] as const;
+    const go = () => { for (const k of kinds) removeEventListener(k, go, true); this.shut = false; if (!this.ctx) return; prime(); const v = this.voices.get(this.run.track); if (v?.el.paused) v.el.play().catch(() => {}); }; for (const k of kinds) addEventListener(k, go, true);
+  }
+  private shut = false; onShut?: () => void;
   private rise(deck: Deck) { this.over = deck.spot.track; this.clip.done = true; deck.cueUp = true; this.lever(); }
   /** 小窗跟着唱针走；它没跟上时唱针等它，它走在前面就把唱针挪过去 */
   private watch(deck: Deck) {
@@ -161,5 +168,5 @@ export class DeckAudio {
   }
   /** 音频加载失败（跨域、格式、断网） */
   onError?: () => void;
-  dispose() { this.loadSide(null, () => {}); this.tube?.dispose(); this.tube = undefined; void this.ctx?.close(); this.ctx = undefined; }
+  dispose() { this.loadSide(null, () => {}); this.tube?.dispose(); this.tube = undefined; if (this.ctx) drop(); this.ctx = undefined; }
 }

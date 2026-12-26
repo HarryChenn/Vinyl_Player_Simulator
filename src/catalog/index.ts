@@ -16,9 +16,10 @@ const key = (src: Source, id: string) => `${src}/${id}/${src === 'discogs' && di
 const cache = new Map<string, Album>();
 /** 到数据库里搜目录以外的唱片，每找到一批交给 put 一次；put 返回 false 就停 */
 export async function searchOnline(q: string, put: (l: Album[]) => boolean, known: Entry[] = []): Promise<void> {
-  const adopted = (l: Album[]) => adopt(l, [...state.list, ...known]);
+  // 黑胶在自己的名单里已经全了：对不上的单曲就是没出过黑胶的，不列
+  const whole = known.length > 0, adopted = (l: Album[]) => adopt(l, [...state.list, ...known]).filter(a => !(whole && a.source === 'musicbrainz' && a.kind === 's'));
   if (discogsToken.get()) return void await searchDiscogs(q, l => put(adopted(l))); let fill: ((l: Album[]) => void) | undefined, asked = false, last: Album[] = [];
-  await searchMusicBrainz(q, (l, who, names) => { last = adopted(l); fill?.(last); if (who && !asked) { asked = true; const home = /^[A-W][A-Z]$/.test(who.country ?? '') ? who.country!.toLowerCase() : 'us'; void artistCovers(who.name, names ?? [], [...new Set([home, 'us'])]).then(f => { fill = f; f(last); put([...last]); }, () => {}); } return put(last); }, known.length > 0);
+  await searchMusicBrainz(q, (l, who, names) => { last = adopted(l); fill?.(last); if (who && !asked) { asked = true; const home = /^[A-W][A-Z]$/.test(who.country ?? '') ? who.country!.toLowerCase() : 'us'; void artistCovers(who.name, names ?? [], [...new Set([home, 'us'])]).then(f => { fill = f; f(last); put([...last]); }, () => {}); } return put(last); }, whole);
 }
 /** 排在前面还没有备用封面的，按艺人归到一起去 Apple 问，一次搜索最多问三位；补上了返回 true */
 export async function spareCovers(l: Album[]): Promise<boolean> {

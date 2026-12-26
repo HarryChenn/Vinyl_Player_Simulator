@@ -31,7 +31,7 @@ const toTrack = (t: MbTrack): Track => ({ id: t.id, title: t.title, duration: t.
 const link = (id: string) => `https://musicbrainz.org/release-group/${id}`, year = (d?: string) => (d ?? '').slice(0, 4);
 const releases = (q: string) => getJson<{ releases: MbRelease[] }>(`${API}/release?query=${encodeURIComponent(q)}&limit=100&fmt=json`).then(r => r.releases);
 const words = (q: string) => q.toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').trim();
-const toAlbum = (g: MbRg, artist: string, alias?: string): Album => ({ id: g.id, mb: g.id, source: 'musicbrainz', title: g.title, artist, alias, year: year(g['first-release-date']), genre: '', coverUrl: caa(g.id), link: link(g.id), pressings: [] });
+const toAlbum = (g: MbRg, artist: string, alias?: string): Album => ({ id: g.id, mb: g.id, source: 'musicbrainz', title: g.title, artist, alias, year: year(g['first-release-date']), genre: '', kind: g['primary-type'] === 'Single' ? 's' : undefined, coverUrl: caa(g.id), link: link(g.id), pressings: [] });
 /** 搜索词里写的是哪位艺人：译名、罗马字、姓名倒过来都认（用 MusicBrainz 登记的别名），剩下的词当专辑名 */
 export function whose(q: string, l: MbArtist[]): { who: MbArtist; names: string[]; rest: string[] } | undefined {
   const w = fold(q).split(' '); let best: ReturnType<typeof whose>;
@@ -39,7 +39,7 @@ export function whose(q: string, l: MbArtist[]): { who: MbArtist; names: string[
   return best;
 }
 /** 先认艺人，列出这位艺人的专辑和出过黑胶的单曲，再补上名字里带这些词的黑胶。每找到一批就交给 put；put 返回 false 就不再往下找。
- * whole：黑胶在自己的名单里已经找全了，只补这位艺人没出过黑胶的专辑，后面两次查询就不问了（它每秒只让问一次） */
+ * whole：黑胶在自己的名单里已经找全了，后面两次查询就不问了（它每秒只让问一次）；单曲也全给出去，标上 kind，用来给自己名单里的配封面 */
 export async function searchMusicBrainz(q: string, put: (l: Album[], who?: MbArtist, names?: string[]) => boolean = () => true, whole = false): Promise<Album[]> {
   const w = words(q), out = new Map<string, Album>(); if (!w) return []; const add = (l: Album[]) => { for (const a of l) if (!out.has(a.id)) out.set(a.id, a); }, all = () => [...out.values()];
   const hit = whose(q, (await getJson<{ artists?: MbArtist[] }>(`${API}/artist?query=${encodeURIComponent(w)}&limit=8&fmt=json`)).artists ?? []); if (!put([])) return [];
@@ -47,7 +47,7 @@ export async function searchMusicBrainz(q: string, put: (l: Album[], who?: MbArt
     const { who, names, rest } = hit, gs: MbRg[] = [];
     for (let off = 0; off < 300; off += 100) { const r = await getJson<{ 'release-groups': MbRg[]; 'release-group-count': number }>(`${API}/release-group?artist=${who.id}&release-group-status=website-default&inc=artist-credits&limit=100&offset=${off}&fmt=json`); gs.push(...r['release-groups']); if (off + 100 >= r['release-group-count']) break; }
     const fit = gs.filter(g => !(g['secondary-types'] ?? []).some(t => /Mixtape|DJ-mix|Interview|Audio|Spoken/.test(t)) && rest.every(x => fold(g.title).includes(x))).sort((a, b) => (a['secondary-types']?.length ?? 0) - (b['secondary-types']?.length ?? 0) || (a['first-release-date'] || '9999').localeCompare(b['first-release-date'] || '9999')), take = (t: string, f: (g: MbRg) => boolean = () => true) => add(fit.filter(g => g['primary-type'] === t && f(g)).map(g => toAlbum(g, credit(g['artist-credit']) || who.name, names.join(' / '))));
-    take('Album'); take('EP'); if (rest.length && !whole) take('Single'); if (!put(all(), who, names) || whole) return all();
+    take('Album'); take('EP'); if (rest.length || whole) take('Single'); if (!put(all(), who, names) || whole) return all();
     if (!rest.length && fit.some(g => g['primary-type'] === 'Single')) { const v = new Set((await releases(`arid:${who.id} AND primarytype:single AND format:*vinyl*`)).map(r => r['release-group']?.id)); take('Single', g => v.has(g.id)); if (!put(all(), who, names)) return all(); }
   }
   if (whole) return all();

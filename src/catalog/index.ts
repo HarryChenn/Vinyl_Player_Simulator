@@ -1,9 +1,9 @@
 import type { Album, Pressing, Side } from './types';
 import { picks } from './picks';
 import { fillMusicBrainz, findMusicBrainz, loadMusicBrainz, searchMusicBrainz } from './musicbrainz';
-import { discogsToken, fillDiscogs, fitSides, fromRow, loadDiscogs, searchDiscogs } from './discogs';
+import { discogsToken, fillDiscogs, fitSides, fromDump, loadDiscogs, searchDiscogs } from './discogs';
 import { adopt, type Entry, fold, loadAll, peekRow, state } from './all';
-import { deepPressings, deepRow } from './deep';
+import { deepAlbum, deepRow } from './deep';
 import { albumFromApple, artistCovers, limited, storesOf } from './apple';
 import { blank, splitSides } from './guess';
 import { fillOld, oldRecords } from './old';
@@ -61,13 +61,13 @@ export async function getAlbum(src: Source, id: string, fresh = false): Promise<
   } }
   cache.set(k, a); return a;
 }
-/** 名单里带着版本表的，马上就能列出来 */
-async function fromList(row: Album): Promise<Album | undefined> { const l = await deepPressings(row.id).catch(() => []); if (l.length) return { ...row, pressings: l.map(fromRow) }; }
+/** Discogs 整份数据里的版本和曲目，不用登录 */
+async function fromList(row: Album): Promise<Album | undefined> { const d = await deepAlbum(row.id).catch(() => undefined); if (d?.rows.length) return { ...row, pressings: d.rows.map(v => { const p = fromDump(v, d.lists[+v[6]]); for (const s of p.sides) for (const t of s.tracks) if (t.by === row.artist) delete t.by; return p; }) }; }
 const discsOf = (p: Pressing) => Number(/^(\d+) ?×/.exec(p.notes ?? '')?.[1] ?? 1), code = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 const lent = new Map<string, Promise<Album | undefined>>();
 /** 同一张专辑只问一次；没问到（网络不通、对方忙）的给 null，下次再问 */
 const lend = (k: string, f: () => Promise<Album | undefined>): Promise<Album | undefined | null> => { let l = lent.get(k); if (!l) { lent.set(k, l = f()); l.catch(() => lent.delete(k)); } return l.catch(() => null); };
-/** 名单里没有曲目：借同一张专辑在 MusicBrainz 上最接近的那一版，再不行用 Apple 的，都没有就每面一整段 */
+/** 这一版没登记曲目：借同一张专辑在 MusicBrainz 上最接近的那一版，再不行用 Apple 的，都没有就每面一整段 */
 async function borrow(a: Album, p: Pressing): Promise<Pressing> {
   const discs = discsOf(p), done = (sides: Side[], borrowed: Pressing['borrowed']): Pressing => ({ ...p, borrowed, sides: fitSides(sides.length === discs * 2 ? sides : splitSides(sides.flatMap(s => s.tracks), discs), p.size) });
   const near = (x: Pressing) => (code(x.catno) && code(x.catno) === code(p.catno) ? 8 : 0) + (discsOf(x) === discs ? 4 : 0) + (x.size === p.size ? 4 : 0) + (x.year === p.year ? 2 : 0) + (x.country && x.country === p.country ? 1 : 0);

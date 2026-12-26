@@ -1,13 +1,13 @@
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ExternalLink, Library, Lightbulb, ListMusic, MonitorPlay, Play, Plus, RotateCw, SkipForward, Square, SwitchCamera, Turntable, Volume2, X } from 'lucide-react';
+import { ChevronLeft, ExternalLink, Heart, Library, Lightbulb, ListMusic, MonitorPlay, Play, Plus, RotateCw, SkipForward, Square, SwitchCamera, Turntable, Volume2, X } from 'lucide-react';
 import { getAlbum, getPressing, type Source } from '../catalog';
 import type { Album, Pressing } from '../catalog/types';
 import { loadCovers, loadPreviews, untitled } from '../catalog/apple';
 import { picks } from '../catalog/picks';
 import { audioOnly, filesIn, lengthOf, listFrom, planFiles, restoreAudio, saveAudio, saveList, saveLong, spread } from '../catalog/localAudio';
 import { fetchFull } from '../catalog/old';
-import { addRecent, readShelf } from '../catalog/shelf';
+import { addRecent, isSaved, readShelf, toggleSaved } from '../catalog/shelf';
 import { deepVideos } from '../catalog/deep';
 import { fmt } from '../audio/groove';
 import { consent } from '../audio/tube';
@@ -31,7 +31,7 @@ export const warm = () => fetchModels(savedTurntable().id);
 
 export default function Player({ src, id, pid }: { src: Source; id: string; pid: string }) {
   useLang();
-  const host = useRef<HTMLDivElement>(null), [st, setSt] = useState<Stage | null>(null), [a, setA] = useState<Album>(), [p, setP] = useState<Pressing>(), [s, setS] = useState<StageState>(), [err, setErr] = useState(''), [seek, setSeek] = useState(false), [lost, setLost] = useState(false), [part, setPart] = useState(0), [again, setAgain] = useState(0), [panel, setPanel] = useState<'' | 'tracks' | 'table' | 'crate'>(''), [msg, setMsg] = useState(''), [store, setStore] = useState(''), [ready, setReady] = useState(false), [full, setFull] = useState(consent.get), [vids, setVids] = useState(0), [open, setOpen] = useState(false), tube = useRef<HTMLDivElement>(null);
+  const host = useRef<HTMLDivElement>(null), [st, setSt] = useState<Stage | null>(null), [a, setA] = useState<Album>(), [p, setP] = useState<Pressing>(), [s, setS] = useState<StageState>(), [err, setErr] = useState(''), [seek, setSeek] = useState(false), [lost, setLost] = useState(false), [part, setPart] = useState(0), [again, setAgain] = useState(0), [panel, setPanel] = useState<'' | 'tracks' | 'table' | 'crate'>(''), [msg, setMsg] = useState(''), [store, setStore] = useState(''), [ready, setReady] = useState(false), [full, setFull] = useState(consent.get), [vids, setVids] = useState(0), [open, setOpen] = useState(false), [, setKept] = useState(0), tube = useRef<HTMLDivElement>(null);
   // 房间和唱机只搭一次；换唱片时留着，只换手里那张
   useEffect(() => {
     let on = true, x: Stage; carry(); try { x = new Stage(host.current!); } catch { setErr(L('这个浏览器打不开 3D（WebGL）。换一个浏览器，或打开硬件加速。', 'This browser cannot show 3D (WebGL). Try another browser or turn on hardware acceleration.')); return; }
@@ -138,7 +138,7 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
       <p className="tiny">{L(`选“${goOn}”表示同意 YouTube 的条款，YouTube 会按 Google 的隐私政策收集数据。本站不收集数据，收藏和记录只存在这台设备上。`, `Choosing “${goOn}” means you agree to YouTube’s terms; YouTube collects data under Google’s privacy policy. This site collects nothing: your shelf and history stay on this device.`)} <Terms /></p></aside>}
     <footer role="group" aria-label={L('播放', 'Playback')} className="deck">
       {ready && s && <button className="go" aria-label={running ? L('停下', 'Stop') : L('自动播放', 'Play for me')} title={running ? L('停下', 'Stop') : L('自动播放', 'Play for me')} onClick={() => { if (running) st!.stop(); else void st!.autoplay(); }}>{running ? <Square /> : <Play />}</button>}
-      <div className={track ? 'info on' : 'info'} hidden={!!err && !track && !a}><strong>{track?.title ?? (s?.offer?.over ? aimed?.title : a?.title) ?? (err ? '' : L('正在取唱片…', 'Fetching the record…'))}</strong><span>{track && s ? `${side!.name}${s.spot.track + 1}  ${s.clip ? `${L('试听', 'Preview')} ${fmt(s.clip.at)} / ${fmt(s.clip.len)}` : `${fmt(s.spot.time)} / ${fmt(s.plays[s.spot.track] ?? track.duration)}`}` : s?.offer?.over ? `${side!.name}${s.aim + 1}  ${s.offer.none ? L('没有试听', 'No preview') : L('试听放完了', 'Preview finished')}` : a?.artist}</span></div>
+      <div className={track ? 'info on' : 'info'} hidden={!!err && !track && !a}><strong>{track?.title ?? (s?.offer?.over ? aimed?.title : a?.title) ?? (err ? '' : L('正在取唱片…', 'Fetching the record…'))}</strong><span>{track && s ? `${side!.name}${s.spot.track + 1}  ${s.clip ? `${L('试听', 'Preview')} ${fmt(s.clip.at)} / ${fmt(s.clip.len)}` : `${fmt(s.spot.time)} / ${fmt(s.plays[s.spot.track] ?? track.duration)}`}` : s?.offer?.over ? `${side!.name}${s.aim + 1}  ${s.offer.none ? L('没有试听', 'No preview') : L('试听放完了', 'Preview finished')}` : a?.artist}</span>{ready && a && p && <IconBtn label={isSaved(a, p) ? L('取消收藏', 'Remove from collection') : L('收藏', 'Save')} on={isSaved(a, p)} onClick={() => { toggleSaved(a, p); setKept(n => n + 1); }}><Heart /></IconBtn>}</div>
       {ready && T === 0 && p && p.sides.length > 2 && <div className="seg discs" role="group" aria-label={L('第几张', 'Disc')}>{p.sides.filter((_, i) => i % 2 === 0).map((x, i) => <button key={i} aria-pressed={s?.disc === i} onClick={() => st!.pickDisc(i)}>{x.name}/{p.sides[i * 2 + 1]?.name ?? ''}</button>)}</div>}
     </footer>
     {over && <div className="dropzone"><p>{L('松手，放到这张唱片上', 'Drop to play on this record')}</p></div>}

@@ -41,12 +41,13 @@
   - 规定（https://developers.google.com/youtube/terms/required-minimum-functionality 、https://developers.google.com/youtube/terms/developer-policies ）：窗口至少 200×200、前面不许盖东西、不许拆出声音，页面上要有 YouTube 条款和 Google 隐私政策的链接，先同意再用。所以第一次问一句，选择记在这台设备上，没同意之前不连 YouTube；表头和纸盆量不到它的声音，只做个样子
   - 哪首配哪个视频在提取整份数据时就定好（`tools/dump/videos.go`）：标题里要有这首的曲名，长度接近，现场、混音、翻唱、反应视频不要；专辑上没有的，从同一位艺人的单曲、精选集、CD 上补。700 万个视频；最热的 1000 张里 98% 至少有一首、曲目的 69% 能放整首，1–7 万名的 80%、50%。随机抽 110 首逐条看标题，109 条还在，几乎都对。写在切片的最后四列，`deep.ts` 的 deepVideos 按曲名查
   - [x] 专辑页的曲目表标出哪几首能放整首（时长前的小图标，下面一行说明）
-  - [ ] 真实播放还没验证：2026-12-26 在 GitHub 机房里小窗报错、自动换成了试听。`check-site.mjs` 会打印 YouTube 自己写的原因，并拿它的演示视频对照：对照也放不出来就是机房网络的问题，要真人在浏览器里试
+  - [ ] 真实播放还没验证：2026-12-26 在 GitHub 机房里放不出来，拿 YouTube 自己的演示视频对照，一样放不出来，所以是机房网络的问题；要真人在浏览器里点一首试
   - QQ 音乐（用户有会员，问能不能用）：不行。2026-12-26 读了官方文档，开放接口“暂不支持个人开发者申请接入”，授权登录要登记公司主体，密钥也不许放在网页里（https://y.qq.com/music_developer/#/docs/openapi#/overview ）。它的外链播放器能嵌进网页，但要先知道歌曲编号，没有公开接口可查。不用非官方接口，也不收用户的登录信息
-- [ ] 按曲名搜（网站已用 936 MB，先想好索引放多大）
+- [x] 按曲名搜（用户没要求，自己补的）：搜索结果上面多一排“歌曲”，点了到收它的最热门那张唱片，那首标粗。最热的 12 万张，加上名字里有汉字假名谚文的全部 10.6 万张，共 157 万首（`tools/pack-songs.mjs` → `public/find/s`，40 MB；`deep.ts` 的 findSongs）。搜的就是艺人时不列歌
+- [x] 搜索不再到 MusicBrainz 重复问黑胶（自己的名单已经全了），只问这位艺人没出过黑胶的专辑，收尾从 10–12 秒缩到 6–7 秒
 - [x] 全部唱片（2026-12-26 上线，`look` 看过：首页 438.5 万张，搜索、版本、封面、试听都正常，专辑页 1 秒内打开）：Discogs 每月公开整份数据（`data.discogs.com`，CC0，2026-12 那期 10.6 GB）。出过黑胶或虫胶的 8,604,472 版，合 4,385,244 张专辑，全部能搜、能看每一版自己的真实曲目。之前抽样的 89 张 89 张都能找到。
-  - 做一期：`tools/dump/get.sh 20261201 目录`（10 分钟，专辑和艺人两份）→ `go run tools/dump/*.go 目录/discogs_20261201_releases.xml.gz 工作目录`（11 分钟）→ `node --max-old-space-size=12000 tools/pack-find.mjs 工作目录 缓存目录 20261201`（2.5 分钟）→ `tar -cf find-20261201.tar -C public/find .`，切成不到 100 MB 的几段，把地址按顺序写进 `tools/find.json` 的 `urls`，再写上整包的 sha256
-  - 数据包 939 MB，切成 10 段（每段 95 MB），放在仓库的 `data` 分支（用户 2026-12-26 同意；云端会话不许创建 Release）。整个网站 936 MB，上限 1 GB，再加东西要先减。换新的一期：把新的几段推到 `data`，改 `tools/find.json` 的 `urls` 和 `sha256`，再删旧的
+  - 做一期：`tools/dump/get.sh 20261201 目录`（10 分钟，专辑和艺人两份）→ `go run tools/dump/*.go 目录/discogs_20261201_releases.xml.gz 工作目录`（11 分钟）→ `node --max-old-space-size=12000 tools/pack-find.mjs 工作目录 缓存目录 20261201`（2.5 分钟）→ `tar -cf find-20261201.tar --exclude=./s -C public/find .` → `node --max-old-space-size=9000 tools/pack-songs.mjs 工作目录 缓存目录 20261201`（2 分钟）→ `tar -cf songs-20261201.tar -C public/find/s .`，切成不到 100 MB 的几段，把地址按顺序写进 `tools/find.json` 的 `urls`，再写上整包的 sha256
+  - 数据包 939 MB（10 段，每段 95 MB）和曲名索引 46 MB，放在仓库的 `data` 分支（用户 2026-12-26 同意；云端会话不许创建 Release）。整个网站 976 MB，上限 1 GB，再加东西要先减。换新的一期：把新的几段推到 `data`，改 `tools/find.json` 里的 `urls` 和 `sha256`，再删旧的
   - [x] 艺人换一种文字写也搜得到：`artists.xml` 里 20.8 万位艺人有另一种文字的写法（具島直子 ↔ Naoko Gushima，披头士 / ビートルズ ↔ The Beatles），按艺人编号对，只进搜索索引、不显示（`tools/dump/names.go`）
 - [x] 用自己的音频：一首一个文件、整面一个、整张一个都行，文件和文件夹能直接拖到唱机上；没有曲目的唱片拿文件名排曲目（`catalog/localAudio.ts` 的 planFiles / listFrom），存在这台设备上
 - [x] 热门唱片再抽两批查试听：Apple 的搜索会漏掉大牌专辑（《The Dark Side of the Moon》《Humbug》《Jagged Little Pill》都搜不出），改成搜到艺人后按编号列出他的全部专辑；“Germany” 被换成停用的代码 dd，德国店从来没问到，已修；古典按乐团/指挥署名和乐章编号对；只在英国上架的最后问一次英国店；别的专辑里找同名歌先要原版

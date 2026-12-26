@@ -13,12 +13,12 @@ const file = async (n: string) => { const r = await own('find/' + n); if (r.stat
 /** 碎片都是 gzip 过的：网站上限 1 GB，不压放不下 */
 const open = async (n: string) => { const r = await file(n + '.z'); return r?.body ? new Response(r.body.pipeThrough(new DecompressionStream('gzip'))) : undefined; };
 const bin = (n: string) => once(n, async () => { const r = await open(n); return r && new Uint8Array(await r.arrayBuffer()); });
-export const deepMeta = () => once('meta', async () => { const r = await file('meta.json'); return r && await r.json() as Meta; });
-const rows = (m: Meta, n: number) => once('r' + n, async () => { let who = ''; return ((await (await open(`r/${n}`))?.text()) ?? '').split('\n').map(l => { const [id, title, a, y, bits, mb, kind] = l.split('\t'); who = a || who; const e = toEntry([+id || 0, title, who, +y || 0, parseInt(bits, 36), mb] as Row); if (id[0] === 'r') { e.a.id = id; e.a.link = `https://www.discogs.com/release/${id.slice(1)}`; } if (kind === 's' || kind === 'e') e.a.kind = kind; return e; }); });
-const row = async (m: Meta, i: number) => (await rows(m, Math.floor(i / m.per)))[i % m.per];
+export const deepMeta = (at = '') => once(at + 'meta', async () => { const r = await file(at + 'meta.json'); return r && await r.json() as Meta; });
+const rows = (m: Meta, n: number, at = '') => once(at + 'r' + n, async () => { let who = ''; return ((await (await open(`${at}r/${n}`))?.text()) ?? '').split('\n').map(l => { const [id, title, a, y, bits, mb, kind] = l.split('\t'); who = a || who; const e = toEntry([+id || 0, title, who, +y || 0, parseInt(bits, 36), mb] as Row); if (id[0] === 'r') { e.a.id = id; e.a.link = `https://www.discogs.com/release/${id.slice(1)}`; } if (kind === 's' || kind === 'e') e.a.kind = kind; return e; }); });
+const row = async (m: Meta, i: number, at = '') => (await rows(m, Math.floor(i / m.per), at))[i % m.per];
 
-async function hits(m: Meta, w: string): Promise<Hits> {
-  const at = new Map<number, number>(); let part = false; const b = await bin(`w/${binOf(w, m.bins)}`); if (!b) return { at, part };
+async function hits(m: Meta, w: string, dir = ''): Promise<Hits> {
+  const at = new Map<number, number>(); let part = false; const b = await bin(`${dir}w/${binOf(w, m.bins)}`); if (!b) return { at, part };
   const r = new Bytes(b), like = loose(w), take: { from: number; n: number; exact: boolean }[] = []; let off = 0;
   for (let n = r.int(); n > 0; n--) { const t = r.text(), all = r.int(), kept = r.int(), len = r.int(); if (t === w || like && t.startsWith(w)) { take.push({ from: off, n: kept, exact: t === w }); if (kept < all) part = true; } off += len; }
   const head = r.at; for (const x of take) { r.at = head + x.from; for (let i = 0, p = 0; i < x.n; i++) { const v = r.int(); p += Math.floor(v / 32); at.set(p, Math.max(at.get(p) ?? 0, v % 32 * 2 + (x.exact ? 1 : 0))); } }
@@ -37,6 +37,26 @@ export async function findDeep(q: string, max = 160): Promise<Entry[]> {
     for (const [k, e] of (await Promise.all(some.map(([i]) => row(m, i)))).entries()) { if (!e) continue; const doubt = words.filter((_, w) => !lists[w].at.has(some[k][0])); if (years.length && !inYears(years, e.key ||= fold(`${e.a.artist} ${e.a.title}`), e.a.year)) continue; if (doubt.length) { const have = wordsOf(e.key ||= fold(`${e.a.artist} ${e.a.title}`)); if (!doubt.every(w => have.some(h => h === w || loose(w) && h.startsWith(w)))) continue; } out.push(e); }
   }
   return out.slice(0, max);
+}
+/** 一首歌和收它的最热门的那张唱片 */
+export interface Song { title: string; artist: string; a: Album }
+/** 按曲名搜，可以带上艺人：“dreams fleetwood”。索引由 tools/pack-songs.mjs 生成，只收最热门的十几万张里的歌 */
+export async function findSongs(q: string, max = 6): Promise<Song[]> {
+  const words = wordsOf(fold(q)), dir = 's/', m = words.length ? await deepMeta(dir) : undefined; if (!m) return [];
+  const lists = await Promise.all(words.map(w => hits(m, w, dir))); if (lists.some(l => !l.at.size)) return [];
+  // 打的就是一位艺人的名字（queen）：他最热门的唱片有多热门，歌要比这还热门才列
+  const main = await deepMeta(), who = main ? await Promise.all(words.map(w => hits(main, w))) : []; let star = -1; for (const [i, v] of who[0]?.at ?? []) if (who.every(l => ((l.at.get(i) ?? 0) & 3) === 3)) star = Math.max(star, v >> 2);
+  const full = lists.filter(l => !l.part), use = [...full.length ? full : lists].sort((a, b) => a.at.size - b.at.size), found: [number, number][] = [];
+  // 每个词都落在艺人名里的，搜的是艺人，不是歌
+  for (const i of use[0].at.keys()) if (use.every(l => l.at.has(i)) && !lists.every(l => (l.at.get(i) ?? 0) >> 1 & 1)) { let pop = 0, exact = 0; for (const l of lists) { const v = l.at.get(i); if (v === undefined) continue; pop = Math.max(pop, v >> 2); exact += v & 1; } if (pop > star) found.push([i, pop + exact / lists.length * 6]); }
+  found.sort((a, b) => b[1] - a[1] || a[0] - b[0]); const near = (w: string, l: string[]) => l.some(h => h === w || loose(w) && h.startsWith(w)), out: { e: Entry; s: number; whole: boolean }[] = [];
+  for (const [k, e] of (await Promise.all(found.slice(0, 40).map(([i]) => row(m, i, dir)))).entries()) {
+    if (!e) continue; const t = wordsOf(fold(e.a.title)), who = wordsOf(fold(e.a.artist)), inside = words.filter(w => near(w, t)).length;
+    // 不在曲名里的词，得是这位艺人的名字，或他的另一种写法（只记在名单里）
+    if (!inside || inside < t.length * 0.4 || words.some((w, n) => !near(w, t) && !near(w, who) && !((lists[n].at.get(found[k][0]) ?? 0) >> 1 & 1)) || words.every(w => near(w, who))) continue; out.push({ e, whole: inside === words.length, s: found[k][1] + inside / t.length * 9 + inside / words.length * 12 });
+  }
+  // 有歌名整个对上的，就不要拿艺人名凑数的
+  const got = out.filter(x => x.whole || !out.some(y => y.whole)).sort((a, b) => b.s - a.s).slice(0, max); return (await Promise.all(got.map(async ({ e }) => { const a = await deepRow(e.a.id); return a && { title: e.a.title, artist: e.a.artist, a }; }))).filter(x => !!x);
 }
 /** 按编号取一张 */
 export async function deepRow(id: string): Promise<Album | undefined> {

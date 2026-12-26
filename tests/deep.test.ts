@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { deepRow, findDeep } from '../src/catalog/deep';
+import { deepRow, findDeep, findSongs } from '../src/catalog/deep';
 import { binOf, Bytes, idOf, keyOf, put, wordsOf } from '../src/catalog/words';
 import { pack } from '../tools/pack-find.mjs';
 
@@ -13,8 +13,11 @@ const ROWS = [
   [103, '黒船', 'サディスティック・ミカ・バンド = Sadistic Mika Band', 1974, 1 << 16, '', 'a', 3000], [104, '黑船', '別人', 1980, 1 << 15, '', 'a', 12], [105, 'The The', 'The The', 1983, 1, '', 'a', 500], [106, "Ágætis Byrjun", 'Sigur Rós', 1999, 1, '', 'a', 30000], [107, 'Quiet Emotion', 'Naoko Gushima', 2018, 1 << 16, '', 'a', 900, '77'], [108, 'Mellow Medicine', 'Gushima N.', 2018, 1 << 16, '', 'a', 80, '77'],
   ...Array.from({ length: 7000 }, (_, i) => [1000 + i, `The Song ${i}`, `Artist ${i % 900}`, 1970 + i % 40, 1, '', 'a', 5 + i % 50]),
 ];
+// 曲名索引：编号是收它的那张唱片
+const SONGS = [[101, 'Feather', 'Nujabes', 0, 0, '', '', 9000, ''], [106, 'Svefn-g-englar', 'Sigur Rós', 0, 0, '', '', 30000, ''], [107, 'Candy', 'Naoko Gushima', 0, 0, '', '', 900, '77'], [105, 'The Feather Song', 'The The', 0, 0, '', '', 9000, ''], [103, '黒船', 'Sadistic Mika Band', 0, 0, '', '', 3000, ''], [104, 'Nujabes', '別人', 0, 0, '', '', 12, ''], [104, 'A Very Long Title That Has Feather Somewhere', '別人', 0, 0, '', '', 12, '']];
 beforeAll(() => {
   const dir = mkdtempSync(join(tmpdir(), 'find-')); pack(ROWS, dir, JSON.parse(readFileSync('src/catalog/t2s.json', 'utf8')), 10, {}, new Map([['77', ['Naoko Gushima', '具島直子']]]));
+  pack(SONGS, join(dir, 's'), JSON.parse(readFileSync('src/catalog/t2s.json', 'utf8')), 0, {}, new Map([['77', ['Naoko Gushima', '具島直子']]]));
   vi.stubGlobal('fetch', async (u: string) => { const f = join(dir, u.replace(/^find\//, '')); return existsSync(f) ? new Response(readFileSync(f)) : new Response('', { status: 404 }); });
 });
 const names = async (q: string) => (await findDeep(q)).map(e => e.a.title);
@@ -29,6 +32,13 @@ describe('分片名单', () => {
   it('艺人换一种文字写也搜得到，显示的还是唱片上的署名', async () => { for (const q of ['具島直子', '具岛直子', 'naoko gushima']) expect(await names(q)).toEqual(['Quiet Emotion', 'Mellow Medicine']); expect((await findDeep('具岛 mellow')).map(e => e.a.artist)).toEqual(['Gushima N.']); });
   it('太常见的词核对过名字才算', async () => { expect(await names('the song 4321')).toEqual(['The Song 4321']); expect((await names('the')).length).toBe(160); expect((await names('the song')).length).toBeGreaterThan(100); });
   it('按编号取', async () => { expect(await deepRow('106')).toMatchObject({ title: 'Ágætis Byrjun', artist: 'Sigur Rós' }); expect(await deepRow('r555')).toMatchObject({ id: 'r555' }); expect(await deepRow('99999999')).toBeUndefined(); expect(await deepRow('abc')).toBeUndefined(); });
+});
+
+describe('按曲名搜', () => {
+  const find = async (q: string) => (await findSongs(q)).map(x => `${x.title} / ${x.artist} / ${x.a.title}`);
+  it('曲名完全对上的在前，带出收它的那张唱片；三个词里只对上一个的不要', async () => expect(await find('feather')).toEqual(['Feather / Nujabes / Modal Soul']));
+  it('可以带上艺人，繁简和别的文字的写法也行', async () => { expect(await find('feather nujabes')).toEqual(['Feather / Nujabes / Modal Soul']); expect(await find('candy 具岛')).toEqual(['Candy / Naoko Gushima / Quiet Emotion']); expect(await find('黑船')).toEqual(['黒船 / Sadistic Mika Band / 黒船']); });
+  it('搜的就是艺人时不列歌', async () => { expect(await find('nujabes')).toEqual([]); expect(await find('sigur ros')).toEqual([]); });
 });
 
 describe('没有曲目资料的唱片', () => {

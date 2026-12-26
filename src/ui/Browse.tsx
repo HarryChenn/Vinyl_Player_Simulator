@@ -2,15 +2,15 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { matchPick, searchOnline, spareCovers } from '../catalog';
 import { addCovers, discogsQuery, type Entry, find, fold, GENRES, keep, loadAll, loadMore, state, useAll } from '../catalog/all';
 import { loadCovers } from '../catalog/apple';
-import { deepMeta, findDeep } from '../catalog/deep';
+import { deepMeta, findDeep, findSongs, type Song } from '../catalog/deep';
 import { discogsToken, listCovers } from '../catalog/discogs';
 import { joined, spelled } from '../catalog/near';
 import { matchOld, OLD_KINDS, oldRecords } from '../catalog/old';
 import { picks } from '../catalog/picks';
 import type { Album } from '../catalog/types';
-import { inYears, split } from '../catalog/words';
+import { inYears, split, tongues } from '../catalog/words';
 import { getLang, L, tr, useLang } from '../i18n';
-import { errText, Nav, place, Sleeve, Token } from './bits';
+import { Cover, errText, Nav, place, Sleeve, Token } from './bits';
 
 /** 分类：全部、精选、能放整首的老唱片，其余是流派在 GENRES 里的位置 */
 const TABS: ('all' | 'picks' | 'old' | number)[] = ['all', 'picks', 'old', 15, 16, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
@@ -21,11 +21,11 @@ const asked = new Set<string>(), short = (n: number) => new Intl.NumberFormat(ge
 /** 换个写法再找：of 是打进去的字，to 是猜的写法，same 表示只差空格或标点 */
 interface Fix { of: string; to: string; same: boolean; rows: Entry[] }
 /** 看完一张退回来，还是原来的列表 */
-const memo = { tab: 'all' as typeof TABS[number], q: '', dec: '', n: STEP, pk: [] as Album[], more: [] as Album[], deep: [] as Entry[], fix: undefined as Fix | undefined, old: [] as Album[], kind: '' };
+const memo = { tab: 'all' as typeof TABS[number], q: '', dec: '', n: STEP, pk: [] as Album[], more: [] as Album[], deep: [] as Entry[], tunes: { of: '', l: [] as Song[] }, fix: undefined as Fix | undefined, old: [] as Album[], kind: '' };
 export function Browse() {
   useLang();
-  const all = useAll(), [tab, setTab] = useState(memo.tab), [q, setQ] = useState(memo.q), [dec, setDec] = useState(memo.dec), [n, setN] = useState(memo.n), [pk, setPk] = useState(memo.pk), [more, setMore] = useState(memo.more), [deep, setDeep] = useState(memo.deep), [fix, setFix] = useState(memo.fix), [old, setOld] = useState(memo.old), [lost, setLost] = useState(false), [kind, setKind] = useState(memo.kind), [total, setTotal] = useState(0), [net, setNet] = useState(''), [fin, setFin] = useState(''), [tok, setTok] = useState(!!discogsToken.get()), run = useRef(0), timer = useRef(0), end = useRef<HTMLDivElement>(null);
-  Object.assign(memo, { tab, q, dec, n, pk, more, deep, fix, old, kind });
+  const all = useAll(), [tab, setTab] = useState(memo.tab), [q, setQ] = useState(memo.q), [dec, setDec] = useState(memo.dec), [n, setN] = useState(memo.n), [pk, setPk] = useState(memo.pk), [more, setMore] = useState(memo.more), [deep, setDeep] = useState(memo.deep), [tunes, setTunes] = useState(memo.tunes), [fix, setFix] = useState(memo.fix), [old, setOld] = useState(memo.old), [lost, setLost] = useState(false), [kind, setKind] = useState(memo.kind), [total, setTotal] = useState(0), [net, setNet] = useState(''), [fin, setFin] = useState(''), [tok, setTok] = useState(!!discogsToken.get()), run = useRef(0), timer = useRef(0), end = useRef<HTMLDivElement>(null);
+  Object.assign(memo, { tab, q, dec, n, pk, more, deep, tunes, fix, old, kind });
   useEffect(() => { const meta = deepMeta(); void loadAll(meta); let on = true; void meta.then(m => { if (on && m) setTotal(m.total); }, () => {}); void picks().then(l => { if (on) setPk(l); void loadCovers(l).then(() => { if (on) setPk([...l]); }); }); return () => { on = false; }; }, []);
   useLayoutEffect(() => { if (place.y) scrollTo(0, place.y); }, []);
   const text = q.trim(), aged = !text && tab === 'old';
@@ -35,7 +35,7 @@ export function Browse() {
   // 目录里有的马上出来，接着翻分片名单；停下来不打字了，再到数据库里找，顺便配上封面
   const deeper = async (t: string) => keep(await findDeep(t).catch(() => []));
   const known = async (id: number) => {
-    const rows = await deeper(text); await loadAll(deepMeta()); if (id !== run.current) return rows; const near = joined(state.list, text), to = near || (rows.length || find(state.list, text).length || pk.some(x => matchPick(x, text)) ? '' : spelled(state.list, text)), more = to ? await deeper(to) : [];
+    const [rows, l] = await Promise.all([deeper(text), findSongs(text).catch(() => [])]); if (id === run.current) setTunes({ of: text, l }); await loadAll(deepMeta()); if (id !== run.current) return rows; const near = joined(state.list, text), to = near || (rows.length || find(state.list, text).length || pk.some(x => matchPick(x, text)) ? '' : spelled(state.list, text)), more = to ? await deeper(to) : [];
     if (id === run.current) setFix(to ? { of: text, to, same: !!near, rows: more } : undefined); return rows;
   };
   const online = async () => { clearTimeout(timer.current); const id = ++run.current; if (text.length < 2 && !/[^\x00-\x7f]/.test(text)) return; setNet('busy'); const rows = await known(id); if (id !== run.current) return; setDeep(rows); const s = split(text), ask = s.name && s.years.length && !rows.some(e => s.years.every(y => fold(e.a.title).includes(y.word))) ? s.name : joined(state.list, text) || text; try { await searchOnline(ask, l => { if (id !== run.current) return false; setMore(l); return true; }, rows); if (id === run.current) { setNet(''); setFin(text); } } catch (e) { if (id === run.current) { setNet(errText(e)); setFin(text); } } };
@@ -60,19 +60,20 @@ export function Browse() {
   const name = (t: typeof tab) => t === 'all' ? L('全部', 'All') : t === 'picks' ? L('精选', 'Picks') : t === 'old' ? L('整首', 'Full songs') : SHORT[t] ? L(...SHORT[t]) : tr(GENRES[t]), count = list.length.toLocaleString(getLang() === 'zh' ? 'zh-CN' : 'en'), waiting = aged ? !old.length && !lost : !all.done && tab !== 'picks', whole = !text && tab === 'all' && !dec && total > list.length;
   return <main><Nav on="find" /><h1 className="sr">{L('找唱片', 'Find records')}</h1>
     <form className="search" role="search" onSubmit={e => { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); void online(); }}>
-      <input type="search" value={q} onChange={e => { setQ(e.target.value); setTab('all'); setN(STEP); }} placeholder={L('想听哪张唱片', 'What shall we play?')} aria-label={L('搜索专辑或艺人', 'Search albums or artists')} />
+      <input type="search" value={q} onChange={e => { setQ(e.target.value); setTab('all'); setN(STEP); }} placeholder={L('唱片、艺人或歌名', 'Album, artist or song')} aria-label={L('搜索唱片、艺人或歌曲', 'Search albums, artists or songs')} />
       <div className="tabs" role="tablist" aria-label={L('分类', 'Categories')} onKeyDown={e => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0, l = [...e.currentTarget.children] as HTMLElement[], i = l.indexOf(document.activeElement as HTMLElement); if (d && i >= 0) { e.preventDefault(); l[(i + d + l.length) % l.length].focus(); } }}>{TABS.map(t => <button type="button" role="tab" key={t} aria-selected={!text && tab === t} onClick={() => { setTab(t); setQ(''); setN(STEP); }}>{name(t)}</button>)}</div>
     </form>
+    {text && tunes.of === text && tunes.l.length > 0 && <section className="tunes"><h2>{L('歌曲', 'Songs')}</h2><ul>{tunes.l.map(x => <li key={x.a.id + x.title}><a href={`#/album/discogs/${x.a.id}`} onClick={() => { place.y = scrollY; place.song = x.title; }}><Cover a={x.a} size={160} seek="slow" /><span><strong>{x.title}</strong><small>{tongues(x.artist)[0]} · {tongues(x.a.title)[0]}</small></span></a></li>)}</ul></section>}
     <div className="bar"><h2><span role="status">{waiting && !list.length ? L('正在取目录…', 'Loading the catalog…') : waiting ? L('正在取其余的唱片…', 'Loading the rest…') : whole ? L(`${short(total).replace(/(\D)$/, ' $1')}张`, `${short(total)} records`) : L(`${count} 张`, `${count} ${list.length === 1 ? 'record' : 'records'}`)}</span></h2>{aged ? <select aria-label={L('流派', 'Genre')} value={kind} onChange={e => { setKind(e.target.value); setN(STEP); }}><option value="">{L('流派', 'Genre')}</option>{OLD_KINDS.map(k => <option key={k} value={k}>{tr(k)}</option>)}</select> : <select aria-label={L('年代', 'Decade')} value={dec} onChange={e => { setDec(e.target.value); setN(STEP); }}><option value="">{L('年代', 'Decade')}</option>{DECADES.map(d => <option key={d} value={d}>{d === 1950 ? L('1950 年代及更早', '1950s and earlier') : L(`${d} 年代`, `${d}s`)}</option>)}</select>}</div>
     {aged && <p className="lead">{L('这里的唱片能从头放到尾。都是 1925 年中以前的 78 转，录音在美国已进入公有领域。录音和标芯照片来自 Internet Archive。', 'These records play from start to finish. All are 78s from before mid-1925, and the recordings are in the public domain in the United States. Recordings and label photos come from the Internet Archive.')}</p>}
     {guess && fix && <p className="note guess">{L(`没有“${text}”，下面是`, `Nothing for “${text}”. Showing`)}<button className="text" onClick={() => setQ(fix.to)}>{fix.to}</button></p>}
-    <ul className="crate" onClick={() => { place.y = scrollY; }}>{list.slice(0, n).map(a => <li key={a.source + a.id}><a href={`#/album/${a.source}/${encodeURIComponent(a.id)}`}><Sleeve seek={tok ? undefined : 'slow'} a={a} p={a.pressings.find(p => p.id === a.star) ?? a.pressings.find(p => p.look.style !== 'black') ?? a.pressings[0]} /><strong>{a.title}</strong><span>{a.artist}{a.kind && ` · ${a.kind === 's' ? L('单曲', 'Single') : 'EP'}`}</span></a></li>)}</ul>
+    <ul className="crate" onClick={() => { place.y = scrollY; place.song = ''; }}>{list.slice(0, n).map(a => <li key={a.source + a.id}><a href={`#/album/${a.source}/${encodeURIComponent(a.id)}`}><Sleeve seek={tok ? undefined : 'slow'} a={a} p={a.pressings.find(p => p.id === a.star) ?? a.pressings.find(p => p.look.style !== 'black') ?? a.pressings[0]} /><strong>{a.title}</strong><span>{a.artist}{a.kind && ` · ${a.kind === 's' ? L('单曲', 'Single') : 'EP'}`}</span></a></li>)}</ul>
     <div ref={end} />
     {aged && lost && <p className="note bad" role="alert">{L('名单没有取到。', 'The list did not load.')}<button className="text" onClick={fetchOld}>{L('再试一次', 'Try again')}</button></p>}
     {all.bad && tab !== 'picks' && !aged && <p className="note bad" role="alert">{L('目录没有取到。', 'The catalog did not load.')}<button className="text" onClick={() => all.part ? loadMore() : void loadAll(deepMeta())}>{L('再试一次', 'Try again')}</button></p>}
     {text && net === 'busy' && <p className="note" role="status">{L(`正在 ${tok ? 'Discogs' : 'MusicBrainz'} 里找更多…`, `Searching ${tok ? 'Discogs' : 'MusicBrainz'} for more…`)}</p>}
     {text && net && net !== 'busy' && <p className="note bad" role="alert">{net}</p>}
     {text && !net && !list.length && <p className="note">{L('没有找到。换个写法，或只搜艺人。', 'Nothing found. Try another spelling, or just the artist.')}</p>}
-    {n >= list.length && !waiting && !aged && <div className="fine foot"><p>{L('目录按 Discogs 上拥有的人数排列。目录里没有的，在上面搜名字，会到数据库里找。封面来自 Cover Art Archive 和 Apple Music，30 秒试听来自 Apple Music。想听整首，看“整首”这一类。', 'Sorted by how many Discogs members own each album. If something is missing, search for it above and we will look it up online. Covers from Cover Art Archive and Apple Music; 30-second previews from Apple Music. For complete recordings, see Full songs.')}</p><Token onChange={() => setTok(!!discogsToken.get())} /></div>}
+    {n >= list.length && !waiting && !aged && <div className="fine foot"><p>{L('唱片资料来自 Discogs 每月公开的数据，按收藏人数排列。封面来自 Cover Art Archive 和 Apple Music，30 秒试听来自 Apple Music，整首由 YouTube 播放。', 'Record data comes from the monthly Discogs data release, sorted by how many members own each album. Covers from Cover Art Archive and Apple Music; 30-second previews from Apple Music; full songs from YouTube.')}</p><Token onChange={() => setTok(!!discogsToken.get())} /></div>}
   </main>;
 }

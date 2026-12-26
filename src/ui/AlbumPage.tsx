@@ -12,7 +12,7 @@ import { detail, lookText } from '../catalog/terms';
 import { isSaved, toggleSaved } from '../catalog/shelf';
 import { getLang, L, tr, useLang } from '../i18n';
 import { fmt } from '../audio/groove';
-import { DiscIcon, errText, IconBtn, Nav, packName, rpmText, Sleeve, Token } from './bits';
+import { DiscIcon, errText, IconBtn, Nav, packName, place, rpmText, Sleeve, Token } from './bits';
 
 /** 看上去一样的压片放在一起：胶色、尺寸、外形、盘面图案都相同 */
 const alike = (p: Pressing) => [p.look.style, p.look.colors, p.look.drops, p.size, p.shape, p.holo?.kind, p.looks?.map(l => [l.style, l.colors])].join('|');
@@ -24,7 +24,7 @@ function holoText(p: Pressing, h: Holo) {
 }
 /** 选中这一版的曲目，一面一列 */
 type Find = Awaited<ReturnType<typeof deepVideos>>;
-const Songs = ({ p, old, find }: { p: Pressing; old?: boolean; find?: Find }) => { const all = p.sides.flatMap(s => s.tracks), n = all.filter(t => find?.(t.title)).length; return <><div className={old ? 'songs old' : 'songs'} aria-busy={old}>{p.sides.filter(s => s.tracks.length).map(s => <ol key={s.name} aria-label={L(`${s.name} 面`, `Side ${s.name}`)}>{s.tracks.map((t, i) => <li key={t.id}><i>{s.name}{i + 1}</i><span>{t.title}{t.by && <small>{t.by}</small>}</span><i>{find?.(t.title) && <MonitorPlay role="img" aria-label={L('能放整首', 'Plays in full')} />}<b>{t.assumed ? '' : fmt(t.duration)}</b></i></li>)}</ol>)}</div>
+const Songs = ({ p, old, find }: { p: Pressing; old?: boolean; find?: Find }) => { const all = p.sides.flatMap(s => s.tracks), n = all.filter(t => find?.(t.title)).length; return <><div className={old ? 'songs old' : 'songs'} aria-busy={old}>{p.sides.filter(s => s.tracks.length).map(s => <ol key={s.name} aria-label={L(`${s.name} 面`, `Side ${s.name}`)}>{s.tracks.map((t, i) => <li key={t.id} className={place.song && t.title.toLowerCase() === place.song.toLowerCase() ? 'mine' : undefined}><i>{s.name}{i + 1}</i><span>{t.title}{t.by && <small>{t.by}</small>}</span><i>{find?.(t.title) && <MonitorPlay role="img" aria-label={L('能放整首', 'Plays in full')} />}<b>{t.assumed ? '' : fmt(t.duration)}</b></i></li>)}</ol>)}</div>
   {n > 0 && <p className="key"><MonitorPlay />{n < all.length ? L('能用 YouTube 放整首，其余放 30 秒试听', 'Plays in full from YouTube; the rest are 30-second previews') : L('每一首都能用 YouTube 放整首', 'Every track plays in full from YouTube')}</p>}</>; };
 /** 换版本时上面的说明和曲目会变长变短，这里让下面的版本格子留在原处：手机上补滚动（Safari 不会自己补），电脑上说明那块只增高不缩回；版本少了页面变短，也不让浏览器往上顶 */
 function useSteady() {

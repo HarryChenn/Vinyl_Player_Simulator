@@ -36,16 +36,22 @@ export function pack(list, out, t2s, extra = 0, more = {}, names_ = new Map()) {
   writeFileSync(`${out}/meta.json`, JSON.stringify({ rows: n, total: n + extra, per: PER, bins: BINS, ids: IDS, ...more })); return { rows: n, words: words.size, hits: m, bytes };
 }
 const lines = f => createInterface({ input: createReadStream(f), crlfDelay: Infinity });
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [, , work, cache, date = ''] = process.argv, out = 'public/find', have = new Map(), mb = new Map(), json = f => JSON.parse(readFileSync(f, 'utf8')); if (!work) throw new Error('要写工作目录');
+const json = f => JSON.parse(readFileSync(f, 'utf8'));
+/** 读工作目录里的名单，配上收藏人数、MusicBrainz 编号和艺人的别的写法 */
+export async function load(work, cache) {
+  const have = new Map(), mb = new Map();
   for (const f of ['top', 'rest', 'more']) for (const r of json(`public/catalog/${f}.json`)) if (r[5]) mb.set(r[0], r[5]);
   if (cache && existsSync(`${cache}/rows.ndjson`)) for await (const l of lines(`${cache}/rows.ndjson`)) if (l) { const r = JSON.parse(l); if (r[4] > (have.get(r[0]) ?? 0)) have.set(r[0], r[4]); }
   if (cache && existsSync(`${cache}/links.ndjson`)) for await (const l of lines(`${cache}/links.ndjson`)) if (l) for (const [id, g] of JSON.parse(l)[1]) mb.set(id, Buffer.from(g.replace(/-/g, ''), 'hex').toString('base64url'));
   console.log(`收藏人数 ${have.size} 张，MusicBrainz 编号 ${mb.size} 张`);
   // 没有收藏人数的，按有几个版本排
   const list = []; for await (const l of lines(`${work}/list.tsv`)) { const [id, title, who, y, bits, kind, n, ids] = l.split('\t'), k = id[0] === 'r' ? -id.slice(1) : +id; list.push([k < 0 ? id : k, title, bare(who), +y, +bits, mb.get(k) ?? '', kind, have.get(k) ?? +n, ids]); }
-  // 艺人名册很大，只留用得上的
-  const need = new Set(list.flatMap(r => r[8] ? r[8].split(',') : [])), names = new Map(); if (existsSync(`${work}/names.tsv`)) for await (const l of lines(`${work}/names.tsv`)) { const v = l.split('\t'); if (need.has(v[0])) names.set(v[0], v.slice(1)); } console.log(`艺人 ${names.size} 位`);
+  return list;
+}
+/** 艺人名册很大，只留名单里用得上的 */
+export async function spell(work, list) { const need = new Set(list.flatMap(r => r[8] ? r[8].split(',') : [])), names = new Map(); if (existsSync(`${work}/names.tsv`)) for await (const l of lines(`${work}/names.tsv`)) { const v = l.split('\t'); if (need.has(v[0])) names.set(v[0], v.slice(1)); } console.log(`艺人 ${names.size} 位`); return names; }
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [, , work, cache, date = ''] = process.argv, out = 'public/find'; if (!work) throw new Error('要写工作目录'); const list = await load(work, cache), names = await spell(work, list);
   mkdirSync(out, { recursive: true }); const bins = 16384, s = pack(list, out, json('src/catalog/t2s.json'), 0, { albums: bins, date }, names); rmSync(`${out}/p`, { recursive: true, force: true }); if (existsSync(`${work}/a`)) { rmSync(`${out}/a`, { recursive: true, force: true }); renameSync(`${work}/a`, `${out}/a`); }
   console.log(`${s.rows} 张，${s.words} 个词，${s.hits} 处，索引 ${(s.bytes / 1e6).toFixed(0)} MB`);
 }

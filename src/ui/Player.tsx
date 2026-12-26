@@ -122,7 +122,7 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
         <label className="vol"><Volume2 aria-label={L('音量', 'Volume')} /><input type="range" min="0" max="1" step="0.01" value={s.volume} onChange={e => st!.setVolume(+e.target.value)} /></label>
         <div className="own"><label><Plus />{L('用自己的音频', 'Use your own audio')}<input type="file" accept="audio/*" multiple onChange={e => { void add(audioOnly([...e.target.files ?? []])); e.target.value = ''; }} /></label>{old ? lost && <button onClick={() => setAgain(n => n + 1)}><RotateCw />{L('再取一次', 'Try again')}</button> : !store && <button onClick={() => void previews()}><Play />{L('30 秒试听', '30-second previews')}</button>}</div>
         {vids > 0 && <div className="own"><button onClick={() => choose(s.tube ? 'no' : 'yes')}><MonitorPlay />{s.tube ? L('不用 YouTube，只放 30 秒试听', 'Leave YouTube, 30-second previews only') : L('用 YouTube 放整首', 'Full songs from YouTube')}</button></div>}
-        <p role="status">{msg || L('一首一个文件，或整面一个文件都行，也可以直接拖到唱机上。文件只留在这台设备上。', 'One file per track or per side. You can also drop them on the turntable. Files stay on this device.')}</p>
+        <p role="status">{msg || (TOUCH ? L('一首一个文件或整面一个文件，只留在这台设备上。', 'One file per track or side, kept on this device.') : L('一首一个文件，或整面一个文件都行，也可以直接拖到唱机上。文件只留在这台设备上。', 'One file per track or per side. You can also drop them on the turntable. Files stay on this device.'))}</p>
         {old && <a className="store" href={a?.link} target="_blank" rel="noreferrer">{L('整首录音和标芯照片来自 Internet Archive', 'Full recording and label photo from the Internet Archive')}<ExternalLink /></a>}
         {store && <a className="store" href={store} target="_blank" rel="noreferrer">{L('试听由 Apple Music 提供', 'Previews from Apple Music')}<ExternalLink /></a>}</>}
     </aside>}
@@ -143,6 +143,8 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
   </div>;
 }
 
+/** 手机、平板没法把文件拖进网页，不提这个 */
+const TOUCH = matchMedia('(hover: none)').matches;
 /** YouTube 要求页面上能找到的两份条款 */
 const Terms = () => <><a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">{L('YouTube 服务条款', 'YouTube Terms')}</a> <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">{L('Google 隐私政策', 'Google Privacy Policy')}</a></>;
 
@@ -150,6 +152,9 @@ const Terms = () => <><a href="https://www.youtube.com/t/terms" target="_blank" 
 function Songs({ p, s, play }: { p: Pressing; s: StageState; play: (side: number, track: number) => void }) {
   const box = useRef<HTMLDivElement>(null), here = s.sideIndex, deck = s.T >= 3;
   useEffect(() => { const b = box.current, e = b?.children[here] as HTMLElement | undefined; if (b && e) b.scrollTo({ top: here ? e.offsetTop - b.offsetTop : 0 }); }, [here]);
+  // 放到的那首不在看得见的地方时，滚到它；下面还有没露出来的，底边渐隐
+  useEffect(() => { box.current?.querySelector('.now')?.scrollIntoView({ block: 'nearest' }); }, [s.spot.track, s.down]);
+  useEffect(() => { const b = box.current; if (!b) return; const f = () => b.classList.toggle('more', b.scrollHeight - b.scrollTop - b.clientHeight > 6), o = new ResizeObserver(f); f(); o.observe(b); b.addEventListener('scroll', f, { passive: true }); return () => { o.disconnect(); b.removeEventListener('scroll', f); }; }, [p]);
   return <div ref={box} className="sides">{p.sides.map((sd, i) => <section key={i} aria-label={L(`${sd.name} 面`, `Side ${sd.name}`)}>{p.sides.length > 1 && sd.tracks.length > 0 && <h3>{L(`${sd.name} 面`, `Side ${sd.name}`)}</h3>}
     <ol className="tracks">{sd.tracks.map((t, j) => { const mine = deck && i === here, now = mine && s.spot.track === j && s.down; return <li key={t.id} className={now ? 'now' : ''}><button aria-current={now || undefined} onClick={() => play(i, j)}><i>{j + 1}</i><span>{t.title}{t.by && <small>{t.by}</small>}{t.clip && t.audioUrl && !(s.tube && t.video) && (t.other ? <small>{L('试听是另一个版本', 'Preview is a different version')}</small> : s.tube && <small>{L('30 秒试听', '30-second preview')}</small>)}</span><span className="num">{now ? fmt(s.clip?.at ?? s.spot.time) : t.assumed ? mine && s.plays[j] ? fmt(s.plays[j]) : '' : fmt(t.duration)}</span></button></li>; })}</ol></section>)}</div>;
 }

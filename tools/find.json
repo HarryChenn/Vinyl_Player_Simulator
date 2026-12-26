@@ -1,1 +1,16 @@
-{ "date": "20261201", "urls": [], "sha256": "" }
+{
+  "date": "20261201",
+  "urls": [
+    "https://raw.githubusercontent.com/HarryChenn/Vinyl_Player_Simulator/data/find-20261201.tar.00",
+    "https://raw.githubusercontent.com/HarryChenn/Vinyl_Player_Simulator/data/find-20261201.tar.01",
+    "https://raw.githubusercontent.com/HarryChenn/Vinyl_Player_Simulator/data/find-20261201.tar.02",
+    "https://raw.githubusercontent.com/HarryChenn/Vinyl_Player_Simulator/data/find-20261201.tar.03",
+    "https://raw.githubusercontent.com/HarryChenn/Vinyl_Player_Simulator/data/find-20261201.tar.04",
+    "https://raw.githubusercontent.com/HarryChenn/Vinyl_Player_Simulator/data/find-20261201.tar.05",
+    "https://raw.githubusercontent.com/HarryChenn/Vinyl_Player_Simulator/data/find-20261201.tar.06",
+    "https://raw.githubusercontent.com/HarryChenn/Vinyl_Player_Simulator/data/find-20261201.tar.07",
+    "https://raw.githubusercontent.com/HarryChenn/Vinyl_Player_Simulator/data/find-20261201.tar.08",
+    "https://raw.githubusercontent.com/HarryChenn/Vinyl_Player_Simulator/data/find-20261201.tar.09"
+  ],
+  "sha256": "1fba0939fa42a1e5e91447d37e47a1f648f175a5e97ee1484470e3aa4a17c4a6"
+}

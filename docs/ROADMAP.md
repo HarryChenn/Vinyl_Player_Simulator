@@ -44,7 +44,7 @@
   - QQ 音乐（用户有会员，问能不能用）：不行。2026-12-26 读了官方文档，开放接口“暂不支持个人开发者申请接入”，授权登录要登记公司主体，密钥也不许放在网页里（https://y.qq.com/music_developer/#/docs/openapi#/overview ）。它的外链播放器能嵌进网页，但要先知道歌曲编号，没有公开接口可查。不用非官方接口，也不收用户的登录信息
 - [ ] 全部唱片（做好了，差发布）：Discogs 每月公开整份数据（`data.discogs.com`，CC0，2026-12 那期 10.6 GB）。出过黑胶或虫胶的 8,604,472 版，合 4,385,244 张专辑，全部能搜、能看每一版自己的真实曲目。之前抽样的 89 张 89 张都能找到。
   - 做一期：`tools/dump/get.sh 20261201 目录`（10 分钟，专辑和艺人两份）→ `go run tools/dump/*.go 目录/discogs_20261201_releases.xml.gz 工作目录`（11 分钟）→ `node --max-old-space-size=12000 tools/pack-find.mjs 工作目录 缓存目录 20261201`（2.5 分钟）→ `tar -cf find-20261201.tar -C public/find .`，切成不到 100 MB 的几段，把地址按顺序写进 `tools/find.json` 的 `urls`，再写上整包的 sha256
-  - 数据包 939 MB，切成 10 段，每段 95 MB，整个网站 936 MB（上限 1 GB，再加东西要先减）。用户 2026-12-26 同意放进仓库的公开 Release，但云端会话不许创建 Release（接口明确拒绝），改放单独的数据分支要用户点头。`tools/find.json` 的 `urls` 空着时构建会失败，所以这之前的提交带 `[skip ci]`
+  - 数据包 939 MB，切成 10 段（每段 95 MB），放在仓库的 `data` 分支（用户 2026-12-26 同意；云端会话不许创建 Release）。整个网站 936 MB，上限 1 GB，再加东西要先减。换新的一期：把新的几段推到 `data`，改 `tools/find.json` 的 `urls` 和 `sha256`，再删旧的
   - [x] 艺人换一种文字写也搜得到：`artists.xml` 里 20.8 万位艺人有另一种文字的写法（具島直子 ↔ Naoko Gushima，披头士 / ビートルズ ↔ The Beatles），按艺人编号对，只进搜索索引、不显示（`tools/dump/names.go`）
   - [ ] 按曲名搜
 - [x] 用自己的音频：一首一个文件、整面一个、整张一个都行，文件和文件夹能直接拖到唱机上；没有曲目的唱片拿文件名排曲目（`catalog/localAudio.ts` 的 planFiles / listFrom），存在这台设备上

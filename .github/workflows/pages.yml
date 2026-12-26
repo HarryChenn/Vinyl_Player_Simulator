@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm }
-      # 全部唱片的数据包有八百多 MB，没换期就不用重新下载
+      # 全部唱片的数据包有九百多 MB（放在 data 分支），没换期就不用重新下载
       - uses: actions/cache@v4
         with: { path: public/find, key: "find-${{ hashFiles('tools/find.json') }}" }
       - run: npm ci

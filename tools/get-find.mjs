@@ -10,7 +10,9 @@ if (now.date === date) console.log(`全部唱片：${now.rows} 张，${date} 这
 else {
   const t = Date.now(); if (!urls.length) throw new Error('tools/find.json 还没写数据包放在哪里'); rmSync(tmp, { recursive: true, force: true }); mkdirSync(tmp, { recursive: true });
   const tar = spawn('tar', ['-x', '-C', tmp], { stdio: ['pipe', 'inherit', 'inherit'] }), end = once(tar, 'close'), h = createHash('sha256'); let n = 0;
-  for (const u of urls) { const r = await fetch(u); if (!r.ok) { tar.kill(); throw new Error(`名单取不到：HTTP ${r.status}`); } for await (const b of r.body) { h.update(b); n += b.length; if (!tar.stdin.write(b)) await once(tar.stdin, 'drain'); } } tar.stdin.end(); const [code] = await end;
+  // 一段收全了才往下交，中途断了重取这一段
+  const get = async (u, left = 3) => { try { const r = await fetch(u); if (!r.ok) throw new Error(`HTTP ${r.status}`); return Buffer.from(await r.arrayBuffer()); } catch (e) { if (!left) { tar.kill(); throw new Error(`名单取不到：${u} ${e.message}`); } await new Promise(f => setTimeout(f, (4 - left) * 5000)); return get(u, left - 1); } };
+  for (const u of urls) { const b = await get(u); h.update(b); n += b.length; if (!tar.stdin.write(b)) await once(tar.stdin, 'drain'); } tar.stdin.end(); const [code] = await end;
   if (code || h.digest('hex') !== sha256) { rmSync(tmp, { recursive: true, force: true }); throw new Error('名单不完整，校验没通过'); }
   rmSync(out, { recursive: true, force: true }); renameSync(tmp, out); console.log(`全部唱片：取来 ${(n / 1e6).toFixed(0)} MB，${((Date.now() - t) / 1000).toFixed(0)} 秒`);
 }

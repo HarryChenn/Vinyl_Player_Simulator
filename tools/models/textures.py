@@ -22,12 +22,12 @@ smooth = lambda x, a, b: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - 
 def save(name, a, q=86):
     a = np.clip(a, 0, 1); im = Image.fromarray((a * 255 + 0.5).astype(np.uint8)); im.save(f'{out}/{name}.webp', quality=q, method=6); print(name, im.size, os.path.getsize(f'{out}/{name}.webp') // 1024, 'KB', '均色', [round(float(x), 3) for x in np.atleast_1d(a.reshape(-1, a.shape[-1] if a.ndim == 3 else 1).mean(0))])
 
-def board(h, w, seed, light, mid, dark, rings=16, arch=0.0, pores=1.0, bend=1.0):
-    """一条直纹木板。arch 大于 0 时中间有细长的山形纹。左右能接上，上下是板边"""
+def board(h, w, seed, light, mid, dark, rings=16, arch=0.0, pores=1.0, bend=1.0, core=.16):
+    """一条直纹木板。arch 大于 0 时中间有细长的山形纹，core 越小拉得越长、越不会成圈。左右能接上，上下是板边"""
     y, x = np.mgrid[0:h, 0:w]; v = y / h; R = rs(seed); N = lambda sy, sx, k: noise(h * 3, w, sy, sx, seed + k)[h:h * 2]
     sway = noise(1, w, .01, w * .2, seed + 1)[0][None] * .05 + N(h * .7, w * .13, 2) * .035 + N(h * .22, w * .045, 3) * .008
     q = v + sway * bend
-    if arch: c = .5 + .25 * (R.random() - .5); d = .16 + arch * (.5 + .5 * np.cos(2 * np.pi * (x / w + R.random()))) + noise(1, w, .01, w * .05, seed + 4)[0][None] * .012; q = np.sqrt((q - c) ** 2 + d ** 2)
+    if arch: c = .5 + .25 * (R.random() - .5); d = core + arch * (.5 + .5 * np.cos(2 * np.pi * (x / w + R.random()))) + noise(1, w, .01, w * .05, seed + 4)[0][None] * .075 * core; q = np.sqrt((q - c) ** 2 + d ** 2)
     r = q * rings; r = r + .35 * np.sin(r * .9 + R.random() * 6) + N(.8, w * .05, 5) * .06; f = r % 1.0; k = np.floor(r).astype(int) % 500; vary = R.random(500)[k]
     early = np.exp(-((f - .10) / .09) ** 2) * (.45 + .75 * vary); late = smooth(f, .45, .97) * (.4 + .6 * vary)
     fine = N(.5, 60, 6) * .55 + N(.9, 170, 7) * .55; p = N(.42, 4.2, 8); lines = smooth(N(.45, 20, 9), 1.4, 2.5)
@@ -38,16 +38,16 @@ def board(h, w, seed, light, mid, dark, rings=16, arch=0.0, pores=1.0, bend=1.0)
     # 髓线：直纹板上横着的浅色小斑，侧着光才明显
     ray = smooth(N(.9, 9, 11), 1.6, 2.8) * (.02 if arch else .045); return a * (1 + ray[..., None])
 
-def staves(h, w, seed, cols, widths, archs, rings, pores=1.0, gap=.72, bend=1.0):
+def staves(h, w, seed, cols, widths, archs, rings, pores=1.0, gap=.72, bend=1.0, core=.16):
     """几条板拼成一张，板与板之间一条细缝，每条深浅略有不同"""
     R = rs(seed); e = np.round(np.cumsum([0] + widths) / sum(widths) * h).astype(int); a = np.zeros((h, w, 3))
     for i, (y0, y1) in enumerate(zip(e, e[1:])):
-        b = board(y1 - y0, w, seed + 40 * (i + 1), *cols, rings=rings * widths[i], arch=archs[i], pores=pores, bend=bend); b = np.roll(b, int(R.random() * w), 1); b = b * (.95 + .10 * R.random()) * (1 + (R.random() - .5) * np.array([.02, 0, -.05])); b[0] *= gap; b[-1] *= (1 + gap) / 2; a[y0:y1] = b
+        b = board(y1 - y0, w, seed + 40 * (i + 1), *cols, rings=rings * widths[i], arch=archs[i], pores=pores, bend=bend, core=core); b = np.roll(b, int(R.random() * w), 1); b = b * (.95 + .10 * R.random()) * (1 + (R.random() - .5) * np.array([.02, 0, -.05])); b[0] *= gap; b[-1] *= (1 + gap) / 2; a[y0:y1] = b
     return a
 
 which = sys.argv[2:] or ['spines', 'outside', 'oak', 'floor', 'walnut', 'cloth', 'wool', 'art', 'brush']
 if 'oak' in which: save('oak', staves(1024, 2048, 11, ('#dcc4a0', '#c0a078', '#7a583a'), [10, 12, 8, 11, 9], [0, .30, 0, .22, 0], 1.7), 88)
-if 'walnut' in which: save('walnut', staves(1024, 2048, 41, ('#8d6246', '#5f3d29', '#2a1912'), [1], [.13], 44, pores=.8, gap=1, bend=.35), 88)
+if 'walnut' in which: save('walnut', staves(1024, 2048, 47, ('#8d6246', '#5f3d29', '#2a1912'), [1], [.085], 50, pores=.8, gap=1, bend=.3, core=.03), 88)
 if 'floor' in which:
     N, K = 2048, 8; a = np.zeros((N, N, 3)); ph = N // K; g = np.ones((N, N)); R = rs(5)
     for i in range(K):

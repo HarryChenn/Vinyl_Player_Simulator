@@ -12,7 +12,7 @@ const ctx = await b.newContext({ viewport: { width: 760, height: 480 }, locale: 
 const shot = n => page.screenshot({ path: `${out}/${part ?? ''}-${n}.png` }), ck = (c, m) => { if (!c) throw new Error('失败：' + m); console.log('✓', part, m); };
 /** 只看手势和状态的几段用低分辨率画，快得多；看颜色和画面的几段照常画 */
 const DBG = ['ritual', 'play', 'set', 'touch', 'pages', 'catalog', 'old', 'own', 'tube', 'video', 'window', 'away', 'stall', 'hand', 'jump', 'top'].includes(process.argv[2]) ? '?debug=fast' : '?debug';
-const st = (f, a) => page.evaluate(f, a), until = (f, t = 25000) => page.waitForFunction(f, null, { timeout: t, polling: 150 });
+const st = (f, a) => page.evaluate(f, a), until = (f, t = 25000) => page.waitForFunction(f, null, { timeout: t, polling: 150 }).catch(e => { throw new Error(`${e.message.split('\n')[0]} 在等 ${String(f).slice(0, 160)}`); });
 const at = n => st(n => window.stage.spotOf(n), n), drag = async ([x, y], dx, dy) => { await page.mouse.move(x, y); await page.mouse.down(); for (let i = 1; i <= 6; i++) await page.mouse.move(x + dx * i / 6, y + dy * i / 6); await page.waitForTimeout(150); await page.mouse.up(); };
 /** 一段时间里最响的一刻；back 表示一直听到收回包装为止 */
 const loud = (ms, back = false) => page.evaluate(async ([ms, back]) => { const n = window.stage.audio.analyser; if (!n) return 0; const d = new Float32Array(n.fftSize); let m = 0; for (const end = performance.now() + ms; performance.now() < end && !(back && window.stage.T === 0);) { n.getFloatTimeDomainData(d); m = Math.max(m, Math.hypot(...d) / Math.sqrt(d.length)); await new Promise(r => setTimeout(r, 25)); } return m; }, [ms, back]);
@@ -282,6 +282,8 @@ const PARTS = {
   // 换唱机：新的没下载好，旧的先留着；下载不了就接着用旧的
   let go; const gate = new Promise(r => { go = r; }), shown = () => st(() => window.stage.scene.children.filter(o => o.visible && o.getObjectByName('cables')).length + ' ' + window.stage.rig.root.visible); await ctx.route('**/tt-glass*.glb', async r => { await gate; await r.continue(); });
   await st(() => { window.last = window.stage.setTurntable('glass'); }); ck(await shown() === '1 false', '新唱机没到，旧的还在桌上'); go(); await st(() => window.last); ck(await shown() === '1 true' && await st(() => window.stage.spec.id === 'glass' && !window.stage.old), '到了就换上');
+  // 模型是后到的，到了也要接上窗影和彩色影子：以前只挂在空壳上，彩胶的影子从不落到机身上
+  const bare = () => st(() => { const s = window.stage, out = new Set(); for (const r of [s.rig.root, s.hifi.root, s.clock.root]) r.traverse(o => { for (const m of [o.material].flat()) if (m?.isMeshStandardMaterial && !m.userData.stain) out.add(m.name || o.name || m.type); }); return [...out]; }); ck((await bare()).length === 0, `机身、音响、时钟都接得住影子（漏掉的：${(await bare()).join('、') || '无'}）`);
   await ctx.route('**/tt-auto*.glb', r => r.abort()); await st(() => window.stage.setTurntable('auto')); ck(await shown() === '1 true' && await st(() => window.stage.spec.id) === 'glass' && /没下载下来/.test(await page.locator('.toast').innerText()), '下载不了就接着用旧的，说一句'); errs.length = 0; await st(() => window.stage.setTurntable('direct'));
  },
  async day() {

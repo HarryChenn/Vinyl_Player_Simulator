@@ -14,10 +14,10 @@ export interface Hifi { root: THREE.Group; ready: Promise<void>; knob: THREE.Obj
 function looks(spec: TurntableSpec): Record<string, Look> {
   const wood = spec.body === 'wood' || spec.body === 'auto', white = spec.body === 'slab';
   return {
-    shell: wood ? { map: tile('walnut'), color: spec.body === 'auto' ? '#f0cda6' : '#ffffff', roughness: 0.45, clearcoat: 0.3, clearcoatRoughness: 0.3 } : white ? { color: '#f1f0ec', roughness: 0.28, clearcoat: 0.7, clearcoatRoughness: 0.1 } : { color: '#232425', roughness: 0.56 }, baffle: { color: white ? '#e6e5e1' : '#17181a', roughness: 0.55 },
+    shell: wood ? { map: tile('walnut'), color: spec.body === 'auto' ? '#f0cda6' : '#ffffff', roughness: 0.45, clearcoat: 0.3, clearcoatRoughness: 0.3 } : white ? { color: '#cbcac5', roughness: 0.28, clearcoat: 0.7, clearcoatRoughness: 0.1 } : { color: '#232425', roughness: 0.56 }, baffle: { color: white ? '#c3c2bd' : '#17181a', roughness: 0.55 },
     rim: { color: white ? '#d5d7d7' : '#8d9192', metalness: 1, roughness: 0.34, brush: true }, rubber: { color: '#151516', roughness: 0.62 }, dark: { color: '#141516', roughness: 0.6 }, black: { color: '#17181a', metalness: 0.35, roughness: 0.36 }, paper: { color: '#2c2d2f', roughness: 0.85 }, cap: { color: '#232426', roughness: 0.5 }, guide: { color: white ? '#dcdbd7' : '#1f2022', roughness: 0.42 },
     dome: { color: '#34373a', roughness: 0.38, metalness: 0.5 }, steel: { color: '#e4e6e6', metalness: 1, roughness: 0.12 }, brass: { color: '#c9a052', metalness: 1, roughness: 0.24 }, ink: { color: '#26241f', roughness: 0.6 }, inkb: { color: white ? '#3a3a38' : '#a9a69c', roughness: 0.6 }, inkl: { color: '#e4ded0', roughness: 0.6 }, red: { color: '#b5322a', roughness: 0.4 }, white: { color: '#efefeb', roughness: 0.3 },
-    face: white ? { color: '#efeeea', roughness: 0.3, clearcoat: 0.6, clearcoatRoughness: 0.1 } : { color: '#d3cfc4', metalness: 0.85, roughness: 0.36, brush: true }, knob: { color: '#dcd9d0', metalness: 1, roughness: 0.28, brush: true }, led: { color: '#300', emissive: '#ff7a3a', emissiveIntensity: 2.4 },
+    face: white ? { color: '#cbcac5', roughness: 0.3, clearcoat: 0.6, clearcoatRoughness: 0.1 } : { color: '#d3cfc4', metalness: 0.85, roughness: 0.36, brush: true }, knob: { color: '#dcd9d0', metalness: 1, roughness: 0.28, brush: true }, led: { color: '#300', emissive: '#ff7a3a', emissiveIntensity: 2.4 },
   };
 }
 

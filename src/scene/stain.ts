@@ -29,11 +29,16 @@ export class Stain {
       vec2 q = vec2(dot(P - paneO, paneU), dot(P - paneO, paneV)), s = vec2(3.1, 2.7), d = abs(mod(q + vec2(paneK.y, 1.5) + s * .5, s) - s * .5), b = smoothstep(vec2(.02), vec2(.2), d), w = 1. - smoothstep(vec2(6.4, 3.9), vec2(7., 4.4), abs(q));
       return (1. - paneK.x * (1. - b.x * b.y * w.x * w.y)) * mix(1., .07 + .93 * exp(-dot(q, q) / 15.), paneK.z);
     }`;
+  /** 金属台面、黑胶几乎只有反光，投影落上去看不见，唱臂就像飘着：朝上的面被挡住主光时，反光和不带影子的补光都压暗一截 */
+  private static CONTACT = `#if defined( RE_IndirectSpecular )
+      { float k = 1. - .5 * hid * smoothstep(.6, .95, dot(geometryNormal, (viewMatrix * vec4(0., 1., 0., 0.)).xyz)); radiance *= k; clearcoatRadiance *= k; reflectedLight.directDiffuse *= k; reflectedLight.directSpecular *= k; }
+    #endif
+    #include <lights_fragment_end>`;
   /** 让这组物体接住窗影和彩色影子。唱片自己（film）不算自己的影子 */
   on(root: THREE.Object3D, film = false) {
     root.traverse(o => { for (const m of [(o as THREE.Mesh).material].flat()) {
       if (!(m instanceof THREE.MeshStandardMaterial) || m.userData.stain) continue; m.userData.stain = true; const was = m.onBeforeCompile, key = m.customProgramCacheKey();
-      m.onBeforeCompile = (s, r) => { was.call(m, s, r); Object.assign(s.uniforms, this.u); s.fragmentShader = s.fragmentShader.replace('#include <common>', Stain.HEAD).replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(/(directLight\.color \*= [^;]*getShadow\( directionalShadowMap[^;]*;)/, `$1\n\t\tdirectLight.color *= pane( toWorld( geometryPosition ) )${film ? '' : ' * stain( toWorld( geometryPosition ), directLight.direction * mat3( viewMatrix ) )'};`)); };
+      m.onBeforeCompile = (s, r) => { was.call(m, s, r); Object.assign(s.uniforms, this.u); s.fragmentShader = s.fragmentShader.replace('#include <common>', Stain.HEAD).replace('#include <lights_fragment_begin>', 'float hid = 0.;\n' + THREE.ShaderChunk.lights_fragment_begin.replace(/directLight\.color \*= ([^;]*getShadow\( directionalShadowMap[^;]*);/, `float open = $1;\n\t\thid = 1. - open; directLight.color *= open;\n\t\tdirectLight.color *= pane( toWorld( geometryPosition ) )${film ? '' : ' * stain( toWorld( geometryPosition ), directLight.direction * mat3( viewMatrix ) )'};`)).replace('#include <lights_fragment_end>', Stain.CONTACT); };
       m.customProgramCacheKey = () => key + 'stain' + film;
     } });
   }

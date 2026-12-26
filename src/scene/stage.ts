@@ -50,7 +50,7 @@ export class Stage {
   constructor(private el: HTMLElement) {
     const r = this.r = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     r.setPixelRatio(location.search.includes('debug=fast') ? 0.4 : Math.min(devicePixelRatio, 2)); r.shadowMap.enabled = true; r.shadowMap.autoUpdate = false; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = GRADE; r.toneMappingExposure = 1.22; el.appendChild(r.domElement);
-    this.room(); r.localClippingEnabled = true; this.spec = savedTurntable(); this.audio.volume = savedVolume(); this.rig = buildTurntable(this.spec); this.scene.add(this.rig.root); this.stain.on(this.scene); this.wire(); this.clock.place(this.spec); this.tune();
+    this.room(); r.localClippingEnabled = true; this.spec = savedTurntable(); this.audio.volume = savedVolume(); this.rig = buildTurntable(this.spec); this.scene.add(this.rig.root); this.lay(this.clock); this.wire(); this.clock.place(this.spec); this.tune();
     this.staged = Promise.allSettled([this.ready, this.rig.ready, this.hifi?.ready, this.clock.ready]).then(() => Promise.race([laid(), wait(6000)])).then(() => new Promise<void>(ok => { requestAnimationFrame(() => requestAnimationFrame(() => ok())); setTimeout(ok, 1500); })).then(() => { this.shownUp = true; if (!this.dead) this.emit(); });
     this.ctl = new OrbitControls(this.cam, r.domElement); this.ctl.enableDamping = true; this.ctl.enablePan = false; this.ctl.minDistance = 1.4; this.ctl.maxDistance = 21; this.ctl.maxPolarAngle = 1.5; this.ctl.enabled = false;
     this.deck.onDrop = () => this.audio.needleDrop(); this.audio.onError = () => this.say(L('有音频没能加载', 'Some audio could not be loaded')); this.audio.onShut = () => this.say(L('浏览器要点一下才肯出声：点一下画面', 'Your browser needs a tap before it plays sound: tap anywhere'));
@@ -99,7 +99,7 @@ export class Stage {
   // ---------- 房间 ----------
   private stain = new Stain(); private space?: Room;
   /** 房间没下载完之前不开场；下载不了就只剩一块素桌面 */
-  private ready = loadRoom(this.stain).then(m => { if (this.dead) return; this.space = m; this.cast = []; void this.clock.ready.then(() => { this.cast = []; }); this.scene.add(m.root); this.mood(); this.reflect(true); }, e => { console.warn('房间没能加载', e); const t = new THREE.Mesh(new THREE.PlaneGeometry(44, 26), new THREE.MeshStandardMaterial({ color: '#cdb491', roughness: 0.6 })); t.rotation.x = -Math.PI / 2; t.position.z = WALL_Z + 13; t.receiveShadow = true; this.scene.add(t); });
+  private ready = loadRoom(this.stain).then(m => { if (this.dead) return; this.space = m; this.cast = []; this.scene.add(m.root); this.mood(); this.reflect(true); }, e => { console.warn('房间没能加载', e); const t = new THREE.Mesh(new THREE.PlaneGeometry(44, 26), new THREE.MeshStandardMaterial({ color: '#cdb491', roughness: 0.6 })); t.rotation.x = -Math.PI / 2; t.position.z = WALL_Z + 13; t.receiveShadow = true; this.scene.add(t); });
   /** 房间、唱机、音箱、钟连同贴图都摆好，先画过一帧，才拉开幕布；贴图迟迟不来就不等了 */
   private staged = Promise.resolve(); private shownUp = false;
   private room() {
@@ -393,7 +393,9 @@ export class Stage {
   // ---------- 帧循环 ----------
   private hifi: Hifi | null = null;
   /** 按机型配音箱和功放 */
-  private wire() { this.hifi = buildHifi(this.spec); if (this.hifi) { void this.hifi.ready.then(() => { this.cast = []; }, () => {}); this.scene.add(this.hifi.root); this.stain.on(this.hifi.root); } this.stain.on(this.rig.root); }
+  private wire() { this.hifi = buildHifi(this.spec); if (this.hifi) { this.scene.add(this.hifi.root); this.lay(this.hifi); } this.lay(this.rig); }
+  /** 模型是后到的：到了才有网格可以接窗影和彩色影子 */
+  private lay(o: { root: THREE.Group; ready: Promise<void> }) { this.stain.on(o.root); void o.ready.then(() => { this.stain.on(o.root); this.cast = []; }, () => {}); }
   setVolume(v: number) { saveVolume(this.audio.volume = Math.min(1, Math.max(0, v))); this.stir(); this.emit(); }
   /** 键盘上下键：旋钮跟着转，旁边写着数；这台没有旋钮或者镜头没对着，就写在提示里 */
   nudge(d: number) { this.setVolume(Math.round((this.audio.volume + d) * 20) / 20); const [x, y] = this.spotOf('vol'), seen = (this.hifi || this.spec.body === 'case') && x > 40 && y > 90 && x < this.el.clientWidth - 40 && y < this.el.clientHeight - 10; if (seen) this.turned = performance.now(); else this.say(L(`音量 ${Math.round(this.audio.volume * 100)}`, `Volume ${Math.round(this.audio.volume * 100)}`)); }

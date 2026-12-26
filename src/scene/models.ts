@@ -18,7 +18,7 @@ export function tile(n: string, color = true): THREE.Texture { if (shared[n]) re
 export const laid = () => Promise.all(laying);
 /** 形体，可选配一张环境光遮蔽图（`同名.webp`，用第二套坐标） */
 export async function model(n: string, withAo = true): Promise<{ scene: THREE.Group; ao: THREE.Texture | null }> {
-  const [g, ao] = await Promise.all([count(4, again(() => loader.loadAsync(url(GLB, n + '.glb')))), withAo ? picture(n, false) : null]); if (ao) ao.channel = 1; return { scene: g.scene as THREE.Group, ao };
+  const [g, ao] = await Promise.all([count(4, again(() => loader.loadAsync(url(GLB, n + '.glb')))), withAo ? picture(n, false) : null]); if (ao) { ao.channel = 1; /* 贴图留白是黑的，缩小的那几级会把黑混进边缘，远看就是一圈虚线 */ ao.generateMipmaps = false; ao.minFilter = THREE.LinearFilter; } return { scene: g.scene as THREE.Group, ao };
 }
 
 /** 趁空闲先下载：房间、音响和选好的那台唱机，进唱机页时就在缓存里了 */

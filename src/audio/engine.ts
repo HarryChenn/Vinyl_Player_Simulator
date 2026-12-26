@@ -42,6 +42,8 @@ export class DeckAudio {
   heard(deck: Deck) { const s = deck.spot, t = this.side?.tracks[s.track]; return s.track >= 0 && s.track === this.clip.track && !this.clip.done && t?.clip && !this.viaTube(t) ? { at: Math.min(this.span(s.track), Math.max(0, (s.time - this.clip.base) / this.rate(deck, s.track))), len: this.span(s.track) } : null; }
   /** 试听放一秒，唱针在槽里走几秒 */
   private rate(deck: Deck, i: number) { const n = deck.groove?.bands[i]?.play ?? 1; return this.takes(this.side?.tracks[i]) ? 1 : Math.max(0.01, (n - this.clip.base) / n); }
+  /** 停下来再回到这里，该从槽的第几秒落针：放着试听的，回到试听的开头 */
+  mark(deck: Deck) { const s = deck.spot; return !deck.down || s.track < 0 ? 0 : this.heard(deck) ? this.clip.base : s.time; }
   /** 唱针底下的，或者正要落到的那一首；过了最后一首是 -1 */
   ahead(deck: Deck) { const r = deck.job?.r ?? deck.armR; return deck.groove?.bands.findIndex(b => b.r1 < r) ?? -1; }
   /** 整首该从第几秒接：试听放完、唱针停下的地方，从头放的就是 0:30；没有试听、或者后面已经没剩什么，就从头 */

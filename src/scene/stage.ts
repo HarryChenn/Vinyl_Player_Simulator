@@ -65,14 +65,23 @@ export class Stage {
   private scrap(o: { rig: TurntableRig; hifi: Hifi | null }) { disposeTree(o.rig.root); if (o.hifi) disposeTree(o.hifi.root); }
   /** 新唱机摆上桌了才算完 */
   async setTurntable(id: string): Promise<void> {
-    const s = TURNTABLES.find(t => t.id === id); if (!s || s === this.spec) return; if (!this.needleClear) { this.deck.park(); this.say(L('唱臂正在归位，再点一次换唱机', 'Returning the arm. Tap again to switch.')); return; }
+    const s = TURNTABLES.find(t => t.id === id), turn = ++this.turn; if (!s || s === this.spec) return;
+    // 正放着：唱臂先归位，换好以后针再落回刚才那里
+    const d = this.deck, on = this.T >= 3 && !!d.groove && (this.auto || !d.atRest || !!d.job) && !d.ended; if (on) { const i = this.audio.ahead(d); this.spotBack = i < 0 ? undefined : { load: this.loadId, side: this.side, i, at: this.audio.mark(d) }; this.stopAuto(); }
+    if (!this.needleClear || d.job) { d.park(); this.say(L('等唱臂归位，马上换', 'Switching once the arm is back')); while (!d.atRest || d.job) { await wait(40); if (this.dead || turn !== this.turn) return; if (d.held) { this.spotBack = undefined; return; } } }
     const old = this.old ??= { spec: this.spec, rig: this.rig, hifi: this.hifi }; if (this.rig !== old.rig) this.scrap({ rig: this.rig, hifi: this.hifi }); if (s === old.spec) return this.keep(old);
     this.spec = s; saveTurntable(id); this.rig = buildTurntable(s); this.scene.add(this.rig.root); this.wire(); this.reset(); const { rig, hifi } = this, show = (v: boolean) => { rig.root.visible = v; if (hifi) hifi.root.visible = v; }; show(false); this.emit();
     try { await Promise.all([rig.ready, hifi?.ready]); } catch { if (this.rig === rig && !this.dead) { this.scrap({ rig, hifi }); this.keep(old); this.say(L('这台唱机没下载下来，先用原来那台', 'That turntable did not download. Keeping the current one.')); } return; }
-    if (this.rig !== rig || this.dead) return; show(true); this.scrap(old); this.old = undefined; this.clock.place(s); this.cast = []; this.emit();
+    if (this.rig !== rig || this.dead) return; show(true); this.scrap(old); this.old = undefined; this.clock.place(s); this.cast = []; this.pickUp(); this.emit();
+  }
+  private turn = 0; private spotBack?: { load: number; side: number; i: number; at: number };
+  /** 换好唱机，针落回换之前放着的那一处；新唱机没有这个转速就算了 */
+  private pickUp() {
+    const b = this.spotBack, g = this.deck.groove; this.spotBack = undefined; if (!b || !g || b.load !== this.loadId || b.side !== this.side || this.T < 3 || !this.deck.atRest || this.deck.motor || !this.spec.speeds.includes(this.pressing!.rpm)) return;
+    this.cueTrack(b.i); if (b.at > 1) this.deck.moveTo(radiusFor(g, b.i, b.at), true);
   }
   /** 不换了，接着用原来那台 */
-  private keep(o: { spec: TurntableSpec; rig: TurntableRig; hifi: Hifi | null }) { this.old = undefined; this.spec = o.spec; saveTurntable(o.spec.id); this.rig = o.rig; this.hifi = o.hifi; this.reset(); this.emit(); }
+  private keep(o: { spec: TurntableSpec; rig: TurntableRig; hifi: Hifi | null }) { this.old = undefined; this.spec = o.spec; saveTurntable(o.spec.id); this.rig = o.rig; this.hifi = o.hifi; this.reset(); this.pickUp(); this.emit(); }
   private reset() { this.deck.motor = false; this.deck.armR = REST_R; this.deck.cueUp = true; this.tune(); }
   toggleDark() { this.darkGoal = this.darkGoal ? 0 : 1; }
   /** 点房间里的灯：关了灯就打开；夜里是关灯；白天是把灯点亮 */
@@ -207,7 +216,7 @@ export class Stage {
   toggleCue() { this.unlock(); if (!this.deck.setCue(!this.deck.cueUp)) this.say(L('唱臂还没到唱片上方', 'The arm is not over the record yet')); }
   park() { this.deck.park(); }
   /** 停止：唱臂归位，唱盘停转 */
-  stop() { this.stopAuto(); this.cont = false; this.deck.park(); this.deck.motor = false; }
+  stop() { this.stopAuto(); this.spotBack = undefined; this.cont = false; this.deck.park(); this.deck.motor = false; }
   /** 抬臂、移到某一曲前的空槽、落下 */
   cueTrack(i: number) { this.unlock(); const g = this.deck.groove; if (!g) return; if (this.pressing && this.deck.speed !== this.pressing.rpm) this.setSpeed(this.pressing.rpm); if (!this.deck.motor) this.toggleMotor(); this.deck.moveTo(i === 0 ? g.dims.outer + 0.012 : radiusFor(g, i, 0) + 0.005, true); }
   setView(v: View) { this.view = v; this.ctl.enabled = v === 'free'; this.emit(); }

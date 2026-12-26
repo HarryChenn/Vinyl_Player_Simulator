@@ -173,8 +173,11 @@ const PARTS = {
   await end(); ck(await run('s.side === 1 && s.deck.down') && await st(() => window.stage.T) === 3, 'A 面放完，自己翻到 B 面接着放'); await end(); ck(await run('s.side === 2 && s.deck.down'), 'B 面放完，自己换第二张'); await shot('c');
   await page.click('.cluster .ic:last-child'); ck(await page.locator('.sides section').count() === 4 && await page.locator('.sides .now').count() === 1, '面板里四面的曲目都在'); await page.click('.sides section:nth-child(2) li:nth-child(2) button'); ck(await run('s.side === 1 && s.deck.down && s.deck.spot.track === 1'), '点 B 面第二首：换碟、翻面，落针到那首'); await page.keyboard.press('Escape');
   await st(() => void window.stage.playAt(3)); ck(await run('s.side === 3 && s.deck.down'), '到 D 面'); await end(); ck(await run('!s.cont && s.deck.atRest && s.deck.rpm < 1'), '整套放完，唱臂归位、停转'); ck(await run('s.next() === "store"'), '接下来提示收回封套');
+ },
+ async hand() {
+  await open(play(556257, p => p.q === 2)); const run = f => st(async f => { const ok = new Function('s', 'return ' + f); for (let i = 0; i < 600 && !ok(window.stage); i++) { window.stage.warp(0.4); await new Promise(r => setTimeout(r, 25)); } return ok(window.stage); }, f), end = () => st(() => { const s = window.stage, g = s.deck.groove; s.deck.armR = g.dims.locked + 0.004; s.warp(1); }), side = () => st(() => window.stage.side);
   // 自己动手放：放完一面提示翻面，点唱片就翻
-  await st(() => void window.stage.swap(0)); await run('s.T === 2 && !s.auto'); await st(() => { const s = window.stage; s.goto(3); s.warp(4); s.cueTrack(0); }); await run('s.deck.down'); await end(); ck(await st(() => window.stage.next()) === 'lift', '自己放时，放完停在尾槽，等你抬唱臂'); await st(() => window.stage.doNext()); ck(await run('s.next() === "flip"'), '唱臂放回去，提示翻面');
+  await st(() => window.stage.goto(2)); await run('s.T === 2'); await st(() => void window.stage.swap(1)); await run('s.T === 2 && !s.auto && s.discIndex === 1'); await st(() => void window.stage.swap(0)); await run('s.T === 2 && !s.auto && s.discIndex === 0'); await st(() => { const s = window.stage; s.goto(3); s.warp(4); s.cueTrack(0); }); await run('s.deck.down'); await end(); ck(await st(() => window.stage.next()) === 'lift', '自己放时，放完停在尾槽，等你抬唱臂'); await st(() => window.stage.doNext()); ck(await run('s.next() === "flip"'), '唱臂放回去，提示翻面');
   await page.mouse.click(...await at('flip')); ck(await run('s.side === 1 && s.flip === s.flipGoal && !s.auto') && await st(() => window.stage.T) === 3, '点一下盘上的唱片，翻到 B 面'); await st(() => window.stage.cueTrack(0)); await run('s.deck.down'); await end(); await st(() => window.stage.doNext()); ck(await run('s.next() === "swap"'), 'B 面放完，提示换下一张');
  },
  async views() {
@@ -195,8 +198,12 @@ const PARTS = {
   await st(() => { const s = window.stage; s.setView('free'); s.ctl.enabled = false; s.camera = () => {}; s.cam.position.set(-4, 7, 9); s.cam.lookAt(14.6, 6, 22.6); s.cam.updateMatrixWorld(); }); await page.mouse.click(...await px(14.6, 6.8, 22.6)); await until(() => window.stage.bulb > 0.8); ck(true, '点落地灯，灯亮'); await shot('lamp');
   await st(() => { const s = window.stage; s.cam.position.set(0, 3, 14); s.cam.lookAt(-1, -1.5, 2); s.cam.updateMatrixWorld(); }); await page.mouse.click(...await px(-5, -2.4, 2.8)); await page.waitForSelector('.crates li'); ck(true, '点柜子里的唱片，打开自己的唱片');
   await st(() => { window.same = window.stage; window.was = window.stage.album.title; }); await page.click('.crates li:nth-child(3) a'); await until(() => window.stage.album.title !== window.was && window.stage.held === 1 && document.querySelector('.deck .go')); ck(await st(() => window.same === window.stage && window.stage.T === 0 && document.querySelector('.info strong').textContent === window.stage.album.title), '挑一张：旧的收好，新的拿上来，唱机和房间不重搭');
+ },
+ async jump() {
   // 专辑页上点一首歌：自己上唱机，该翻面就翻面，针落到那首
   await page.goto('about:blank'); await page.goto(url + DBG + '#' + DISC.replace('/play/', '/album/')); await page.waitForSelector('.songs ol:nth-child(2) li'); const name = await page.locator('.songs ol:nth-child(2) li:nth-child(3) span').innerText(); await page.click('.songs ol:nth-child(2) li:nth-child(3) a'); await page.waitForFunction(() => { const s = window.stage, e = s?.audio.voices.get(2)?.el; return s?.T === 3 && s.side === 1 && s.deck.down && s.deck.spot.track === 2 && e && !e.paused && e.currentTime > 0.3; }, null, { timeout: 60000, polling: 150 }); ck((await page.locator('.info strong').innerText()) === name, `专辑页点 B 面第三首（${name}），唱机自己放到那首`);
+  // 正放着换唱机：点一次就行，唱臂先归位，换好以后针落回同一首
+  await st(() => { void window.stage.setTurntable('walnut'); }); await page.waitForFunction(() => { const s = window.stage, e = s.audio.voices.get(2)?.el; return s.spec.id === 'walnut' && !s.old && s.side === 1 && s.deck.down && s.deck.spot.track === 2 && e && !e.paused; }, null, { timeout: 40000, polling: 150 }); ck(true, '正放着换唱机：点一次，新唱机接着放同一首');
  },
  async hifi() {
   await page.setViewportSize({ width: 1000, height: 540 }); await open(play(2815, p => /green translucent/i.test(p.t)));
@@ -232,7 +239,9 @@ const PARTS = {
     const o = { lobe: look(0.66, -0.75), notch: look(0, -1.0) }; hide.forEach(x => { x.visible = true; }); return o; });
   ck(c.lobe > c.notch * 1.15, `影子是心形的（瓣里红/蓝 ${c.lobe.toFixed(2)}，凹口 ${c.notch.toFixed(2)}）`);
   await st(() => { const s = window.stage; s.T = s.Tgoal = 3; s.warp(1); s.cueTrack(0); s.warp(8); }); await until(() => window.stage.deck.down); const r = await st(() => window.stage.deck.armR); ck(r < 0.8, `针落在心形里面的圆形声槽上（半径 ${(r * 10).toFixed(1)} 厘米）`); await shot('heart');
-  await open(play(7315, p => /hologram/i.test(p.t))); await st(() => { const s = window.stage; s.T = s.Tgoal = 3; s.warp(1); });
+ },
+ async holo() {
+  page.setDefaultTimeout(25000); await page.setViewportSize({ width: 900, height: 520 }); await open(play(7315, p => /hologram/i.test(p.t))); await st(() => { const s = window.stage; s.T = s.Tgoal = 3; s.warp(1); });
   // 引带空白环上的最亮、最艳的颜色；换面、转动唱片时要变
   const ring = () => st(() => { const s = window.stage, V = s.record.position.constructor, gl = s.r.getContext(), px = new Uint8Array(4), e = s.r.domElement; s.record.updateMatrixWorld(); s.stain.follow(s.record, s.light); s.r.shadowMap.needsUpdate = true; s.r.render(s.scene, s.cam); const o = [];
     for (let i = 0; i < 240; i++) { const a = i / 240 * Math.PI * 2, v = new V(Math.cos(a) * 0.62, s.record.userData.half, Math.sin(a) * 0.62); s.record.localToWorld(v.setY(v.y * (s.side % 2 ? -1 : 1))).project(s.cam); gl.readPixels((v.x + 1) / 2 * e.width, (v.y + 1) / 2 * e.height, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); o.push(Math.max(px[0], px[1], px[2]) - Math.min(px[0], px[1], px[2])); } return o; });

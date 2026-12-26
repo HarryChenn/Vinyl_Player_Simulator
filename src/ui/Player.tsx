@@ -17,7 +17,7 @@ import { savedTurntable, TURNTABLES } from '../scene/turntables';
 import { caa } from '../catalog/all';
 import { L, tr, useLang } from '../i18n';
 import { useMedia } from './media';
-import { Cover, errText, IconBtn, Moving, place, rpmText } from './bits';
+import { Cover, errText, IconBtn, Moving, place, rpmText, useOnline } from './bits';
 import { leave } from './trail';
 
 const VIEWS: View[] = ['auto', 'top', 'needle'];
@@ -36,10 +36,12 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
     setSt(x); if (import.meta.env.DEV || location.search.includes('debug')) (window as unknown as { stage: Stage }).stage = x; const un = x.subscribe(v => { if (on) setS(v); });
     return () => { on = false; un(); x.dispose(); setSt(null); };
   }, []);
+  useOnline(!!err && !!st, () => setAgain(n => n + 1));
+  const want = useRef<typeof place.cue>(undefined);
   useEffect(() => {
     if (!st) return; let on = true; const x = st, quit = new AbortController(); setPart(0); setErr(''); setStore(''); setMsg(''); setReady(false); setSeek(false); setLost(false); setVids(0);
     // 在专辑页点了某一首进来的：直接上唱机，针落到那首
-    const cue = place.cue?.pid === pid ? place.cue : undefined, start = (pr: Pressing) => { if (cue && pr.sides[cue.side]?.tracks[cue.track]) void x.playAt(cue.side, cue.track, true); }; place.cue = undefined;
+    if (place.cue) want.current = place.cue; place.cue = undefined; const cue = want.current?.pid === pid ? want.current : undefined, start = (pr: Pressing) => { want.current = undefined; if (cue && pr.sides[cue.side]?.tracks[cue.track]) void x.playAt(cue.side, cue.track, true); };
     (async () => {
       const get = async () => { const al = await getAlbum(src, id, again > 0); return [al, await getPressing(al, pid)] as const; }, [[al, pr]] = await Promise.all([get(), x.away()]); if (!on) return; const art = al.source === 'picks' ? Promise.race([picks().then(loadCovers), new Promise(r => setTimeout(r, 3500))]) : null; await restoreAudio(`${src}/${id}`, pr, untitled(pr)).catch(() => {}); await art; if (!on) return; setA(al); setP(pr); setReady(false); addRecent(al, pr); setSeek(true);
       if (al.source === 'archive') {
@@ -108,7 +110,7 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
         <IconBtn label={L('换唱机', 'Turntables')} on={panel === 'table'} onClick={() => toggle('table')}><Turntable /></IconBtn>
         <IconBtn label={L('曲目', 'Tracks')} on={panel === 'tracks'} onClick={() => toggle('tracks')}><ListMusic /></IconBtn>
       </div></header>
-    {err && <p className="sheet bad" role="alert">{err}</p>}
+    {err && <div className="sheet" role="alert"><p>{err}</p>{st && <button onClick={() => setAgain(n => n + 1)}><RotateCw />{L('再试一次', 'Try again')}</button>}</div>}
     {panel === 'crate' && <aside ref={box} className="panel" aria-label={L('换唱片', 'Records')}>
       <div className="head"><h2>{L('换一张', 'Pick another')}</h2><IconBtn label={L('关闭', 'Close')} onClick={() => setPanel('')}><X /></IconBtn></div>
       <Crate now={`${src}/${id}`} go={() => setPanel('')} />
@@ -133,7 +135,7 @@ export default function Player({ src, id, pid }: { src: Source; id: string; pid:
       <p className="tiny">{L(`选“${goOn}”表示同意 YouTube 的条款，YouTube 会按 Google 的隐私政策收集数据。本站不收集数据，收藏和记录只存在这台设备上。`, 'By choosing to play in full you agree to YouTube’s terms; YouTube collects data under Google’s privacy policy. This site collects nothing: your shelf and history stay on this device.')} <Terms /></p></aside>}
     <footer role="group" aria-label={L('播放', 'Playback')} className="deck">
       {ready && s && <button className="go" aria-label={running ? L('停下', 'Stop') : L('自动播放', 'Play for me')} title={running ? L('停下', 'Stop') : L('自动播放', 'Play for me')} onClick={() => { if (running) st!.stop(); else void st!.autoplay(); }}>{running ? <Square /> : <Play />}</button>}
-      <div className={track ? 'info on' : 'info'}><strong>{track?.title ?? (s?.offer?.over ? aimed?.title : a?.title) ?? (err ? '' : L('正在取唱片…', 'Fetching the record…'))}</strong><span>{track && s ? `${side!.name}${s.spot.track + 1}  ${s.clip ? `${L('试听', 'Preview')} ${fmt(s.clip.at)} / ${fmt(s.clip.len)}` : `${fmt(s.spot.time)} / ${fmt(s.plays[s.spot.track] ?? track.duration)}`}` : s?.offer?.over ? `${side!.name}${s.aim + 1}  ${s.offer.none ? L('没有试听', 'No preview') : L('试听放完了', 'Preview finished')}` : a?.artist}</span></div>
+      <div className={track ? 'info on' : 'info'} hidden={!!err && !track && !a}><strong>{track?.title ?? (s?.offer?.over ? aimed?.title : a?.title) ?? (err ? '' : L('正在取唱片…', 'Fetching the record…'))}</strong><span>{track && s ? `${side!.name}${s.spot.track + 1}  ${s.clip ? `${L('试听', 'Preview')} ${fmt(s.clip.at)} / ${fmt(s.clip.len)}` : `${fmt(s.spot.time)} / ${fmt(s.plays[s.spot.track] ?? track.duration)}`}` : s?.offer?.over ? `${side!.name}${s.aim + 1}  ${s.offer.none ? L('没有试听', 'No preview') : L('试听放完了', 'Preview finished')}` : a?.artist}</span></div>
       {ready && T === 0 && p && p.sides.length > 2 && <div className="seg discs" role="group" aria-label={L('第几张', 'Disc')}>{p.sides.filter((_, i) => i % 2 === 0).map((x, i) => <button key={i} aria-pressed={s?.disc === i} onClick={() => st!.pickDisc(i)}>{x.name}/{p.sides[i * 2 + 1]?.name ?? ''}</button>)}</div>}
     </footer>
     {over && <div className="dropzone"><p>{L('松手，放到这张唱片上', 'Drop to play on this record')}</p></div>}

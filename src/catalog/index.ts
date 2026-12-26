@@ -45,8 +45,8 @@ export function peekAlbum(src: Source, id: string, pid?: string): Album | undefi
   const c = cache.get(key(src, id)); if (c) return c; const s = [...readShelf('saved'), ...readShelf('recent')].find(x => x.src === src && x.id === id && (!pid || x.pid === pid));
   return (src === 'discogs' ? peekRow(id) : undefined) ?? (s && { id, source: src, title: s.title, artist: s.artist, year: '', genre: '', coverUrl: s.coverUrl, palette: s.palette, plain: s.plain, pressings: [s.pressing] });
 }
-/** 目录里的名字和编号；不在目录里的去分片名单里找 */
-const rowOf = async (id: string) => peekRow(id) ?? await deepRow(id).catch(() => undefined) ?? (await loadAll(), peekRow(id));
+/** 目录里的名字和编号；不在目录里的去分片名单里找。是没取到、不是没有的，把错误交出去 */
+const rowOf = async (id: string) => { const near = peekRow(id); if (near) return near; let bad: unknown; const r = await deepRow(id).catch(e => { bad = e; }); if (r) return r; await loadAll(); const row = peekRow(id); if (!row && bad) throw bad; return row; };
 /** 有一家数据库没问到的：先用着，专辑页下次打开时（fresh）再问 */
 const partial = new Set<string>();
 /** 从目录里点开的唱片，没有 token 时返回的是 MusicBrainz 上的同一张（source 和 id 跟着变） */
@@ -55,15 +55,15 @@ export async function getAlbum(src: Source, id: string, fresh = false): Promise<
   if (src !== 'discogs' && src !== 'musicbrainz') { const a = (await picks()).find(x => x.id === id); if (!a) throw new Error('没有这张专辑'); return a; }
   const k = key(src, id), c = cache.get(k); if (c && !(fresh && partial.has(k))) return c; let a: Album; partial.delete(k);
   if (src === 'musicbrainz') a = await loadMusicBrainz(id);
-  else { const row = await rowOf(id) ?? (await picks()).find(x => x.id === id); if (discogsToken.get()) a = { ...await loadDiscogs(id), mb: row?.mb }; else {
-    if (!row) throw new Error('要 token'); let x = await fromList(row), lost = false;
-    if (!x) { const m = await fromMusicBrainz(row).catch(() => null), p = m ? undefined : await albumFromApple(row).catch(() => null); x = m ?? p ?? undefined; lost = m === null || p === null; }
+  else { const pick = (await picks()).find(x => x.id === id), row = await rowOf(id).catch(e => { if (!pick && !discogsToken.get()) throw e; }) ?? pick; if (discogsToken.get()) a = { ...await loadDiscogs(id), mb: row?.mb }; else {
+    if (!row) throw new Error('要 token'); let lost = false, x = await fromList(row).catch(() => { lost = true; return undefined; });
+    if (!x) { const m = await fromMusicBrainz(row).catch(() => null), p = m ? undefined : await albumFromApple(row).catch(() => null); x = m ?? p ?? undefined; lost ||= m === null || p === null; }
     a = x ?? { ...row, guess: lost ? 'missed' : 'none', pressings: [blank(row)] }; if (lost) partial.add(k);
   } }
   cache.set(k, a); return a;
 }
 /** Discogs 整份数据里的版本和曲目，不用登录 */
-async function fromList(row: Album): Promise<Album | undefined> { const d = await deepAlbum(row.id).catch(() => undefined); if (d?.rows.length) return { ...row, pressings: d.rows.map(v => { const p = fromDump(v, d.lists[+v[6]]); for (const s of p.sides) for (const t of s.tracks) if (t.by === row.artist) delete t.by; return p; }) }; }
+async function fromList(row: Album): Promise<Album | undefined> { const d = await deepAlbum(row.id); if (d?.rows.length) return { ...row, pressings: d.rows.map(v => { const p = fromDump(v, d.lists[+v[6]]); for (const s of p.sides) for (const t of s.tracks) if (t.by === row.artist) delete t.by; return p; }) }; }
 const discsOf = (p: Pressing) => Number(/^(\d+) ?×/.exec(p.notes ?? '')?.[1] ?? 1), code = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 const lent = new Map<string, Promise<Album | undefined>>();
 /** 同一张专辑只问一次；没问到（网络不通、对方忙）的给 null，下次再问 */

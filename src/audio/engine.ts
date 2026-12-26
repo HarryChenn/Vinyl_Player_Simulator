@@ -131,6 +131,8 @@ export class DeckAudio {
   align(deck: Deck) {
     const i = this.run.track, v = this.voices.get(i), e = v?.el, s = deck.spot; if (!e || !deck.groove || !deck.down || s.track !== i || e.seeking || e.paused && !e.ended || !e.ended && e.readyState < 3) return;
     const k = this.side?.tracks[i].clip ? this.rate(deck, i) : 1, at = (e.ended ? e.duration : e.currentTime) * k - v!.from + (this.side?.tracks[i].clip ? this.clip.base : 0); if (Math.abs(at - s.time) < 0.25 * k) return; deck.armR = Math.max(deck.groove.bands[i].r1, radiusFor(deck.groove, i, Math.max(0, at))); this.clip.last = deck.spot.time;
+    // 是跟着声音挪的，不是人把唱针放到了别处：记下来，下一帧才不会反过来去拨声音
+    this.run.at = e.ended ? e.duration : e.currentTime;
   }
   /** 能接整首的歌，槽里的时间就是整首的时间，试听只占其中 30 秒：唱针落在哪，试听就从哪放起，放完抬针等着 */
   private part(deck: Deck, i: number) {

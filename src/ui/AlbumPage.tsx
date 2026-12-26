@@ -12,7 +12,7 @@ import { detail, lookText } from '../catalog/terms';
 import { isSaved, toggleSaved } from '../catalog/shelf';
 import { getLang, L, tr, useLang } from '../i18n';
 import { fmt } from '../audio/groove';
-import { DiscIcon, errText, IconBtn, Nav, packName, place, rpmText, Sleeve, Token } from './bits';
+import { DiscIcon, errText, IconBtn, Nav, packName, place, rpmText, Sleeve, Token, useOnline } from './bits';
 import { settle } from './trail';
 
 /** 看上去一样的压片放在一起：胶色、尺寸、外形、盘面图案都相同 */
@@ -53,6 +53,7 @@ export function AlbumPage({ src, id, pid = '' }: { src: Source; id: string; pid?
   useEffect(() => { if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return; const t = setTimeout(() => void import('./Player').then(m => m.warm()).catch(() => {}), 1200); return () => clearTimeout(t); }, []);
   useEffect(() => { let on = true; if (a?.source === 'picks') void picks().then(loadCovers).then(() => { if (on) setTick(n => n + 1); }); return () => { on = false; }; }, [a]);
   useEffect(() => { let on = true; setBusy(true); setErr(''); getAlbum(src, id, true).then(x => { if (on) { setA(x); setBusy(false); } }, e => { if (on) { setErr(errText(e)); setBusy(false); } }); return () => { on = false; }; }, [src, id, again]);
+  useOnline(!!err || !!bad, () => setAgain(n => n + 1));
   const choose = (p: string) => { setSel(p); settle(`#/album/${src}/${encodeURIComponent(id)}/${encodeURIComponent(p)}`); };
   const rows = useMemo(() => (a?.pressings ?? []).filter(p => !land || p.country === land).sort((x, y) => (x.year || '9999').localeCompare(y.year || '9999')), [a, land, tick]);
   const picked = a?.pressings.find(p => p.id === sel) ?? rows.find(p => p.id === a?.star) ?? rows[0], want = !busy && picked && !picked.sides.length ? picked.id : '';
@@ -69,7 +70,7 @@ export function AlbumPage({ src, id, pid = '' }: { src: Source; id: string; pid?
     }, e => { if (on) setBad(errText(e)); });
     t = window.setTimeout(ask, 250); return () => { on = false; clearTimeout(t); };
   }, [a, want, again]);
-  if (!a) return <main><Nav /><p className={err ? 'note bad' : 'note'} role={err ? 'alert' : 'status'}>{err || L('正在读取专辑…', 'Loading the album…')}</p>{err && <div className="fine"><Token onChange={() => setAgain(n => n + 1)} /></div>}</main>;
+  if (!a) return <main><Nav /><p className={err ? 'note bad' : 'note'} role={err ? 'alert' : 'status'}>{err || L('正在读取专辑…', 'Loading the album…')}{err && <button className="text" onClick={() => setAgain(n => n + 1)}>{L('再试一次', 'Try again')}</button>}</p>{err.includes('Discogs') && <div className="fine"><Token onChange={() => setAgain(n => n + 1)} /></div>}</main>;
   const lands = a.pressings.length > 8 ? [...new Set(a.pressings.map(p => p.country))].sort() : [], groups = new Map<string, Pressing[]>(); for (const p of rows) groups.set(alike(p), [...groups.get(alike(p)) ?? [], p]);
   // 两种样子叫法一样时，带上方括号里的商品名区分
   const nameOf = (p: Pressing, short = true) => [lookText(p.look.text, short), p.shape && L(...SHAPE[p.shape]), p.size !== 12 && `${p.inch ?? p.size}″`].filter(Boolean).join(' '), named = [...groups.values()].map(l => nameOf(l[0])), called = (l: Pressing[], p: Pressing) => { const n = nameOf(p); return named.filter(x => x === n).length > 1 ? nameOf(l.find(x => /\[/.test(x.look.text)) ?? p, false) : n; };

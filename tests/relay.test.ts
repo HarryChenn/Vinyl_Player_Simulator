@@ -33,6 +33,12 @@ describe('试听接整首', () => {
     a.tube = { loud() {}, prepare() {}, settle() {}, length: 0, follow: (c: unknown, at: number) => { asked.push(c ? at : undefined); return undefined; } } as unknown as Tube; a.full = a.lead = true; d.moveTo(radiusFor(d.groove!, 0, 30), true);
     for (let i = 0; i < 1200 && (d.job || !d.down); i++) { d.step(1 / 240); a.tick(d); } expect(s.tracks[0].video).toBeTruthy(); expect(asked.filter(x => x !== undefined && x < 29)).toEqual([]); for (let i = 0; i < 5; i++) { d.step(1 / 240); a.tick(d); } expect(asked.at(-1)).toBeGreaterThan(29);
   });
+  it.each([['自己的音频', 3], ['只有试听', 2], ['有视频有试听', 0]])('画面卡很久，唱针跟到声音那里，下一帧再慢也不去拨声音：%s', (_, i) => {
+    const { a, d } = make(), par = { gain: { value: 0, setTargetAtTime() {} } }, set: number[] = []; let t = 0; const el = { get currentTime() { return t; }, set currentTime(v) { set.push(v); t = v; }, paused: true, ended: false, seeking: false, readyState: 4, duration: 30, error: null, play() { this.paused = false; return Promise.resolve(); }, pause() { this.paused = true; } };
+    Object.assign(a, { ctx: { currentTime: 0 }, master: par, foley: par }); (a as unknown as { voices: Map<number, unknown> }).voices.set(i, { el, gain: par, from: 0 });
+    d.armR = radiusFor(d.groove!, i, 0) - 1e-6; d.lift = 0; d.cueUp = false; d.motor = true; d.rpm = 100 / 3; const frame = (real: number, seen = real) => { t += real; a.live = true; for (let l = seen; l > 1e-6; l -= 1 / 30) { d.step(Math.min(l, 1 / 30)); a.tick(d); } a.live = false; a.align(d); };
+    frame(0, 1 / 30); for (let k = 0; k < 30; k++) frame(1 / 30); set.length = 0; expect(el.paused).toBe(false); frame(2.4, 0.5); for (let k = 0; k < 6; k++) frame(0.5); frame(1.8, 0.5); for (let k = 0; k < 6; k++) frame(0.45); expect(set).toEqual([]); expect(t).toBeGreaterThan(8);
+  });
   it('小窗跟的是唱针底下那首；唱臂在路上时，跟正要落到的那首', () => {
     const { a, d } = make(), g = d.groove!; expect(a.ahead(d)).toBe(0); d.armR = radiusFor(g, 2, 50); expect(a.ahead(d)).toBe(2); d.moveTo(radiusFor(g, 4, 0) + 0.005, true); expect(a.ahead(d)).toBe(4); d.job = null; d.armR = g.end - 0.01; expect(a.ahead(d)).toBe(-1);
   });
